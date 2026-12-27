@@ -131,7 +131,8 @@ bool cutPath(MapPath& p, const Cut& cut) {
     const auto off = [&](const auto& at) { return !cut.has(at.first, at.second); };
     p.plain.erase(std::remove_if(p.plain.begin(), p.plain.end(), off), p.plain.end());
     p.gates.erase(std::remove_if(p.gates.begin(), p.gates.end(), off), p.gates.end());
-    cut.move(p.points), cut.move(p.plain), cut.move(p.gates);
+    p.dark.erase(std::remove_if(p.dark.begin(), p.dark.end(), off), p.dark.end());
+    cut.move(p.points), cut.move(p.plain), cut.move(p.gates), cut.move(p.dark);
     p.width = std::clamp(p.width * cut.k, kThinnestPath, kWidestPath);
     p.widthEnd = std::clamp(p.widthEnd * cut.k, kThinnestPath, kWidestPath);
     return true;
@@ -194,6 +195,7 @@ WorldMapFile cutPart(const WorldMapFile& map, const PartBox& box, int side, std:
     out.scale.unitsPerPixel /= cut.k;
     out.noteIds = map.noteIds;
     out.border = map.border;
+    out.lights = map.lights;
 
     WorldPaint& m = out.paint = newWorldPaint(wide, tall, seed);
     m.look = from.look, m.coast = from.coast, m.rough = from.rough, m.blend = from.blend;

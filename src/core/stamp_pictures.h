@@ -22,6 +22,7 @@ struct StampPicture {
     int w = 0, h = 0;                             // 0: there's no such stamp, or its file can't be read
     double scale = 1;                             // pixels for one unit of the drawing
     std::vector<std::vector<std::uint8_t>> level; // RGBA, each half the size of the one before
+    PictureCorner corner;                         // of a building that isn't dressed as usual (fitPicture)
     double wide() const { return w / scale; }
     double tall() const { return h / scale; }
     std::size_t bytes() const;
@@ -32,12 +33,18 @@ struct StampKey {
     int variant = 0;
     std::uint32_t color = 0;
     bool ink = false;   // the parchment look
-    int scale = 1;      // 1, 2, 4 or 8 pixels a unit
+    int scale = 1;      // 1, 2, 4, 8 or 16 pixels a unit
     float length = 0;   // of a scale bar, in units
     int parts = 0;      // of a scale bar
     int tall = 0;       // of a list of numbers, whose width is `length`
     bool above = false; // a building seen from straight above
     int turn = 0;       // which way it faces, in steps (turnStep)
+    // In one of a city map's looks (#264).
+    Weather weather = Weather::Plain;
+    bool night = false;
+    int light = 0;    // 1: only what shines, 2: only the light it throws
+    int windows = 72; // how many are lit, in percent
+    std::uint32_t lantern = 0;
     std::string text() const;
 };
 // `pixels`: how large it'll be shown, in pixels for one unit.
@@ -90,9 +97,16 @@ struct BorderPart {
 // Only the strips along the edges.
 std::vector<BorderPart> drawMapBorder(int width, int height, PaintLook look, const MapBorder& border);
 
-// Everything over the painting: the stamps, the labels, then the border. `rgba` is the whole map at `k` times its size.
+// How a city map looks (#264); a plain day without one of cityLooks().
+struct MapDress {
+    Weather weather = Weather::Plain;
+    bool night = false;
+    double windows = 0.72; // the share that's lit
+};
+// Everything over the painting: the stamps, the labels, then the border. `rgba` is the whole map at `k` times its size,
+// its ground drawn for the same weather.
 void drawOverPaint(std::vector<std::uint8_t>& rgba, int width, int height, double k, const WorldPaint& map,
                    const std::vector<MapStamp>& all, const std::vector<MapLabel>& labels, const MapBorder& border,
-                   const MapScale& scale, StampPictures& pictures);
+                   const MapScale& scale, StampPictures& pictures, const MapDress& dress = {});
 
 } // namespace dnd

@@ -159,10 +159,10 @@ const std::vector<Stamp>& cityLights() {
             {"citylamp", "Lamp", 1, kFireLight, lamp, f, nullptr},
             {"citytorch", "Torch", 1, 0xffa032, torch, f, nullptr},
             {"citybasket", "Fire basket", 1, 0xff9428, basket, f, nullptr},
-            {"cityglobe", "Floating light", 1, 0x8fd0ff, globe, soft, nullptr},
-            {"citycrystals", "Glowing crystals", 1, 0xb98cff, crystals, f, nullptr},
+            {"cityglobe", "Floating", 1, 0x8fd0ff, globe, soft, nullptr},
+            {"citycrystals", "Crystals", 1, 0xb98cff, crystals, f, nullptr},
             {"cityrunes", "Rune stone", 1, 0x5fe6c4, runeStone, f, nullptr},
-            {"cityflame", "Everburning flame", 1, 0x6fa8ff, everburning, f, nullptr},
+            {"cityflame", "Everburning", 1, 0x6fa8ff, everburning, f, nullptr},
         };
     }();
     return all;

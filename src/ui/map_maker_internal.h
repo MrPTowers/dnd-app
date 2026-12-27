@@ -7,7 +7,7 @@
 // Paths and regions (#262), and the streets of city maps (#263): map_maker_paths.cpp and map_maker_path_panel.cpp.
 // Their buildings: map_maker_buildings.cpp and map_maker_building_panel.cpp; their names, numbers and the list of them:
 // map_maker_names.cpp. The towns of world maps and their city maps: map_maker_city.cpp; maps of a part of a city:
-// map_maker_parts.cpp.
+// map_maker_parts.cpp. Its lights: map_maker_lights.cpp.
 
 #include "core/city_scale.h"
 #include "core/map_part.h"
@@ -23,6 +23,7 @@
 #include <imgui.h>
 
 #include <array>
+#include <atomic>
 #include <functional>
 #include <future>
 #include <map>
@@ -38,7 +39,7 @@ struct VaultNote;
 
 namespace MyApp::mm {
 
-enum class Tool { Land, Outline, Terrain, Paths, Streets, Buildings, Stamps, Labels, Guide, Settings, Parts };
+enum class Tool { Land, Outline, Terrain, Paths, Streets, Buildings, Stamps, Labels, Guide, Settings, Parts, Lights };
 
 // A map on the start screen.
 struct Listed {
@@ -53,7 +54,14 @@ struct Listed {
 };
 
 struct Published {
-    std::string error; // "" = the picture is written
+    std::string error;              // "" = the plain picture is written
+    std::vector<std::string> looks; // those whose pictures are written too
+};
+
+struct PublishProgress { // shared with its thread
+    std::atomic<int> drawn{0};
+    int all = 1;
+    std::atomic<bool> stop{false}; // after the picture it's at
 };
 
 struct Editor {
@@ -80,7 +88,9 @@ struct Editor {
     std::future<std::pair<dnd::SaveResult, std::string>> saving;
     dnd::FileStamp savingStamp;
     std::future<Published> publishing;
-    std::future<Published> exporting; // a picture saved elsewhere
+    std::shared_ptr<PublishProgress> progress;
+    std::vector<std::string> unwanted; // pictures of looks to delete once it's published
+    std::future<Published> exporting;  // a picture saved elsewhere
 
     // The view: map pixels a screen pixel shows is 1 / (fit * zoom).
     float zoom = 1;
@@ -121,10 +131,18 @@ struct Editor {
     dnd::MapPoints drawn;                // the part that's being drawn by hand
     bool draftDrag = false;
     enum class LineGrab { None, Point, All, Gate } lineGrab = LineGrab::None;
-    dnd::MapPoints pointsFrom, gatesFrom; // as they were when it was grabbed
-    bool ringFrom = false;                // it was a closed wall
-    int rowPath = -1;                     // the street a row is being drawn out along; -1 none
+    dnd::MapPoints pointsFrom, gatesFrom, darkFrom; // as they were when it was grabbed
+    bool ringFrom = false;                          // it was a closed wall
+    int rowPath = -1;                               // the street a row is being drawn out along; -1 none
     dnd::StreetSide row;
+    // Lights of a city map (#264).
+    std::vector<dnd::StreetLight> lights; // those that stand along its streets by themselves
+    std::vector<std::uint32_t> lanterns;  // at the doors of each of map.stamps
+    int lightsOf = -1;                    // the serial they were worked out for
+    std::vector<dnd::MapPath> lightPaths; // and the streets
+    int light = -1;                       // the selected one of them
+    bool lightGrab = false;               // the mouse went down on it
+    bool ownLights = false;               // the selected street gets its own, though none are ticked yet
     std::future<std::vector<dnd::BorderPart>> bordering;
     std::string borderShown; // what the border's pictures were drawn from
     std::vector<std::pair<dnd::PaintRect, Texture>> borderParts;
@@ -136,6 +154,7 @@ struct Editor {
 struct StampTexture {
     Texture texture;
     double wide = 0, tall = 0; // in units
+    dnd::PictureCorner corner; // where it is when it isn't the usual one
     int used = 0;              // the last frame it was drawn
 };
 
@@ -206,6 +225,8 @@ struct State {
     std::vector<dnd::MapStamp> ghosts;            // what a click would place
     std::string ghostsOf;                         // what they were worked out from
 
+    bool lightHand = false; // the Lights tool places single ones
+
     bool full = false;   // the editor fills the window
     int escFrame = -1;   // when Esc was last for the editor
     int lastFrame = -10; // when the editor was last drawn
@@ -213,6 +234,8 @@ struct State {
 
     // Dialogs.
     bool askNew = false, askRename = false;
+    bool askLooks = false, askRemove = false; // the Publish dialog of a city map, and its second question (#264)
+    std::vector<std::string> wantedLooks;
     std::string newName, renameRel, renameTo;
     int newSize = 1, newShape = 0, newLook = 0;
     float newWide = 0;
@@ -327,6 +350,12 @@ bool buildingKeys(State& s); // true when it took this frame's Esc
 void chooseBuild(State& s, State::Build build);
 void fillNeighborhoods(State& s); // with their usual buildings, the first time
 void drawBuildingPanel(State& s); // map_maker_building_panel.cpp
+// Its lights (map_maker_lights.cpp).
+void refreshLights(State& s); // where they stand, after something changed
+void lightsWithMouse(State& s, const View& v, bool hovered, bool pressed, bool down);
+bool lightKeys(State& s); // true when it took this frame's Esc
+void drawLightPanel(State& s);
+void removeLight(State& s); // the automatic one that's selected
 // Names and numbers of buildings (map_maker_names.cpp).
 void nameOptions(State& s);                          // of the one that's chosen
 void numberListOptions(State& s, std::size_t which); // of the list that's on the map
@@ -371,10 +400,13 @@ void asOneStep(Editor& e, const Draw& draw) {
 }
 void drawStampPanel(State& s); // map_maker_stamp_panel.cpp
 void drawSingleBuilding(State& s);
+void drawSingleLight(State& s);
 // Tiles to choose the stamp to place, or to tick several for a mix.
 void drawTiles(State& s, const std::vector<std::string>& ids, std::vector<std::string>* mix);
 bool sizeSlider(float* size, const char* tip = nullptr);
-bool colorChoice(State& s, const char* id, std::uint32_t& color, std::uint32_t usual, const char* label = "Color");
+inline constexpr std::uint32_t kEachItsOwn = 0x1000000; // for colorChoice: several with a color each
+bool colorChoice(State& s, const char* id, std::uint32_t& color, std::uint32_t usual, const char* label = "Color",
+                 bool shining = false);
 bool undoStep(State& s);
 bool redoStep(State& s);
 

@@ -624,6 +624,14 @@ void PathArt::dashes(Canvas& out, const Line& l) const {
         }
 }
 
+// Snow on top of a wall or a tower, thinner in a few places.
+Rgb PathArt::snowed(Rgb c, float x, float y, float much) const {
+    if (m_.weather != Weather::Winter) return c;
+    const float size = std::max(3.0f, static_cast<float>(m_.townUnit) * 2.6f);
+    const float lies = ramp(0.24f, 0.44f, fbm(m_.seed + 651, x / size, y / size));
+    return mix(c, rgb(ink_ ? 0xf6f1e2 : 0xf1f5f8), lies * much * 0.92f);
+}
+
 // A wall seen a little from above, like the stamps: what a pixel shows is the nearest part of it, from its walk at the
 // top down its face.
 void PathArt::wall(Canvas& out, const Line& l, const std::vector<Crossing>& gates) const {
@@ -673,6 +681,7 @@ void PathArt::wall(Canvas& out, const Line& l, const std::vector<Crossing>& gate
                     if (town) {
                         const Laid s = laid(m_.seed, top->along, top->side + 400, block);
                         if (!edge) c = mix(lit(c, ink_ ? 1.0f : s.tone), line, s.joint * (ink_ ? 0.22f : 0.3f));
+                        c = snowed(c, static_cast<float>(x), py, edge && !stands ? 0.55f : 1.0f);
                         c = mix(c, line, std::clamp(1.2f - std::abs(onTop - rim), 0.0f, 1.0f) * 0.6f);
                         if (edge)
                             c = mix(c, line,
@@ -802,6 +811,7 @@ void PathArt::tower(Canvas& out, const std::vector<float>& front, float x, float
                     const float size = std::clamp(static_cast<float>(m_.townUnit) * 1.9f, 4.0f, 9.0f);
                     const Laid s = laid(m_.seed + salt % 97, dx + 300, (dy + tall) / flat + 300, size);
                     if (!edge) c = mix(lit(c, ink_ ? 1.0f : s.tone), line, s.joint * (ink_ ? 0.22f : 0.3f));
+                    c = snowed(c, static_cast<float>(px), static_cast<float>(py), edge && !block ? 0.55f : 1.0f);
                     const float at = wrap(turn, 1), apart = 6.28318f / 8 * rim * (1 - lid);
                     if (edge)
                         c = mix(c, line,

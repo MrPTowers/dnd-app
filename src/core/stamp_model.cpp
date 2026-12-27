@@ -305,7 +305,7 @@ namespace {
 
 // How brightly something shines at night, and in which color. Of the windows always the same ones are lit.
 float shines(const Paint& p, std::uint32_t seed, int part, float windows) {
-    if (p.stuff == Stuff::Dark && p.color == kPane)
+    if (p.stuff == Stuff::Dark && (p.color == kPane || p.color == 0x3a2a1c))
         return paint::unitOf(paint::hashOf(seed + 80, part, 9)) < windows ? 1.0f : 0.0f;
     return p.glow;
 }

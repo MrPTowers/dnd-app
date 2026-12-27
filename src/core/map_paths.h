@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -45,13 +46,22 @@ inline constexpr double kLeastGlow = 8, kMostGlow = 78; // how far a region's co
 
 using MapPoints = std::vector<std::pair<double, double>>;
 
+// The lights along a street, around a square or on the whole map (#264, city_lights.h).
+struct LightChoice {
+    std::vector<std::string> kinds;     // by their stamps' ids; they take turns
+    std::optional<std::uint32_t> color; // of the magical ones; each kind's own without it
+    bool operator==(const LightChoice& o) const { return kinds == o.kinds && color == o.color; }
+};
+
 struct MapPath {
     PathKind kind = PathKind::River;
     MapPoints points; // a river's from its source
     double width = 3, widthEnd = 16;
-    std::uint32_t color = 0; // borders and sea routes
-    MapPoints plain;         // crossings without their bridge, ford or gate
-    MapPoints gates;         // of a wall, where no road needs to go through
+    std::uint32_t color = 0;           // borders and sea routes
+    MapPoints plain;                   // crossings without their bridge, ford or gate
+    MapPoints gates;                   // of a wall, where no road needs to go through
+    std::optional<LightChoice> lights; // of a street or a square; the whole map's without it (#264)
+    MapPoints dark;                    // where one of its lights was taken away
     bool operator==(const MapPath& o) const;
 };
 MapPath newPath(PathKind kind);

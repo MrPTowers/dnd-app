@@ -28,7 +28,7 @@ float seaBorder(const Piece& p, float amount, float w, float x, float y) {
 float Piece::bareOfSnow(float x, float y) const { // how much snow still has to fall there in winter
     float own = 0;                                // it has its own, or it's too hot for any
     for (const Ground g : {Ground::Snow, Ground::Ice, Ground::SnowyForest, Ground::SnowyMountains, Ground::LavaField,
-                           Ground::MoltenLava, Ground::SulfurSprings, Ground::Desert})
+                           Ground::MoltenLava, Ground::SulfurSprings})
         own += amountAt(g, x, y);
     return 1 - ramp(0.45f, 0.95f, own);
 }
@@ -67,11 +67,23 @@ Canvas Piece::draw() {
             return bare > 0 ? mix(c, weathered(m_, x, y, c, 1.0f), bare) : c;
         });
     drawMarks(out);
-    if (m_.weather == Weather::Winter && !(near_[static_cast<std::size_t>(Ground::Farmland)].empty() &&
-                                           near_[static_cast<std::size_t>(Ground::Gardens)].empty()))
-        season([&](Rgb c, float x, float y) { // fields and beds show through it
-            const float beds = std::min(1.0f, amountAt(Ground::Farmland, x, y) + amountAt(Ground::Gardens, x, y));
-            return beds > 0 ? mix(c, weathered(m_, x, y, c, 0.92f), 0.8f * ramp(0, 0.4f, beds)) : c;
+    // What was drawn on the ground shows through the snow: a little of the beds, more of the woods.
+    static constexpr Ground kLow[] = {Ground::Farmland, Ground::Gardens,   Ground::Hills,
+                                      Ground::Swamp,    Ground::Desert,    Ground::Beach,
+                                      Ground::Badlands, Ground::SaltFlats, Ground::Wasteland},
+                            kHigh[] = {Ground::Jungle,       Ground::Mangrove,        Ground::DeadForest,
+                                       Ground::BurntForest,  Ground::EnchantedForest, Ground::GiantMushrooms,
+                                       Ground::CrystalFields};
+    const auto there = [&](Ground g) { return !near_[static_cast<std::size_t>(g)].empty(); };
+    if (m_.weather == Weather::Winter && (std::any_of(std::begin(kLow), std::end(kLow), there) ||
+                                          std::any_of(std::begin(kHigh), std::end(kHigh), there)))
+        season([&](Rgb c, float x, float y) {
+            float low = 0, high = 0;
+            for (const Ground g : kLow) low += amountAt(g, x, y);
+            for (const Ground g : kHigh) high += amountAt(g, x, y);
+            if (low + high <= 0) return c;
+            c = mix(c, weathered(m_, x, y, c, 0.92f), 0.8f * ramp(0, 0.4f, low));
+            return mix(c, weathered(m_, x, y, c, 0.7f), 0.5f * ramp(0, 0.4f, high));
         });
     if (m_.weather == Weather::Autumn) // greens turn golden, leaves lie on them
         season([&](Rgb c, float x, float y) {

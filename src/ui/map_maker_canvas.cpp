@@ -386,8 +386,11 @@ void drawCanvas(State& s, const ImVec2& size) {
             stampsWithMouse(s, v, hovered && !(active && panning), pressed, working);
         else if (s.tool == Tool::Buildings)
             buildingsWithMouse(s, v, hovered && !(active && panning), pressed, working);
+        else if (s.tool == Tool::Lights)
+            lightsWithMouse(s, v, hovered && !(active && panning), pressed, working);
         else
             letGo(e);
+        if (s.tool != Tool::Lights) e.lightGrab = false, e.light = -1;
         if (s.tool != Tool::Buildings) e.rowPath = -1;
         if (s.tool == Tool::Parts)
             partsWithMouse(s, v, hovered && !(active && panning), pressed, working);

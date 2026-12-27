@@ -5,6 +5,7 @@
 // conversion to miles, and the saved scale of each map.
 
 #include "core/link_text.h"
+#include "core/map_weather.h"
 #include "core/travel_legs.h"
 
 #include <istream>
@@ -137,6 +138,22 @@ struct MapPlace {
         {}; // the city map to open (#263): its picture, or its .worldmap while it has none; "" by the note
     std::vector<std::string> battles = {}; // its battle maps, one for each campaign (building_maps.h, #264)
 };
+// A picture of the same city map in another look (#264): "winter-night". cityLooks() has them all.
+struct LookPicture {
+    std::string look, image; // vault-relative
+    std::string players;     // the one to show to players, "" for the same
+};
+struct CityLook {
+    const char *key, *name, *file; // in files, in lists, and at the end of a picture's name
+    Weather weather;
+    bool night;
+};
+const std::vector<CityLook>& cityLooks();
+const CityLook* cityLook(const std::string& key); // nullptr for one that isn't known
+// What players may see of a map shown in a look (nullptr: the plain one). When something is hidden from them it's never
+// the DM's picture: without one of theirs in that look it's their plain one.
+std::string playersPicture(const std::string& image, const std::string& players, const LookPicture* look);
+
 struct MapPlaces {
     std::string map; // vault-relative image path
     std::vector<MapPlace> places;
@@ -146,6 +163,7 @@ struct MapPlaces {
     std::string players = {}; // the picture to show to players, "" for the same (#263)
     std::string town = {};    // whose city map it is: the title of a note
     NoteIds noteIds = {};     // of the notes above, to find them by when they're renamed
+    std::vector<LookPicture> looks = {}; // in the order of cityLooks()
 };
 std::string serializeMapBlock(const MapPlaces& places);
 std::optional<MapPlaces> parseMapBlock(const std::string& code);

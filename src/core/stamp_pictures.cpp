@@ -1,5 +1,6 @@
 #include "core/stamp_pictures.h"
 
+#include "core/city_lights.h"
 #include "core/stamp_decoration.h"
 #include "core/storage.h"
 #include "core/world_map_file.h"
@@ -28,7 +29,7 @@ void toSepia(std::vector<std::uint8_t>& rgba) {
     }
 }
 
-StampPicture drawStamp(const StampKey& key, const std::string& folder) {
+StampPicture drawUsual(const StampKey& key, const std::string& folder) {
     if (key.id.rfind(kOwnStamp, 0) == 0) {
         if (key.id.find("..") != std::string::npos) return {}; // only what's in the folder
         const auto bytes = readFile(folder + "/" + key.id.substr(std::char_traits<char>::length(kOwnStamp)));
@@ -56,11 +57,29 @@ StampPicture drawStamp(const StampKey& key, const std::string& folder) {
     const stamps::Stamp* s = findStamp(key.id);
     if (!s) return {};
     const auto scale = static_cast<float>(key.scale);
+    stamps::Dress dress;
+    dress.weather = key.weather;
+    dress.night = key.night;
+    dress.light = static_cast<stamps::Model::Finish::Light>(key.light);
+    dress.windows = static_cast<float>(key.windows) / 100;
+    dress.lantern = key.lantern;
     stamps::Model::Picture p =
         key.parts > 0 ? stamps::scaleBar(key.length, key.parts, key.color, key.variant).draw(scale, key.ink)
                       : s->draw(scale, key.ink, key.color, std::clamp(key.variant, 0, s->variants - 1), key.above,
-                                static_cast<float>(key.turn) * 6.2831853f / kTurnSteps);
-    return stampPicture(std::move(p.rgba), p.w, p.h, key.scale);
+                                static_cast<float>(key.turn) * 6.2831853f / kTurnSteps, dress);
+    const PictureCorner corner{{static_cast<double>(p.left), static_cast<double>(p.top)}};
+    StampPicture out = stampPicture(std::move(p.rgba), p.w, p.h, key.scale);
+    if (key.lantern || key.light || key.night) out.corner = corner;
+    return out;
+}
+
+StampPicture drawStamp(const StampKey& key, const std::string& folder) {
+    StampPicture p = drawUsual(key, folder);
+    const auto* kind = findStamp(key.id);
+    if (key.light > 0 && !(kind && kind->build)) // a flat one doesn't shine, but hides what does
+        for (auto& level : p.level)
+            for (std::size_t i = 0; i + 3 < level.size(); i += 4) level[i] = level[i + 1] = level[i + 2] = 0;
+    return p;
 }
 
 void lay(std::uint8_t* to, const float* premultiplied) {
@@ -87,6 +106,10 @@ std::string StampKey::text() const {
           static_cast<long long>(parts), static_cast<long long>(above), static_cast<long long>(turn),
           static_cast<long long>(tall)})
         t.append("|").append(std::to_string(v));
+    for (const long long v :
+         {static_cast<long long>(weather), static_cast<long long>(night), static_cast<long long>(light),
+          static_cast<long long>(light > 0 ? windows : 0), static_cast<long long>(lantern)})
+        t.append("|").append(std::to_string(v));
     return t;
 }
 
@@ -99,7 +122,8 @@ StampKey stampKey(const MapStamp& s, PaintLook look, bool above, const MapScale&
         return k;
     }
     k.variant = s.variant;
-    while (k.scale < 8 && k.scale < pixels * 0.95) k.scale *= 2;
+    const int most = isLight(s.id) ? 16 : 8; // those are tiny
+    while (k.scale < most && k.scale < pixels * 0.95) k.scale *= 2;
     if (s.id.rfind(kLetter, 0) == 0) { // the same on every map
         k.ink = false;
         return k;
@@ -112,6 +136,7 @@ StampKey stampKey(const MapStamp& s, PaintLook look, bool above, const MapScale&
     k.color = s.color;
     if (const auto* kind = findStamp(s.id); kind && kind->build) k.above = above; // drawings stay as they are
     if (s.building()) k.turn = turnStep(s.turn);
+    k.lantern = s.lantern;
     if (s.id == "scalebar") { // as long as round numbers make it
         k.parts = 4;
         k.length = 120;
@@ -287,7 +312,7 @@ void placeStamp(std::vector<std::uint8_t>& rgba, const PaintRect& part, double k
                 const StampPicture& picture, const std::uint32_t* color) {
     if (picture.w <= 0) return;
     MapStamp m = s; // as large as its picture says
-    fitPicture(m, picture.wide(), picture.tall());
+    fitPicture(m, picture.wide(), picture.tall(), picture.corner);
     const StampBox box = stampBox(m);
     const int x0 = std::max(part.x, static_cast<int>(std::floor(box.x0 * k)) - 1),
               x1 = std::min(part.x + part.w, static_cast<int>(std::ceil(box.x1 * k)) + 1),
@@ -340,32 +365,70 @@ std::vector<BorderPart> drawMapBorder(int width, int height, PaintLook look, con
 
 void drawOverPaint(std::vector<std::uint8_t>& rgba, int width, int height, double k, const WorldPaint& map,
                    const std::vector<MapStamp>& all, const std::vector<MapLabel>& labels, const MapBorder& border,
-                   const MapScale& scale, StampPictures& pictures) {
+                   const MapScale& scale, StampPictures& pictures, const MapDress& dress) {
     const PaintRect whole{0, 0, width, height};
     struct Laid {
         MapStamp at;
         std::optional<std::uint32_t> color;
     };
-    std::vector<Laid> laid;
-    const auto letters = [&](std::vector<Letter> more) {
-        for (Letter& l : more) laid.push_back({std::move(l.at), l.color});
+    std::vector<Laid> city, over; // what the weather and the night change, and what's written over it
+    const auto letters = [](std::vector<Laid>& to, std::vector<Letter> more) {
+        for (Letter& l : more) to.push_back({std::move(l.at), l.color});
     };
+    const bool plain = dress.weather == Weather::Plain && !dress.night;
     const auto order = stampOrder(all);
     for (const std::size_t i : order) {
-        if (isNumberList(all[i])) continue;
-        laid.push_back({all[i], {}});
-        letters(stampLetters(all[i], map.look, scale));
+        const MapStamp& s = all[i];
+        if (isNumberList(s)) continue;
+        // A scale bar belongs to the map, not to the city.
+        const bool drawing = s.id == "scalebar" || s.id == "compass" || takesText(s.id);
+        auto& to = !plain && drawing ? over : city;
+        to.push_back({s, {}});
+        letters(to, stampLetters(s, map.look, scale));
     }
-    for (const std::size_t i : order) letters(nameLetters(all[i], map.townUnit, map.look));
-    for (const MapLabel& l : labels) letters(labelLetters(l, map.look));
+    for (const std::size_t i : order) letters(over, nameLetters(all[i], map.townUnit, map.look));
+    for (const MapLabel& l : labels) letters(over, labelLetters(l, map.look));
     for (const std::size_t i : order)
         if (isNumberList(all[i])) {
-            laid.push_back({all[i], {}});
-            letters(listLetters(all[i], all, map.look));
+            over.push_back({all[i], {}});
+            letters(over, listLetters(all[i], all, map.look));
         }
-    const auto keyOf = [&](const Laid& l) { return stampKey(l.at, map.look, map.above, scale, l.at.size * k); };
-    for (const Laid& l : laid) pictures.ready(keyOf(l)); // all threads draw
-    for (const Laid& l : laid) placeStamp(rgba, whole, k, l.at, *pictures.get(keyOf(l)), l.color ? &*l.color : nullptr);
+    const auto keyOf = [&](const Laid& l, int light) {
+        StampKey key = stampKey(l.at, map.look, map.above, scale, l.at.size * k);
+        if (key.id.rfind(kLetter, 0) == 0) return key;
+        key.weather = dress.weather;
+        key.light = light;
+        key.night = dress.night && (isLight(key.id) || key.lantern != 0 || light > 0);
+        if (light > 0) {
+            key.weather = Weather::Plain; // it changes nothing about the light
+            const double share = l.at.windows == MapStamp::Windows::Lit    ? 1
+                                 : l.at.windows == MapStamp::Windows::Dark ? 0
+                                                                           : dress.windows;
+            key.windows = static_cast<int>(std::lround(share * 100));
+        }
+        return key;
+    };
+    const auto lay = [&](std::vector<std::uint8_t>& to, const std::vector<Laid>& laid, int light) {
+        for (const Laid& l : laid) pictures.ready(keyOf(l, light)); // all threads draw
+        for (const Laid& l : laid)
+            placeStamp(to, whole, k, l.at, *pictures.get(keyOf(l, light)), l.color ? &*l.color : nullptr);
+    };
+    lay(rgba, city, 0);
+    if (!plain) {
+        std::vector<std::uint8_t> shining, falling;
+        if (dress.night) {
+            shining.assign(rgba.size(), 0);
+            falling.assign(rgba.size(), 0);
+            lay(shining, city, 1);
+            lay(falling, city, 2);
+        }
+        const double unit = (map.townUnit > 0 ? map.townUnit : 3) * k;
+        weatherOver(rgba, shining, falling, width, height, unit, dress.weather, dress.night, map.look == PaintLook::Ink,
+                    map.above);
+    }
+    const auto usual = [&](const Laid& l) { return stampKey(l.at, map.look, map.above, scale, l.at.size * k); };
+    for (const Laid& l : over) pictures.ready(usual(l));
+    for (const Laid& l : over) placeStamp(rgba, whole, k, l.at, *pictures.get(usual(l)), l.color ? &*l.color : nullptr);
     for (const BorderPart& part : drawMapBorder(width, height, map.look, border))
         for (int y = 0; y < part.rect.h; ++y)
             for (int x = 0; x < part.rect.w; ++x) {
@@ -374,7 +437,7 @@ void drawOverPaint(std::vector<std::uint8_t>& rgba, int width, int height, doubl
                 const float a = static_cast<float>(q[3]) / 255;
                 const float c[4] = {static_cast<float>(q[0]) / 255 * a, static_cast<float>(q[1]) / 255 * a,
                                     static_cast<float>(q[2]) / 255 * a, a};
-                lay(&rgba[at(part.rect.x + x, part.rect.y + y, width)], c);
+                dnd::lay(&rgba[at(part.rect.x + x, part.rect.y + y, width)], c);
             }
 }
 

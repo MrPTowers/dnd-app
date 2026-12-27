@@ -7,6 +7,7 @@
 #include "core/campaign.h"
 #include "core/note_links.h"
 #include "core/text.h"
+#include "core/world_paint_paths.h"
 #include "ui/campaign_store.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
@@ -112,12 +113,13 @@ void startSave(Editor& e) {
     e.changedAt = -1;
     e.saving = std::async(std::launch::async, [copy, pictures = state().pictures, level = e.miniLevel, path = e.path,
                                                stamp = e.stamp, out = &e.savingStamp] {
-        if (!copy->stamps.empty() || !copy->labels.empty() ||
+        const auto stamps = dnd::withLights(copy->paint, copy->stamps, copy->lights);
+        if (!stamps.empty() || !copy->labels.empty() ||
             copy->border.style >= 0) { // the small picture on the start screen has them too
             dnd::MapPreview& p = copy->preview;
             std::vector<std::uint8_t> rgba(p.rgb.size() / 3 * 4, 255);
             for (std::size_t i = 0; i < p.rgb.size() / 3; ++i) std::copy_n(&p.rgb[i * 3], 3, &rgba[i * 4]);
-            dnd::drawOverPaint(rgba, p.width, p.height, 1.0 / (1 << level), copy->paint, copy->stamps, copy->labels,
+            dnd::drawOverPaint(rgba, p.width, p.height, 1.0 / (1 << level), copy->paint, stamps, copy->labels,
                                copy->border, copy->scale, *pictures);
             for (std::size_t i = 0; i < p.rgb.size() / 3; ++i) std::copy_n(&rgba[i * 4], 3, &p.rgb[i * 3]);
         }
@@ -201,7 +203,7 @@ dnd::TerrainGrid travelGrid(const dnd::WorldMapFile& m) {
 }
 
 // Writes the published map's note: a new one, or only the block of the one there is.
-bool writeNote(Editor& e) {
+bool writeNote(Editor& e, const std::vector<std::string>& looks) {
     const dnd::VaultIndex& index = vaultStore().index();
     const auto text = dnd::readFile(index.absolutePath(e.map.note));
     const auto old = text ? dnd::findMapBlock(*text) : std::nullopt;
@@ -210,6 +212,12 @@ bool writeNote(Editor& e) {
     dnd::followNotes(index, e.map, e.map.note);
     places.map = e.map.image;
     places.players = e.map.playersImage;
+    // Only those drawn just now: an older one may show the players what's hidden from them since.
+    places.looks = e.map.looks;
+    places.looks.erase(
+        std::remove_if(places.looks.begin(), places.looks.end(),
+                       [&](const auto& l) { return std::find(looks.begin(), looks.end(), l.look) == looks.end(); }),
+        places.looks.end());
     places.town = e.map.town;
     if (e.map.scale.valid()) places.scale = e.map.scale;
     places.terrain = dnd::mergeTravelTerrain(places.terrain, e.map.filled, travelGrid(e.map));
@@ -297,26 +305,52 @@ void followMap(const std::string& from, const std::string& to) {
     vaultStore().refreshSoon();
 }
 
-// The finished picture, drawn and written on a thread.
+// The finished picture, drawn and written on a thread, and with `looks` the ones of those after it.
 // `players`: where the one without what's hidden from them goes, "" for none.
-std::future<Published> writePicture(const Editor& e, const std::string& path, const std::string& players = "") {
+std::future<Published> writePicture(const Editor& e, const std::string& path, const std::string& players = "",
+                                    const std::vector<dnd::LookPicture>& looks = {},
+                                    std::shared_ptr<PublishProgress> progress = nullptr) {
     auto map = std::make_shared<dnd::WorldMapFile>(e.map);
-    return std::async(std::launch::async, [map, pictures = state().pictures, path, players] {
+    return std::async(std::launch::async, [map, pictures = state().pictures, path, players, looks, progress] {
         Published done;
-        const auto* paint = &map->paint;
-        auto bare = dnd::drawWorldPaint(*paint, {0, 0, paint->width, paint->height});
+        dnd::WorldPaint& paint = map->paint;
+        const auto all = dnd::withLights(paint, map->stamps, map->lights);
+        const auto shown = dnd::forPlayers(all, paint);
+        const dnd::PaintRect whole{0, 0, paint.width, paint.height};
+        auto bare = dnd::drawWorldPaint(paint, whole);
         const auto write = [&](std::vector<std::uint8_t> pixels, const std::vector<dnd::MapStamp>& stamps,
-                               const std::string& to) {
-            dnd::drawOverPaint(pixels, paint->width, paint->height, 1, *paint, stamps, map->labels, map->border,
-                               map->scale, *pictures);
-            const std::string png = dnd::encodeMapPng(pixels, paint->width, paint->height);
+                               const std::string& to, const dnd::MapDress& dress) {
+            dnd::drawOverPaint(pixels, paint.width, paint.height, 1, paint, stamps, map->labels, map->border,
+                               map->scale, *pictures, dress);
+            const std::string png = dnd::encodeMapPng(pixels, paint.width, paint.height);
             if (png.empty())
                 done.error = "the picture is too large";
             else
                 dnd::writeFileAtomic(to, png, &done.error);
         };
-        if (!players.empty()) write(bare, dnd::forPlayers(map->stamps, *paint), players);
-        if (done.error.empty()) write(std::move(bare), map->stamps, path);
+        // The last use of a ground takes it: a Large one is hundreds of megabytes.
+        const auto both = [&](const std::string& mine, const std::string& theirs, const dnd::MapDress& dress,
+                              bool last) {
+            if (!theirs.empty()) write(bare, shown, theirs, dress);
+            if (done.error.empty()) write(last ? std::exchange(bare, {}) : bare, all, mine, dress);
+            if (progress) ++progress->drawn;
+        };
+        const auto weatherOf = [&](std::size_t i) {
+            const dnd::CityLook* l = i < looks.size() ? dnd::cityLook(looks[i].look) : nullptr;
+            return l ? l->weather : dnd::Weather::Plain;
+        };
+        both(path, players, {}, looks.empty() || weatherOf(0) != dnd::Weather::Plain);
+        for (std::size_t i = 0; i < looks.size() && done.error.empty() && !(progress && progress->stop); ++i) {
+            const dnd::CityLook* l = dnd::cityLook(looks[i].look);
+            if (!l) continue;
+            if (bare.empty()) {
+                paint.weather = l->weather;
+                bare = dnd::drawWorldPaint(dnd::paint::seasonGround(paint), whole);
+            }
+            both(absolute(looks[i].image), looks[i].players.empty() ? "" : absolute(looks[i].players),
+                 {l->weather, l->night, map->lights.windows}, i + 1 == looks.size() || weatherOf(i + 1) != l->weather);
+            if (done.error.empty()) done.looks.push_back(looks[i].look);
+        }
         return done;
     });
 }
@@ -336,14 +370,26 @@ void finishPublish(State& s) {
         Toast("Couldn't publish the map: " + done.error, ToastKind::Error);
         return;
     }
-    if (!writeNote(e)) return;
+    if (!writeNote(e, done.looks)) return;
     e.map.filled = travelGrid(e.map);
     touch(e);
+    if (const std::size_t count = e.unwanted.size(); count > 0) {
+        const UndoableDelete undo(count == 1 ? "Removed a picture" : "Removed " + std::to_string(count) + " pictures");
+        for (const std::string& rel : std::exchange(e.unwanted, {}))
+            if (exists(rel) && !dnd::removeFile(absolute(rel))) Toast("Couldn't remove " + rel, ToastKind::Error);
+    }
     vaultStore().refreshSoon();
-    Toast("Published " + e.map.name +
+    if (done.looks.size() < e.map.looks.size()) {
+        Toast("Published " + e.map.name + ", but not all its looks: publish it again for the others",
+              ToastKind::Warning);
+        return;
+    }
+    const std::string where = folderOf(e.map.image).empty() ? "the vault" : folderOf(e.map.image);
+    const std::string looks = done.looks.empty() ? "" : " in " + std::to_string(done.looks.size() + 1) + " looks";
+    Toast("Published " + e.map.name + looks +
               (e.map.playersImage.empty() ? ": the picture and its note are in "
                                           : ": your picture, the players' and the note are in ") +
-              (folderOf(e.map.image).empty() ? "the vault" : folderOf(e.map.image)),
+              where,
           ToastKind::Success);
 }
 
@@ -423,7 +469,7 @@ bool openMap(State& s, const std::string& rel) {
         }
     }
     if (!isCity(s) && s.tool == Tool::Streets) s.tool = Tool::Paths;
-    if (!isCity(s) && s.tool == Tool::Buildings) chooseTool(s, Tool::Stamps);
+    if (!isCity(s) && (s.tool == Tool::Buildings || s.tool == Tool::Lights)) chooseTool(s, Tool::Stamps);
     s.lineKind = -1;
     if (!isCity(s) && s.tool == Tool::Parts) s.tool = Tool::Settings;
     s.checkScale = isCity(s) && e.map.partOf.empty() && !e.map.town.empty();
@@ -496,7 +542,10 @@ void deleteMap(State& s, const Listed& map) {
 void saveNow(State& s) {
     Editor& e = s.ed;
     if (!e.open()) return;
-    if (e.publishing.valid()) finishPublish(s);
+    if (e.publishing.valid()) { // no more than the picture it's at
+        if (e.progress) e.progress->stop = true;
+        finishPublish(s);
+    }
     if (e.exporting.valid()) finishExport(e);
     for (int tries = 0; tries < 3; ++tries) { // a conflict saves once more, under its new name
         if (e.saving.valid()) finishSave(s);
@@ -540,6 +589,7 @@ void tickFiles(State& s) {
             e.undo = {};
             e.chosen.clear();
             e.grab = Editor::Grab::None;
+            e.lightsOf = e.light = -1;
             e.changing = false;
             e.label = -1;
             e.labelGrab = Editor::LabelGrab::None;
@@ -576,8 +626,23 @@ void publish(State& s) {
     // Once there's a picture for players it's kept up to date, also when nothing is hidden any more.
     if (e.map.playersImage.empty() && dnd::anyHidden(e.map.stamps))
         e.map.playersImage = e.map.image.substr(0, e.map.image.rfind('.')) + " (players).png";
+    const std::string base = e.map.image.substr(0, e.map.image.rfind('.'));
+    for (dnd::LookPicture& l : e.map.looks) { // each has the look in its name
+        const dnd::CityLook* look = dnd::cityLook(l.look);
+        if (!look) continue;
+        const std::string folder = folderOf(base), name = fs::u8path(base).filename().u8string();
+        const auto free = [&](const std::string& what) {
+            return inFolder(folder, freeName(folder, name + " (" + what + ")", {".png"}) + ".png");
+        };
+        if (l.image.empty()) l.image = free(look->file);
+        if (l.players.empty() && !e.map.playersImage.empty()) l.players = free(std::string(look->file) + ", players");
+    }
+    touch(e); // the names are kept, whatever becomes of it
+    e.progress = std::make_shared<PublishProgress>();
+    e.progress->all = 1 + static_cast<int>(e.map.looks.size());
     e.publishing =
-        writePicture(e, absolute(e.map.image), e.map.playersImage.empty() ? "" : absolute(e.map.playersImage));
+        writePicture(e, absolute(e.map.image), e.map.playersImage.empty() ? "" : absolute(e.map.playersImage),
+                     e.map.looks, e.progress);
 }
 
 void exportPicture(State& s, const std::string& file) {

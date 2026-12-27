@@ -3,6 +3,7 @@
 // The map maker's own file (#260): everything needed to go on painting a world map, in "<name>.worldmap" beside the
 // published picture and note. A line of JSON, then a small preview and the painted data, both compressed.
 
+#include "core/city_lights.h"
 #include "core/map_labels.h"
 #include "core/map_names.h"
 #include "core/map_route.h"
@@ -41,11 +42,13 @@ struct WorldMapFile {
     std::string name;
     MapScale scale; // invalid until it's given
     MapGuide guide;
-    std::string image, note;  // vault-relative, once published
-    std::string playersImage; // the picture without what's hidden from players (#263); "" as long as nothing is
-    std::string town;         // of a city map: the note of its town
-    double townFeet = 0;      // how wide the world map said it is when its scale was set (city_scale.h); 0: not known
-    std::string partOf;       // the file of the map it's a part of, "" for none (#264)
+    std::string image, note;        // vault-relative, once published
+    std::string playersImage;       // the picture without what's hidden from players (#263); "" as long as nothing is
+    CityLights lights;              // of a city map (#264)
+    std::vector<LookPicture> looks; // that it's published in besides the plain one, with their pictures
+    std::string town;               // of a city map: the note of its town
+    double townFeet = 0; // how wide the world map said it is when its scale was set (city_scale.h); 0: not known
+    std::string partOf;  // the file of the map it's a part of, "" for none (#264)
     std::vector<MapPart> parts;
     NoteIds noteIds;    // of the notes its labels, stamps and regions link to, by the name they have there
     TerrainGrid filled; // the travel terrain the last publish filled in, to tell it from what was painted by hand

@@ -305,7 +305,8 @@ void chooseTool(State& s, Tool tool) {
     if (s.tool != tool) {
         s.lineKind = -1;
         letGoDraft(s.ed);
-        if (tool == Tool::Buildings || s.tool == Tool::Buildings) { // it doesn't place what the other one had chosen
+        const auto own = [](Tool t) { return t == Tool::Buildings || t == Tool::Lights; };
+        if (own(tool) || own(s.tool)) { // it doesn't place what the other one had chosen
             s.stampId.clear();
             s.scatter = false;
         }
@@ -326,6 +327,7 @@ void drawTools(State& s) {
         {Tool::Paths, ICON_FA_ROUTE, "Paths: rivers, roads, borders, walls and regions"},
         {Tool::Streets, ICON_FA_ROAD, "Streets: streets, alleys, squares and canals"},
         {Tool::Buildings, ICON_FA_HOUSE_CHIMNEY, "Buildings: single ones, rows and whole blocks"},
+        {Tool::Lights, ICON_FA_FIRE, "Lights: lamps, torches, magical lights and lit windows"},
         {Tool::Stamps, ICON_FA_STAMP, "Stamps: towns, mountains, trees, ships..."},
         {Tool::Labels, ICON_FA_FONT, "Labels: names on the map"},
         {Tool::Guide, ICON_FA_IMAGE, "Guide: a picture to trace over"},
@@ -333,7 +335,9 @@ void drawTools(State& s) {
         {Tool::Settings, ICON_FA_SLIDERS, "Map settings: look, coastline, blending, scale, border"},
     };
     for (const auto& t : kTools) {
-        if ((t.tool == Tool::Streets || t.tool == Tool::Buildings || t.tool == Tool::Parts) && !isCity(s)) continue;
+        if ((t.tool == Tool::Streets || t.tool == Tool::Buildings || t.tool == Tool::Lights || t.tool == Tool::Parts) &&
+            !isCity(s))
+            continue;
         const char* tip =
             t.tool == Tool::Paths && isCity(s) ? "Paths: rivers, walls, trails, borders and districts" : t.tip;
         if (ui::IconButton(t.icon, tip, s.tool == t.tool)) chooseTool(s, t.tool);
@@ -362,6 +366,7 @@ void drawPanel(State& s) {
         ui::WrapText(p.textMuted, "Drag to raise land from the sea. Hold Shift to turn land back into sea.");
         break;
     case Tool::Parts: drawPartsPanel(s); break;
+    case Tool::Lights: drawLightPanel(s); break;
     case Tool::Outline:
         ui::SectionLabel("Outline");
         ui::WrapText(p.textMuted, "Drag to draw a coast freely, or click point by point. It fills with land when you "

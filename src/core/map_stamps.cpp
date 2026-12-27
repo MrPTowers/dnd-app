@@ -2,6 +2,7 @@
 
 #include "core/map_labels.h"
 #include "core/stamp_city.h"
+#include "core/stamp_city_lights.h"
 #include "core/stamp_decoration.h"
 #include "core/town_rows.h"
 #include "core/world_paint_piece.h"
@@ -23,9 +24,9 @@ namespace {
 constexpr double kPi = 3.14159265358979;
 
 const std::vector<const std::vector<stamps::Stamp>*>& lists() {
-    static const std::vector<const std::vector<stamps::Stamp>*> all = {&stamps::pieces(),     &stamps::places(),
-                                                                       &stamps::seaThings(),  &stamps::nature(),
-                                                                       &stamps::decoration(), &stamps::city()};
+    static const std::vector<const std::vector<stamps::Stamp>*> all = {
+        &stamps::pieces(),     &stamps::places(), &stamps::seaThings(), &stamps::nature(),
+        &stamps::decoration(), &stamps::city(),   &stamps::cityLights()};
     return all;
 }
 
@@ -40,7 +41,8 @@ bool MapStamp::operator==(const MapStamp& o) const {
            flip == o.flip && color == o.color && layer == o.layer && ownColors == o.ownColors && wide == o.wide &&
            tall == o.tall && midX == o.midX && midY == o.midY && text == o.text && font == o.font &&
            textColor == o.textColor && name == o.name && note == o.note && showName == o.showName &&
-           number == o.number && hidden == o.hidden && columns == o.columns && battles == o.battles && city == o.city;
+           number == o.number && hidden == o.hidden && columns == o.columns && battles == o.battles && city == o.city &&
+           windows == o.windows && lantern == o.lantern;
 }
 
 const stamps::Stamp* findStamp(const std::string& id) {
@@ -102,6 +104,15 @@ const std::vector<StampGroup>& buildingGroups() {
     return all;
 }
 
+const std::vector<const stamps::Stamp*>& lightKinds() {
+    static const auto all = [] {
+        std::vector<const stamps::Stamp*> out;
+        for (const auto& s : stamps::cityLights()) out.push_back(&s);
+        return out;
+    }();
+    return all;
+}
+
 int usualLayer(const std::string& id) {
     if (id == "citycanal") return kUsualLayer - 2;
     return oneOf(id, {"citybridge", "citywoodbridge", "citygarden", "cityfield"}) ? kUsualLayer - 1 : kUsualLayer;
@@ -129,8 +140,11 @@ void measureBuilding(MapStamp& s, bool above) {
     s.midX = static_cast<double>(b.x0 + b.x1) / 2, s.midY = static_cast<double>(b.y0 + b.y1) / 2;
 }
 
-void fitPicture(MapStamp& s, double wide, double tall) {
-    if (s.building()) s.midX += (wide - s.wide) / 2, s.midY += (tall - s.tall) / 2; // its left and top stay
+void fitPicture(MapStamp& s, double wide, double tall, const PictureCorner& corner) {
+    if (s.building() && corner)
+        s.midX = corner->first + wide / 2, s.midY = corner->second + tall / 2;
+    else if (s.building())
+        s.midX += (wide - s.wide) / 2, s.midY += (tall - s.tall) / 2; // its left and top stay
     s.wide = wide, s.tall = tall;
 }
 
@@ -177,10 +191,15 @@ StampBox stampBox(const MapStamp& s) {
     return {s.x - w, s.y - h, s.x + w, s.y + h};
 }
 
+double shadeRoom(const std::string& id) {
+    const auto* kind = findStamp(id);
+    return kind && kind->build ? static_cast<double>(kind->finish.margin) : 0;
+}
+
 StampBox solidBox(const MapStamp& s) {
     StampBox b = stampBox(s);
     if (!s.building()) return b;
-    const double in = 18 * s.size; // of the 20 that a building's picture has around it
+    const double in = shadeRoom(s.id) * 0.9 * s.size;
     return {b.x0 + in, b.y0 + in, b.x1 - in, b.y1 - in};
 }
 
@@ -337,7 +356,7 @@ std::uint32_t borderColor(int style) {
 }
 
 struct MapUndo::Step {
-    enum class Kind { Painting, Stamps, Labels, Paths } kind = Kind::Painting;
+    enum class Kind { Painting, Stamps, Labels, Paths, StampsAndPaths } kind = Kind::Painting;
     std::vector<MapStamp> stamps; // those on the other side of this step
     std::vector<MapLabel> labels;
     std::vector<MapPath> paths;
@@ -377,6 +396,10 @@ void MapUndo::paths(std::vector<MapPath> before, std::vector<MapRegion> regions)
     add({Step::Kind::Paths, {}, {}, std::move(before), std::move(regions)});
 }
 
+void MapUndo::together(std::vector<MapStamp> stamps, std::vector<MapPath> paths, std::vector<MapRegion> regions) {
+    add({Step::Kind::StampsAndPaths, std::move(stamps), {}, std::move(paths), std::move(regions)});
+}
+
 PaintRect MapUndo::go(WorldPaint& map, std::vector<MapStamp>& all, std::vector<MapLabel>& labels, bool back) {
     auto& from = back ? done_ : undone_;
     if (from.empty()) return {};
@@ -387,7 +410,8 @@ PaintRect MapUndo::go(WorldPaint& map, std::vector<MapStamp>& all, std::vector<M
         std::swap(step.stamps, all);
     else if (step.kind == Step::Kind::Labels)
         std::swap(step.labels, labels);
-    else if (step.kind == Step::Kind::Paths) {
+    else if (step.kind == Step::Kind::Paths || step.kind == Step::Kind::StampsAndPaths) {
+        if (step.kind == Step::Kind::StampsAndPaths) std::swap(step.stamps, all);
         std::swap(step.paths, map.paths);
         std::swap(step.regions, map.regions);
     } else if (back && !paint_.canUndo()) { // too long ago: the oldest strokes aren't kept

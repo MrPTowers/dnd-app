@@ -7,8 +7,11 @@ namespace dnd::paint {
 
 namespace {
 
-Rgb snowOn(bool ink, std::uint32_t seed, float x, float y, Rgb c, float lies) {
-    const float patch = fbm(seed + 601, x / 26, y / 26) * 0.7f + noise(seed + 604, x / 6, y / 6) * 0.3f;
+// Leaves, puddles and ice are as large as the city's scale says; 1 for the scale they were first drawn at.
+float sizeOf(const WorldPaint& m) { return std::clamp(static_cast<float>(m.townUnit) / 3.1f, 0.55f, 4.0f); }
+
+Rgb snowOn(bool ink, std::uint32_t seed, float x, float y, Rgb c, float lies, float s) {
+    const float patch = fbm(seed + 601, x / 26 / s, y / 26 / s) * 0.7f + noise(seed + 604, x / 6 / s, y / 6 / s) * 0.3f;
     const float cover = ramp(0.62f - lies * 0.5f, 0.78f - lies * 0.5f, patch);
     // The same snow as on open ground, so that no border shows between them.
     const float wash = fbm(seed + 606, x / 70, y / 70);
@@ -68,16 +71,20 @@ float rings(std::uint32_t seed, float x, float y) {
 
 Rgb weathered(const WorldPaint& m, float x, float y, Rgb c, float lies) {
     const bool ink = m.look == PaintLook::Ink;
+    const float s = sizeOf(m);
     switch (m.weather) {
-    case Weather::Winter: return snowOn(ink, m.seed, x, y, c, lies);
-    case Weather::Autumn: return leavesOn(ink, m.seed, x, y, c, lies);
-    case Weather::Rain: return puddlesOn(ink, m.seed, x, y, c, lies);
+    case Weather::Winter: return snowOn(ink, m.seed, x, y, c, lies, s);
+    case Weather::Autumn: return leavesOn(ink, m.seed, x / s, y / s, c, lies);
+    case Weather::Rain: return puddlesOn(ink, m.seed, x / s, y / s, c, lies);
     default: return c;
     }
 }
 
 Rgb waterIn(const WorldPaint& m, float x, float y, Rgb c, float in, float unit) {
     const bool ink = m.look == PaintLook::Ink;
+    if (m.weather == Weather::Plain) return c;
+    const float s = sizeOf(m);
+    x /= s, y /= s, in /= s, unit /= s;
     if (m.weather == Weather::Autumn) return leavesOn(ink, m.seed, x, y, c, 0.45f);
     if (m.weather == Weather::Rain) {
         const float ring = rings(m.seed, x, y);

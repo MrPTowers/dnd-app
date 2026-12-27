@@ -167,6 +167,90 @@ void drawRenameDialog(State& s) {
     ImGui::EndPopup();
 }
 
+void askLooks(State& s) {
+    s.wantedLooks.clear();
+    for (const auto& l : s.ed.map.looks) s.wantedLooks.push_back(l.look);
+    s.askLooks = true;
+    s.askRemove = false;
+}
+
+// A city map can be published in other looks as well (#264).
+void drawLooksDialog(State& s) {
+    Editor& e = s.ed;
+    if (std::exchange(s.askLooks, false)) ImGui::OpenPopup("Publish the map");
+    const float wide = ImGui::GetFontSize() * 24;
+    ImGui::SetNextWindowSize(ImVec2(wide, 0), ImGuiCond_Appearing);
+    if (!ImGui::BeginPopupModal("Publish the map", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    if (!e.open()) {
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        return;
+    }
+    const Palette& p = palette();
+    const auto wanted = [&](const std::string& key) {
+        return std::find(s.wantedLooks.begin(), s.wantedLooks.end(), key) != s.wantedLooks.end();
+    };
+    std::vector<std::string> gone; // files of looks that aren't ticked any more
+    std::string names;
+    for (const auto& l : e.map.looks) {
+        if (wanted(l.look) || l.image.empty()) continue;
+        gone.push_back(l.image);
+        if (!l.players.empty()) gone.push_back(l.players);
+        if (const auto* look = dnd::cityLook(l.look)) names += std::string(names.empty() ? "" : ", ") + look->name;
+    }
+    const auto go = [&](bool remove) {
+        std::vector<dnd::LookPicture> looks;
+        for (const dnd::CityLook& l : dnd::cityLooks()) {
+            if (!wanted(l.key)) continue;
+            const auto had =
+                std::find_if(e.map.looks.begin(), e.map.looks.end(), [&](const auto& o) { return o.look == l.key; });
+            looks.push_back(had != e.map.looks.end() ? *had : dnd::LookPicture{l.key, "", ""});
+        }
+        e.unwanted = remove ? gone : std::vector<std::string>{};
+        e.map.looks = std::move(looks);
+        publish(s);
+        ImGui::CloseCurrentPopup();
+    };
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wide - ImGui::GetStyle().WindowPadding.x * 2);
+    if (!s.askRemove) {
+        ImGui::TextUnformatted("By day, and also:");
+        for (const dnd::CityLook& l : dnd::cityLooks()) {
+            bool on = wanted(l.key);
+            if (l.night && l.weather != dnd::Weather::Plain) // beside its day
+                ImGui::SameLine(ImGui::GetFontSize() * 10);
+            if (!ImGui::Checkbox(l.name, &on)) continue;
+            if (on)
+                s.wantedLooks.emplace_back(l.key);
+            else
+                s.wantedLooks.erase(std::find(s.wantedLooks.begin(), s.wantedLooks.end(), l.key));
+        }
+        ImGui::TextColored(p.textMuted, "%s",
+                           "Each is a picture of its own beside the map's, drawn anew whenever you publish. The World "
+                           "page switches between them, also for the players.");
+        ImGui::PopTextWrapPos();
+        if (ui::DialogButtons(ICON_FA_UPLOAD "  Publish")) {
+            if (gone.empty())
+                go(false);
+            else
+                s.askRemove = true;
+        }
+    } else {
+        ImGui::TextUnformatted((names + (gone.size() == 1 ? " still has a picture in the vault. Remove it too?"
+                                                          : ": " + std::to_string(gone.size()) +
+                                                                " pictures are still in the vault. Remove them too?"))
+                                   .c_str());
+        ImGui::TextColored(p.textMuted, "The World page won't offer them either way. Undo brings removed ones back.");
+        ImGui::PopTextWrapPos();
+        ImGui::Spacing();
+        if (ui::DangerButton(ICON_FA_TRASH "  Publish and remove")) go(true);
+        ui::FlowSameLine(ui::ButtonWidth("Publish, keep files"));
+        if (ui::Button("Publish, keep files")) go(false);
+        ui::FlowSameLine(ui::ButtonWidth("Back"));
+        if (ui::Button("Back")) s.askRemove = false;
+    }
+    ImGui::EndPopup();
+}
+
 // One map on the start screen.
 void drawMapCard(State& s, const Listed& map, float w) {
     const Palette& p = palette();
@@ -261,7 +345,11 @@ void drawStart(State& s) {
 void drawHeader(State& s, ToolContext& ctx) {
     Editor& e = s.ed;
     const Palette& p = palette();
-    if (ui::Button(ICON_FA_ARROW_LEFT "  Maps")) {
+    ImGui::BeginDisabled(e.publishing.valid() && !e.map.looks.empty());
+    const bool back = ui::Button(ICON_FA_ARROW_LEFT "  Maps");
+    ImGui::EndDisabled();
+    if (e.publishing.valid() && !e.map.looks.empty()) ui::Tooltip("Once all its pictures are drawn");
+    if (back) {
         s.full = false;
         closeMap(s);
         return;
@@ -281,7 +369,11 @@ void drawHeader(State& s, ToolContext& ctx) {
     const float used = ImGui::GetCursorPosX();
     ui::BeginRightAligned("##mapmaker", used);
     const bool drawing = (e.live && e.live->waiting() > 0) || s.pictures->waiting() > 0;
-    const char* status = e.publishing.valid()                   ? "Publishing..."
+    std::string count = "Publishing...";
+    if (e.progress && e.progress->all > 1)
+        count = "Publishing " + std::to_string(std::min(e.progress->drawn + 1, e.progress->all)) + " of " +
+                std::to_string(e.progress->all) + "...";
+    const char* status = e.publishing.valid()                   ? count.c_str()
                          : drawing                              ? "Drawing..."
                          : e.changedAt >= 0 || e.saving.valid() ? "Saving..."
                                                                 : "Saved";
@@ -296,7 +388,7 @@ void drawHeader(State& s, ToolContext& ctx) {
     ImGui::EndDisabled();
     ImGui::SameLine();
     ImGui::BeginDisabled(e.publishing.valid());
-    if (ui::PrimaryButton(ICON_FA_UPLOAD "  Publish")) publish(s);
+    if (ui::PrimaryButton(ICON_FA_UPLOAD "  Publish")) isCity(s) ? askLooks(s) : publish(s);
     ImGui::EndDisabled();
     ui::Tooltip("Writes the finished picture and its note to the vault, for the World page, the route window and "
                 "Obsidian. Until then they keep the last published version.");
@@ -361,6 +453,10 @@ void drawEditor(State& s, ToolContext& ctx) {
         if (buildingKeys(s)) s.escFrame = ImGui::GetFrameCount();
         if (s.escFrame == ImGui::GetFrameCount()) return;
     }
+    if (s.tool == Tool::Lights) {
+        if (lightKeys(s)) s.escFrame = ImGui::GetFrameCount();
+        if (s.escFrame == ImGui::GetFrameCount()) return;
+    }
     if (isLines(s.tool)) {
         if (lineKeys(s)) s.escFrame = ImGui::GetFrameCount();
         if (s.escFrame == ImGui::GetFrameCount()) return;
@@ -413,12 +509,13 @@ void DrawMapMaker(ToolContext& ctx) {
             s.newCity = s.toolRequest.find("city") != std::string::npos;
         } else if (mm::openMap(s, (s.folder.empty() ? "" : s.folder + "/") + name + dnd::kWorldMapExtension)) {
             static const char* const kNames[] = {"land",   "outline", "terrain", "paths",    "streets", "buildings",
-                                                 "stamps", "labels",  "guide",   "settings", "parts"};
-            for (int i = 0; i < 11; ++i)
+                                                 "stamps", "labels",  "guide",   "settings", "parts",   "lights"};
+            for (int i = 0; i < 12; ++i)
                 if (s.toolRequest.rfind(kNames[i], 0) == 0) s.tool = static_cast<mm::Tool>(i);
             s.full = s.toolRequest.find("+full") != std::string::npos;
             if (s.toolRequest.find("+place") != std::string::npos)
                 s.stampId = s.tool == mm::Tool::Buildings ? "cityinn" : "mountain";
+            if (s.toolRequest.find("+hand") != std::string::npos) s.lightHand = true;
             if (s.toolRequest.find("+rows") != std::string::npos) mm::chooseBuild(s, mm::State::Build::Rows);
             if (s.toolRequest.find("+blocks") != std::string::npos) mm::chooseBuild(s, mm::State::Build::Blocks);
             if (s.toolRequest.find("+list") != std::string::npos) mm::chooseBuild(s, mm::State::Build::List);
@@ -436,6 +533,7 @@ void DrawMapMaker(ToolContext& ctx) {
             if (s.toolRequest.find("+region") != std::string::npos && !s.ed.map.paint.regions.empty())
                 mm::chooseRegion(s, 0);
             if (s.toolRequest.find("+publish") != std::string::npos) mm::publish(s);
+            if (s.toolRequest.find("+looks") != std::string::npos) mm::askLooks(s);
         }
     }
     if (s.ed.open())
@@ -444,6 +542,7 @@ void DrawMapMaker(ToolContext& ctx) {
         mm::drawStart(s);
     mm::drawNewDialog(s);
     mm::drawRenameDialog(s);
+    mm::drawLooksDialog(s);
 }
 
 void MapMakerTick() {

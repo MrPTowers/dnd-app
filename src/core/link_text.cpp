@@ -145,6 +145,13 @@ void editMapBlock(std::vector<Line>& lines, std::size_t first, std::size_t last,
         const std::string key = blockKey(line, at);
         if (key == "map" || key == "players") {
             editPart(line, at, line.size(), {place, LinkKind::File, ""}, edit);
+        } else if (key == "look") { // its name, its picture, the players'
+            for (std::size_t from = line.find('|', at); from != std::string::npos;) {
+                const std::size_t to = std::min(line.size(), line.find('|', from + 1));
+                const auto end = static_cast<std::size_t>(
+                    static_cast<std::ptrdiff_t>(to) + editPart(line, from + 1, to, {place, LinkKind::File, ""}, edit));
+                from = end < line.size() ? end : std::string::npos;
+            }
         } else if (key == "town") {
             editPart(line, at, line.size(), {place, LinkKind::Note, ""}, noted);
         } else if (key == "stops") {
@@ -362,11 +369,16 @@ std::string editWorldMapLinks(const std::string& bytes, const LinkEdit& edit) {
     one(head, "town", LinkKind::Note);
     one(head, "partOf", LinkKind::File);
     if (head.contains("guide") && head["guide"].is_object()) one(head["guide"], "image", LinkKind::Beside);
-    for (const char* list : {"stamps", "labels", "regions", "placed", "parts"}) {
+    for (const char* list : {"stamps", "labels", "regions", "placed", "parts", "looks"}) {
         const auto it = head.find(list);
         if (it == head.end() || !it->is_array()) continue;
         for (auto& j : *it) {
             if (!j.is_object()) continue;
+            if (std::string(list) == "looks") {
+                one(j, "image", LinkKind::OwnFile);
+                one(j, "players", LinkKind::OwnFile);
+                continue;
+            }
             one(j, "note", LinkKind::Note);
             one(j, "city", LinkKind::File);
             one(j, "map", LinkKind::File);

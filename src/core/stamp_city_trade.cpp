@@ -57,6 +57,8 @@ void cityInn(Model& m, std::uint32_t color, int variant) {
     m.face({{0.5f, 14.5f, 2.25f}, {7.5f, 14.5f, 2.25f}, {7.5f, 16.1f, 2.25f}, {0.5f, 16.1f, 2.25f}}, kWater);
 }
 
+Paint embers(const Model& m, std::uint32_t color) { return {Stuff::Plain, color, false, m.lit ? 0.9f : 0.0f}; }
+
 void citySmithy(Model& m, std::uint32_t color, int variant) {
     const Paint roof = mainOf(Stuff::Tiles, color);
     if (variant == 1) { // the forge in a hall of its own, open to the street
@@ -65,7 +67,7 @@ void citySmithy(Model& m, std::uint32_t color, int variant) {
         m.part();
         m.box({-6, -6, 0}, {8, 6, 4.4f}, kStone);
         m.part();
-        m.face({{-5, -5, 4.5f}, {1, -5, 4.5f}, {1, -1, 4.5f}, {-5, -1, 4.5f}}, {Stuff::Plain, 0xe07a2c});
+        m.face({{-5, -5, 4.5f}, {1, -5, 4.5f}, {1, -1, 4.5f}, {-5, -1, 4.5f}}, embers(m, 0xe07a2c));
         m.part();
         m.box({-10, -8, 0}, {20, 1.2f, 8}, kStone);
         m.gable({-10.5f, -8, 7.2f}, {21, 16, 0.8f}, 7, 1.4f, kWood, roof);
@@ -87,8 +89,8 @@ void citySmithy(Model& m, std::uint32_t color, int variant) {
     m.part();
     m.box({4, -8, 0}, {7, 6, 4.6f}, kStone);
     m.part();
-    m.face({{5, -6.6f, 4.7f}, {10, -6.6f, 4.7f}, {10, -3, 4.7f}, {5, -3, 4.7f}}, {Stuff::Plain, 0xe07a2c});
-    hole(m, Front, -2, 7.5f, 0.6f, 4, 3.2f, true, {Stuff::Plain, 0xd9682a});
+    m.face({{5, -6.6f, 4.7f}, {10, -6.6f, 4.7f}, {10, -3, 4.7f}, {5, -3, 4.7f}}, embers(m, 0xe07a2c));
+    hole(m, Front, -2, 7.5f, 0.6f, 4, 3.2f, true, embers(m, 0xd9682a));
     m.part(); // the roof
     const Paint shed{Stuff::Wood, 0x8a6a48};
     m.sheet({{{3, -10, 9}, {17, -10, 6.4f}}, {{3, 7.6f, 9}, {17, 7.6f, 6.4f}}}, shed, true);

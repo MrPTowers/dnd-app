@@ -61,6 +61,14 @@ struct WorldMap {
     bool city = false;                   // it's in feet or meters: what opens from it is a part of it
     double disc = 0;                     // half as wide as the numbers on its picture, in its pixels
     std::string players;                 // the picture for players, when it's another one
+    std::vector<dnd::LookPicture> looks; // the same map by night, in winter... (#264)
+    // What's shown of it in that look, or the plain one.
+    const dnd::LookPicture* in(const std::string& look) const {
+        for (const auto& l : looks)
+            if (l.look == look) return &l;
+        return nullptr;
+    }
+    std::string forPlayers(const std::string& look) const { return dnd::playersPicture(rel, players, in(look)); }
     std::string notePath;                // note with the leaflet block or the dnd-map block
     std::string leafletNote, placesNote; // where each kind of marker is written (#448)
     dnd::LeafletMap leaflet;
@@ -81,6 +89,7 @@ struct MapsState {
     std::vector<WorldMap> maps;
     std::vector<std::string> labels;
     int choice = 0;
+    std::string look; // key of the one to show, where a map has it; "" for the plain one
     bool showPins = true, showRoutes = true;
     bool tabRequested = false;
     int centerOn = -1; // the marker to show in the middle, once the picture is there
@@ -218,6 +227,14 @@ void load(MapsState& s) {
                 if (!m.placesNote.empty()) continue;
                 m.placesNote = note.path;
                 m.players = places->players;
+                m.looks = places->looks;
+                m.looks.erase(std::remove_if(m.looks.begin(), m.looks.end(),
+                                             [&](const auto& l) {
+                                                 std::error_code ec;
+                                                 return !std::filesystem::exists(
+                                                     std::filesystem::u8path(index.absolutePath(l.image)), ec);
+                                             }),
+                              m.looks.end());
                 m.city = dnd::isTownScale(places->scale);
                 if (m.city) m.disc = dnd::numberDisc(dnd::townUnit(places->scale));
                 const dnd::VaultNote* town = places->town.empty() ? nullptr : noteOf(*places, places->town, note.path);
@@ -383,7 +400,7 @@ void drawTownMenu(ToolContext& ctx, MapsState& s, const WorldMap& m) {
     if (i >= 0 && ImGui::MenuItem(m.city ? ICON_FA_TV "  Show players the district map"
                                          : ICON_FA_TV "  Show players the city map")) {
         const WorldMap& city = s.maps[static_cast<std::size_t>(i)];
-        ShowHandout(vaultStore().index().absolutePath(city.players.empty() ? city.rel : city.players));
+        ShowHandout(vaultStore().index().absolutePath(city.forPlayers(s.look)));
     }
     ImGui::EndPopup();
 }
@@ -639,13 +656,27 @@ void DrawWorldMaps(ToolContext& ctx) {
     }
     WorldMap& m = s.maps[static_cast<std::size_t>(s.choice)];
     const std::string absolute = vaultStore().index().absolutePath(m.rel);
+    if (!m.looks.empty()) { // by day, by night, in winter...
+        const dnd::LookPicture* now = m.in(s.look);
+        const float wide = ImGui::GetFontSize() * 9;
+        ui::FlowSameLine(wide);
+        ImGui::SetNextItemWidth(wide);
+        if (ImGui::BeginCombo("##look", now ? dnd::cityLook(now->look)->name : "Day")) {
+            if (ui::Selectable("Day", !now)) s.look.clear();
+            for (const auto& l : m.looks)
+                if (ui::Selectable(dnd::cityLook(l.look)->name, now == &l)) s.look = l.look;
+            ImGui::EndCombo();
+        }
+        ui::Tooltip("How the map looks here, and in Show players");
+    }
+    const dnd::LookPicture* look = m.in(s.look);
+    const std::string shown = look ? vaultStore().index().absolutePath(look->image) : absolute;
     // The row wraps when it runs out of room (#452: Routes and Fit stuck out at 1100 px).
     ui::FlowSameLine(ui::ButtonWidth(ICON_FA_ROUTE "  Plan a route"));
     if (ui::PrimaryButton(ICON_FA_ROUTE "  Plan a route")) OpenMapRoute(absolute);
     ui::Tooltip("Open this map in the route window: measure, save routes and run journeys day by day");
     ui::FlowSameLine(ui::ButtonWidth(ICON_FA_TV "  Show players"));
-    if (ui::Button(ICON_FA_TV "  Show players"))
-        ShowHandout(m.players.empty() ? absolute : vaultStore().index().absolutePath(m.players));
+    if (ui::Button(ICON_FA_TV "  Show players")) ShowHandout(vaultStore().index().absolutePath(m.forPlayers(s.look)));
     ui::Tooltip(m.players.empty() ? "Show the whole map in the Player View"
                                   : "Show the players' picture in the Player View, without what you hid from them");
     ui::FlowSameLine(ImGui::GetFrameHeight());
@@ -661,7 +692,7 @@ void DrawWorldMaps(ToolContext& ctx) {
                             "the map to add one");
     ui::FlowSameLine(ImGui::GetFrameHeight());
     if (ui::IconButton(ICON_FA_PAINTBRUSH, "Open the image in your image app, to draw on the map itself") &&
-        !OpenExternal(absolute))
+        !OpenExternal(shown))
         Toast("Couldn't open " + m.rel, ToastKind::Error);
     ui::FlowSameLine(ui::CheckboxWidth("Markers"));
     if (s.editing) s.showPins = true;
@@ -677,9 +708,9 @@ void DrawWorldMaps(ToolContext& ctx) {
         s.pan = {0, 0};
     }
 
-    const Texture tex = LoadTexture(absolute);
+    const Texture tex = LoadTexture(shown);
     if (!tex.valid()) {
-        ImGui::TextColored(p.danger, "Couldn't load %s", m.rel.c_str());
+        ImGui::TextColored(p.danger, "Couldn't load %s", look ? look->image.c_str() : m.rel.c_str());
         return;
     }
     // Journeys in progress on this map.

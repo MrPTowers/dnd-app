@@ -479,6 +479,29 @@ MapPoint leafletMarkerPixel(const LeafletMap& map, const LeafletMap::Marker& mar
     return {fx * imageW, (1.0 - fy) * imageH};
 }
 
+const std::vector<CityLook>& cityLooks() {
+    static const std::vector<CityLook> all = {{"night", "Night", "night", Weather::Plain, true},
+                                              {"winter", "Winter", "winter", Weather::Winter, false},
+                                              {"winter-night", "Winter night", "winter night", Weather::Winter, true},
+                                              {"autumn", "Autumn", "autumn", Weather::Autumn, false},
+                                              {"autumn-night", "Autumn night", "autumn night", Weather::Autumn, true},
+                                              {"rain", "Rain", "rain", Weather::Rain, false},
+                                              {"rain-night", "Rainy night", "rainy night", Weather::Rain, true}};
+    return all;
+}
+
+const CityLook* cityLook(const std::string& key) {
+    for (const CityLook& l : cityLooks())
+        if (key == l.key) return &l;
+    return nullptr;
+}
+
+std::string playersPicture(const std::string& image, const std::string& players, const LookPicture* look) {
+    if (look && !look->players.empty()) return look->players;
+    if (!players.empty()) return players;
+    return look && !look->image.empty() ? look->image : image;
+}
+
 std::string serializeMapBlock(const MapPlaces& places) {
     std::string out = "map: " + places.map + "\n";
     for (const auto& p : places.places) {
@@ -494,6 +517,9 @@ std::string serializeMapBlock(const MapPlaces& places) {
         out += "\n";
     }
     if (!places.players.empty()) out += "players: " + places.players + "\n";
+    for (const LookPicture& l : places.looks)
+        if (!l.image.empty())
+            out += "look: " + l.look + " | " + l.image + (l.players.empty() ? "" : " | " + l.players) + "\n";
     if (!places.town.empty()) out += "town: " + places.town + "\n";
     for (const auto& [name, id] : places.noteIds) // of the notes it does link to
         if (name == places.town || std::any_of(places.places.begin(), places.places.end(),
@@ -525,6 +551,14 @@ std::optional<MapPlaces> parseMapBlock(const std::string& code) {
         const std::string value = trim(line.substr(colon + 1));
         if (key == "map") result.map = value;
         if (key == "players") result.players = value;
+        if (key == "look") {
+            const auto bar = value.find('|'), next = bar == std::string::npos ? bar : value.find('|', bar + 1);
+            const std::string look = trim(value.substr(0, bar));
+            if (bar == std::string::npos || !cityLook(look)) continue;
+            LookPicture l{look, trim(value.substr(bar + 1, next == std::string::npos ? next : next - bar - 1)), ""};
+            if (next != std::string::npos) l.players = trim(value.substr(next + 1));
+            if (!l.image.empty()) result.looks.push_back(std::move(l));
+        }
         if (key == "town") result.town = value;
         if (key == "id")
             if (const auto bar = value.find('|'); bar != std::string::npos && validNoteId(trim(value.substr(0, bar))))

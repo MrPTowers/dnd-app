@@ -197,6 +197,8 @@ void dragLine(State& s, const View& v, double x, double y) {
             dnd::MapPath& p = m.paths[static_cast<std::size_t>(e.line)];
             p.gates = e.gatesFrom;
             for (auto& g : p.gates) g.first += dx, g.second += dy;
+            p.dark = e.darkFrom;
+            for (auto& g : p.dark) g.first += dx, g.second += dy;
         }
         return;
     }
@@ -401,6 +403,7 @@ void linesWithMouse(State& s, const View& v, bool hovered, bool pressed, bool do
             points = chosenPoints(e);
             e.pointsFrom = *points;
             e.gatesFrom = e.line >= 0 ? m.paths[static_cast<std::size_t>(e.line)].gates : dnd::MapPoints{};
+            e.darkFrom = e.line >= 0 ? m.paths[static_cast<std::size_t>(e.line)].dark : dnd::MapPoints{};
             e.ringFrom = e.line >= 0 && points->size() > 3 && points->front() == points->back();
         };
         if (overMark >= 0) {

@@ -1,5 +1,7 @@
 // The map maker's stamp options and the list of stamps (#261).
 
+#include "core/city_lights.h"
+#include "core/stamp_city_lights.h"
 #include "core/text.h"
 #include "ui/application.h"
 #include "ui/map_maker_internal.h"
@@ -24,6 +26,7 @@ constexpr float kDegrees = 57.2957795f;
 
 std::string nameOf(const std::string& id) {
     if (id == dnd::kNumberList) return "List of numbers";
+    if (id == dnd::kDoorLanterns) return "At doors";
     if (const auto* kind = dnd::findStamp(id)) return kind->name;
     std::string name = id.substr(std::min(id.size(), std::char_traits<char>::length(dnd::kOwnStamp)));
     return name.size() > 4 ? name.substr(0, name.size() - 4) : name;
@@ -32,14 +35,16 @@ std::string nameOf(const std::string& id) {
 // Its picture, whole, in the middle of a box.
 void drawIn(State& s, const ImVec2& at, const ImVec2& end, const std::string& id, int variant, std::uint32_t color) {
     dnd::MapStamp m;
-    m.id = id;
+    const bool door = id == dnd::kDoorLanterns; // on a house
+    m.id = door ? "citytownhouse" : id;
     m.variant = variant;
-    m.color = color;
+    m.color = door ? 0xa8482a : color;
+    if (door) m.lantern = dnd::stamps::kFireLight;
     const float w = end.x - at.x, h = end.y - at.y;
     const dnd::WorldPaint& map = s.ed.map.paint;
     double pixels = static_cast<double>(w) / 110 > 1.05 ? 2 : 1, edge = 0; // what's left out all around, in units
     if (m.building()) {                                                    // drawn with much room for its shade
-        edge = 16;
+        edge = dnd::shadeRoom(m.id) * 0.8;
         dnd::measureBuilding(m, map.above);
         pixels = static_cast<double>(std::min(w, h)) / (std::max(m.wide, m.tall) - 2 * edge);
     }
@@ -59,6 +64,8 @@ std::uint32_t colorOf(const State& s, const std::string& id) {
     const auto* kind = dnd::findStamp(id);
     return kind ? kind->color : 0;
 }
+
+bool colored(const std::string& id) { return !dnd::isLight(id) || dnd::isMagicLight(id); } // a fire is a fire
 
 ImU32 paper(const State& s) { // what the pictures are drawn to stand on
     return s.ed.map.paint.look == dnd::PaintLook::Ink ? IM_COL32(226, 206, 166, 255) : IM_COL32(158, 170, 112, 255);
@@ -102,7 +109,7 @@ void drawTiles(State& s, const std::vector<std::string>& ids, std::vector<std::s
             if (cut) ui::Tooltip(name.c_str());
         }
         if (clicked) {
-            s.ed.chosen.clear();
+            if (!mix || s.tool != Tool::Lights) s.ed.chosen.clear();
             if (mix) {
                 if (on)
                     mix->erase(std::find(mix->begin(), mix->end(), id));
@@ -223,7 +230,8 @@ void placeOptions(State& s) {
     if (kind) {
         std::uint32_t color = colorOf(s, kind->id);
         variantRow(s, kind->id, color, &s.stampVariant, true);
-        if (colorChoice(s, "##color", color, kind->color)) s.stampColors[kind->id] = color;
+        if (colored(kind->id) && colorChoice(s, "##color", color, kind->color, "Color", dnd::isLight(kind->id)))
+            s.stampColors[kind->id] = color;
     }
     dnd::MapStamp m;
     m.id = s.stampId;
@@ -267,6 +275,18 @@ void scatterOptions(State& s) {
                    "moves the map.");
 }
 
+void windowOptions(State& s) { // of the buildings that are chosen (#264)
+    Editor& e = s.ed;
+    ui::SectionLabel("Its windows at night");
+    static const char* const kNames[] = {"As map", "Dark", "All lit"};
+    const auto first = e.map.stamps[e.chosen.front()].windows;
+    const bool same =
+        std::all_of(e.chosen.begin(), e.chosen.end(), [&](std::size_t i) { return e.map.stamps[i].windows == first; });
+    int now = same ? static_cast<int>(first) : -1;
+    if (ui::SegmentedControl("##windows", kNames, 3, &now, ImGui::GetContentRegionAvail().x) && now >= 0)
+        forEachChosen(e, [&](dnd::MapStamp& m) { m.windows = static_cast<dnd::MapStamp::Windows>(now); });
+}
+
 void chosenOptions(State& s) {
     Editor& e = s.ed;
     const std::size_t count = e.chosen.size();
@@ -285,7 +305,9 @@ void chosenOptions(State& s) {
                     : std::to_string(count) + (same ? " x " + nameOf(first.id)
                                                     : std::string(s.tool == Tool::Buildings ? " chosen" : " stamps")));
     const dnd::StampBox box = dnd::solidBox(e.map.stamps, e.chosen);
-    if (count == 1 && first.building() && isCity(s)) nameOptions(s);
+    const bool light = all([](const dnd::MapStamp& m) { return dnd::isLight(m.id); });
+    if (count == 1 && first.building() && isCity(s) && !light) nameOptions(s);
+    if (!light && isCity(s) && all([](const dnd::MapStamp& m) { return m.building(); })) windowOptions(s);
     if (count == 1 && isTown(first) && !isCity(s)) townOptions(s);
     if (same && !first.own()) {
         int variant = all([&](const dnd::MapStamp& m) { return m.variant == first.variant; }) ? first.variant : -1;
@@ -295,7 +317,7 @@ void chosenOptions(State& s) {
                 measure(s, m);
             });
     }
-    if (!mine) {
+    if (!mine && all([](const dnd::MapStamp& m) { return colored(m.id); })) {
         std::uint32_t color = first.color;
         for (const std::size_t i : e.chosen)
             if (!e.map.stamps[i].own()) {
@@ -303,7 +325,7 @@ void chosenOptions(State& s) {
                 break;
             }
         const auto* kind = dnd::findStamp(first.id);
-        if (colorChoice(s, "##chosen", color, same && kind ? kind->color : color))
+        if (colorChoice(s, "##chosen", color, same && kind ? kind->color : color, "Color", dnd::isLight(first.id)))
             forEachChosen(e, [&](dnd::MapStamp& m) {
                 if (!m.own()) m.color = color;
             });
@@ -405,7 +427,9 @@ void chosenOptions(State& s) {
 
 } // namespace
 
-bool colorChoice(State& s, const char* id, std::uint32_t& color, std::uint32_t usual, const char* label) {
+bool colorChoice(State& s, const char* id, std::uint32_t& color, std::uint32_t usual, const char* label, bool shining) {
+    static constexpr std::array<std::uint32_t, 6> kLights = {0xff6a4a, 0xffd060, 0x6fe08a,
+                                                             0x5fb4ff, 0xb98cff, 0xff8ad0};
     static constexpr std::array<std::uint32_t, 6> kColors = {0xa8482a, 0xc08a3a, 0x5c7330,
                                                              0x2f6c8c, 0x7a4a78, 0x4a3426};
     static ImGuiID whose = 0; // the one a color is being chosen for
@@ -416,7 +440,7 @@ bool colorChoice(State& s, const char* id, std::uint32_t& color, std::uint32_t u
                                     static_cast<float>(c & 255) / 255};
     };
     std::uint32_t chosen = color;
-    auto rgb = parts(whose == me && s.newColor ? *s.newColor : color);
+    auto rgb = parts(whose == me && s.newColor ? *s.newColor : color == kEachItsOwn ? 0xffffffu : color);
     ui::SectionLabel(label);
     if (ImGui::ColorEdit3("##own", rgb.data(), ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel)) {
         std::uint32_t c = 0;
@@ -430,7 +454,7 @@ bool colorChoice(State& s, const char* id, std::uint32_t& color, std::uint32_t u
         s.newColor.reset();
     }
     const float side = ImGui::GetFrameHeight() * 0.65f;
-    for (const std::uint32_t c : kColors) {
+    for (const std::uint32_t c : shining ? kLights : kColors) {
         ui::FlowSameLine(side, Px(ds::kSpace1));
         const auto q = parts(c);
         ImGui::PushID(static_cast<int>(c));
@@ -466,6 +490,20 @@ void drawSingleBuilding(State& s) {
                                           "Drag a box to select several.");
     ImGui::Spacing();
     drawList(s, dnd::buildingGroups(), true);
+}
+
+void drawSingleLight(State& s) {
+    if (!s.stampId.empty())
+        placeOptions(s);
+    else if (!s.ed.chosen.empty())
+        chosenOptions(s);
+    else
+        ui::WrapText(palette().textMuted, "Choose a light below and click where it goes. Click one on the map to move "
+                                          "it or take it away, also one that stands there by itself.");
+    ImGui::Spacing();
+    std::vector<std::string> ids;
+    for (const auto* kind : dnd::lightKinds()) ids.push_back(kind->id);
+    drawTiles(s, ids, nullptr);
 }
 
 void drawStampPanel(State& s) {
