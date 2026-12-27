@@ -242,9 +242,9 @@ void drawLooksDialog(State& s) {
         ImGui::TextColored(p.textMuted, "The World page won't offer them either way. Undo brings removed ones back.");
         ImGui::PopTextWrapPos();
         ImGui::Spacing();
-        if (ui::DangerButton(ICON_FA_TRASH "  Publish and remove")) go(true);
-        ui::FlowSameLine(ui::ButtonWidth("Publish, keep files"));
-        if (ui::Button("Publish, keep files")) go(false);
+        if (ui::DangerButton(ICON_FA_TRASH "  Remove them")) go(true);
+        ui::FlowSameLine(ui::ButtonWidth("Keep the files"));
+        if (ui::Button("Keep the files")) go(false);
         ui::FlowSameLine(ui::ButtonWidth("Back"));
         if (ui::Button("Back")) s.askRemove = false;
     }

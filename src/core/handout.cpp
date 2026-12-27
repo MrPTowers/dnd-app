@@ -137,6 +137,9 @@ std::string pictureTitle(const std::string& path) {
     const std::string mark = " (players)";
     if (title.size() > mark.size() && title.compare(title.size() - mark.size(), mark.size(), mark) == 0)
         title.resize(title.size() - mark.size());
+    const std::string inLook = ", players)"; // "Testburg (winter night, players)" (#264)
+    if (title.size() > inLook.size() && title.compare(title.size() - inLook.size(), inLook.size(), inLook) == 0)
+        title.replace(title.size() - inLook.size(), inLook.size(), ")");
     return title;
 }
 

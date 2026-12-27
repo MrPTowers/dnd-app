@@ -17,10 +17,10 @@ using namespace dnd;
 
 namespace {
 
-MapPath path(PathKind kind, std::vector<std::pair<double, double>> points, double unit) {
+MapPath path(PathKind kind, const std::vector<std::pair<double, double>>& points, double unit) {
     MapPath p = newPath(kind);
     p.width = p.widthEnd = townWidth(kind, unit);
-    for (const auto& [x, y] : points) p.points.push_back({x, y});
+    for (const auto& [x, y] : points) p.points.emplace_back(x, y);
     return p;
 }
 

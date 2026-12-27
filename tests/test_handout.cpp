@@ -21,6 +21,7 @@ TEST(handout_player_safe) {
 TEST(handout_picture_title) {
     CHECK(dnd::pictureTitle("Maps/Testburg (players).png") == "Testburg");
     CHECK(dnd::pictureTitle("Maps/Testburg.png") == "Testburg" && dnd::pictureTitle(" (players).png") == " (players)");
+    CHECK(dnd::pictureTitle("Maps/Testburg (winter night, players).png") == "Testburg (winter night)");
 }
 
 TEST(handout_library) {

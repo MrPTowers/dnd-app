@@ -632,7 +632,8 @@ void publish(State& s) {
         if (!look) continue;
         const std::string folder = folderOf(base), name = fs::u8path(base).filename().u8string();
         const auto free = [&](const std::string& what) {
-            return inFolder(folder, freeName(folder, name + " (" + what + ")", {".png"}) + ".png");
+            return inFolder(
+                folder, freeName(folder, std::string(name).append(" (").append(what).append(")"), {".png"}) + ".png");
         };
         if (l.image.empty()) l.image = free(look->file);
         if (l.players.empty() && !e.map.playersImage.empty()) l.players = free(std::string(look->file) + ", players");
