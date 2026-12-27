@@ -7,7 +7,7 @@ export. The `wip/` folder is only for the handover and must not reach `main`.
 
 - Done and on `main`: 1.0.1 (#529), 1.0.2 (#530), 1.0.3 (#531), 1.0.4 (#532), 1.0.5 (#533).
 - Done here: the slab export, its tests, the DM guide section and the changelog section "1.1.0 - unreleased".
-- **Waiting on:** the fourth paste test in TaleSpire. The newest changes have only been checked with `wip/view.py`.
+- **Waiting on:** the fifth paste test in TaleSpire. The newest changes have only been checked with `wip/view.py`.
 - **Reviewed after the handover:** secret doors drawn with the Walls tool left a gap, and shelves in corners could vanish.
   Both are fixed, with tests, and codes 10 and 12 were made again: paste the files as they are now, not older copies.
   A library entry is tied to its campaign and map, updating keeps what the user wrote, and a taken name gets a number.
@@ -33,16 +33,22 @@ TaleSpire is needed only for the paste test and for `scripts/make_slab_pieces.py
 
 ## The paste test
 
-Copy a whole file from `wip/codes/` and paste it into a TaleSpire board (on GitHub: open the file, Raw, copy all).
+Fourth test (2026-12-27): the inns' rooms and bar and the temple were approved. Kitchens, stables and the smithy were too
+bare. The user sent TaleSpire's piece index, asked for fuller ones, then for every other map type too, the temple
+included. All of it is only in the slab; the drawn maps stay as they are.
 
-1. `10-lively-inn.txt` (tavern, seed 6): is the bar one solid piece, without gaps? Does the stage look right?
-2. `11-roadside-inn.txt` (tavern, seed 13): do the bunk rooms and the stable look right? No trough: TaleSpire has none.
-3. `12-castle.txt` (castle, seed 4): do the battlements suit the walls? They are the castle ruins set's, because it
-   wasn't clear which way the regular ones face. The towers and gatehouse are roofed: use the height cut to see inside.
-4. `13-temple.txt` (temple, seed 3): is it polished enough?
+Fifth test: copy a whole file from `wip/codes/` and paste it into a TaleSpire board. All are size 35 with 12 rooms.
 
-All four are size 35 with 12 rooms. After a change, make a code again with
-`build/slabs/dump <type> <seed> 35 12 <map.png>` (built by `wip/check.sh`); the code is the last field of the output.
+| File | Map | Seed |
+|---|---|---|
+| `10-lively-inn.txt`, `11-roadside-inn.txt` | tavern | 6, 13 |
+| `12-castle.txt`, `13-temple.txt`, `14-dungeon.txt`, `15-cave.txt` | castle, temple, dungeon, cave | 4, 3, 2, 3 |
+| `16-sewer.txt`, `17-mine.txt` | sewer | 1, 2 |
+| `18-ship.txt`, `19-camp.txt` | ship | 1, 2 |
+| `20-forest.txt` | forest | 2 |
+
+To look at: do pictures and racks face the room, do counters and stalls look right, are puddles (a blue splat) fine?
+A bigger castle with more floors comes after 1.1.0 as its own issue.
 
 ## Decisions for #511
 

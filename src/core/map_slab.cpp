@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <set>
 #include <tuple>
 #include <utility>
@@ -151,10 +152,107 @@ const std::vector<PropPiece>& propPieces(const std::string& kind) {
           {"candle", -1.14, -0.37, 0, 0},
           {"openbook", 0, 0, 2, 0}}},
         {"rail", {{"rail", 0, 0, 0, 0}}},
+        {"puddle", {{"puddle", 0, 0, 0, 0}}},
     };
     static const std::vector<PropPiece> kNone;
     const auto it = kPieces.find(kind);
     return it == kPieces.end() ? kNone : it->second;
+}
+
+// What else a kind of room gets in the slab (#511): a few of `hung` on its walls, `floor` along them and `loose`
+// anywhere on the floor.
+struct RoomDressing {
+    std::vector<const char*> hung, floor, loose;
+};
+const RoomDressing* roomDressing(const std::string& name) {
+    static const std::vector<const char*> kPictures = {"painting_sunset", "painting_farm", "painting_camp",
+                                                       "mirror_wall"};
+    static const RoomDressing kStore = {
+        {"rack_empty", "rack_jars"},
+        {"crate_stack", "barrels", "sacks_big", "crate_food", "baskets", "crate_small", "bottles", "broom", "barrel"},
+        {}};
+    static const RoomDressing kGuard = {
+        {"sword_shield", "rack_empty"}, {"armorstand", "crate_small", "bucket", "sack_a", "arrows"}, {}};
+    static const std::map<std::string, RoomDressing> kRooms = {
+        // Taverns.
+        {"Common room",
+         {{"painting_farm", "sword_shield", "painting_soldier", "painting_sunset"},
+          {"barrels", "logs", "crate_stack", "bottles", "broom"},
+          {}}},
+        {"Bedroom", {kPictures, {"boots", "mirror", "backpack", "bucket", "sack_a", "fabric", "armchair"}, {}}},
+        {"Private dining", {{"painting_lord", "painting_sunset", "painting_farm"}, {"candle_tall", "pedestal"}, {}}},
+        {"Hallway", {kPictures, {"mop"}, {}}},
+        {"Upstairs hallway", {kPictures, {"mop"}, {}}},
+        {"Back room", {{"rack_empty", "painting_camp"}, {"crate_stack", "barrels", "bottles", "crate_small"}, {}}},
+        {"Bathhouse", {{"mirror_wall"}, {"bucket", "fabric", "mop", "bucket", "mirror"}, {}}},
+        {"Cellar", kStore},
+        {"Storeroom", kStore},
+        // Dungeons and castles.
+        {"Guard post", kGuard},
+        {"Gatehouse", kGuard},
+        {"Armory",
+         {{"sword_shield", "sword_shield", "rack_empty"},
+          {"weapon_table", "arrows", "crate_small", "armorstand", "arrows"},
+          {}}},
+        {"Barracks",
+         {{"sword_shield", "rack_empty", "painting_soldier"},
+          {"boots", "armorstand", "bucket", "backpack", "boots", "sack_a"},
+          {}}},
+        {"Library",
+         {{"painting_lord", "painting_sunset"}, {"armchair", "globe", "bookpile_b", "candle_tall", "bookpile_c"}, {}}},
+        {"Throne room", {{"painting_king", "painting_queen", "sword_shield"}, {"candle_tall", "candle_tall"}, {}}},
+        {"Great hall", {{"painting_king", "painting_queen", "painting_soldier"}, {"barrels", "candle_tall"}, {}}},
+        {"Lord's chamber",
+         {{"painting_lord", "mirror_wall", "painting_sunset"}, {"armchair", "globe", "fabric", "bookpile_b"}, {}}},
+        {"Castle chapel", {{"painting_sunset"}, {"candle_tall", "pedestal", "candle_tall"}, {}}},
+        {"Prison",
+         {{"wall_cuffs", "wall_cuffs"}, {"skeleton_seated", "straw_bed", "bucket"}, {"skeleton", "bonepile"}}},
+        {"Torture chamber",
+         {{"wall_cuffs", "wall_cuffs"}, {"iron_maiden", "spiked_stool", "bucket"}, {"stocks", "skulls"}}},
+        {"Treasury",
+         {{"painting_king", "sword_shield"},
+          {"gold_chest", "treasure_big", "crate_small", "gold_chest"},
+          {"treasure"}}},
+        // Temples.
+        {"Narthex", {{"marble_banner", "marble_emblem"}, {"marble_lamp", "marble_lamp", "pedestal"}, {}}},
+        {"Nave", {{"marble_banner", "marble_emblem", "marble_banner", "marble_emblem_b"}, {}, {}}},
+        {"Sanctum", {{"marble_banner", "marble_emblem_b"}, {"marble_lamp", "marble_lamp"}, {}}},
+        {"Shrine", {{"marble_emblem"}, {"candle_tall", "pedestal", "candle_tall"}, {}}},
+        {"Vestry", {{"mirror_wall", "marble_emblem"}, {"mirror", "fabric", "baskets", "candle_tall"}, {}}},
+        {"Scriptorium", {{"rack_empty", "marble_emblem"}, {"globe", "bookpile_b", "bookpile_c", "candle_tall"}, {}}},
+        {"Priest's cell", {{"mirror_wall"}, {"boots", "bookpile_b", "bucket"}, {}}},
+        {"Ossuary", {{}, {"bones_wide", "skulls", "skeleton_seated", "skulls"}, {"skeleton", "webs"}}},
+        {"Tomb", {{}, {"statue_old", "candle_tall", "skulls", "candle_tall"}, {"webs"}}},
+        {"Ritual chamber", {{}, {"orb", "skulls", "candle_tall", "candle_tall"}, {"skulls"}}},
+        // Sewers and mines.
+        {"Junction", {{"pipe", "pipe"}, {"barrel_broken", "crate_small", "bucket"}, {"skeleton", "puddle"}}},
+        {"Rat nest", {{"pipe"}, {"barrel_broken", "skulls", "webs_b"}, {"skeleton", "webs", "bonepile"}}},
+        {"Smugglers' cache",
+         {{"pipe", "rack_empty"},
+          {"crate_stack", "barrels", "softcargo", "gold_chest", "crate_small", "arrows"},
+          {"lantern"}}},
+        {"Bunkroom", {{}, {"boots", "bucket", "backpack", "crate_small"}, {"lantern", "boots"}}},
+        {"Ore store", {{}, {"coal", "crate_stack", "crate_small"}, {"coal_pick", "coal", "pickaxe", "lantern"}}},
+        {"Tool store", {{}, {"crate_stack", "shovel", "bucket"}, {"pickaxe", "lantern", "ropecoil", "logs"}}},
+        // Caves.
+        {"Campsite", {{}, {"backpack", "supplies"}, {"backpack", "supplies", "straw_bed", "lantern", "logs"}}},
+        {"Crystal cavern", {{}, {"crystal_big"}, {"crystal_big", "crystal_mini", "crystal_mid", "crystal_mini"}}},
+        {"Den", {{}, {"animal_skull"}, {"animal_bone", "animal_skull", "rock_small", "animal_bone"}}},
+        {"Lair", {{}, {"treasure_big", "bones_wide"}, {"treasure", "animal_bone", "skulls", "skeleton", "gold_chest"}}},
+        {"Mushroom grove",
+         {{}, {"mushrooms_wide"}, {"mushrooms_b", "mushroom_big", "mushrooms_wide", "fern", "mushroom_big"}}},
+        {"Nest", {{}, {"webs_b"}, {"animal_skull", "webs", "skulls", "animal_bone", "webs_b"}}},
+        // Ships and camps.
+        {"Cabin", {{"painting_camp", "rack_empty"}, {"boots", "globe", "sack_a", "bucket"}, {}}},
+        {"Galley", {{"rack_pots", "rack_jars"}, {"crate_food", "baskets", "bucket"}, {}}},
+        {"Main deck",
+         {{},
+          {},
+          {"cannonballs", "barrels", "ropecoil", "mop", "ship_lantern", "crate_small", "cannonballs", "bucket"}}},
+        {"Campfire", {{}, {}, {"mossy_log", "backpack", "supplies", "mossy_log", "logs", "sack_a", "bucket"}}},
+    };
+    const auto it = kRooms.find(name);
+    return it == kRooms.end() ? nullptr : &it->second;
 }
 
 struct Style {
@@ -661,8 +759,12 @@ private:
     }
 
     void placeProps() {
+        for (const auto& r : m_.rooms)
+            if (r.name == "Stables" && !up_.has(r.x, r.y)) placeStalls(r);
         for (const auto& p : m_.props) {
             const double cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+            if ((p.kind == "hay" || p.kind == "trough" || p.kind == "barrel") && stalled_.count(roomAt(cx, cy)))
+                continue; // the stalls have their own
             if (std::any_of(tents_.begin(), tents_.end(), [&](const GenRoom* r) {
                     return cx > r->x && cx < r->x + r->w && cy > r->y && cy < r->y + r->h;
                 }))
@@ -750,7 +852,10 @@ private:
             }
             if (p.kind == "bed" || p.kind == "doublebed") bedside(p, rot, moved);
         }
+        fillRooms();
         dressWalls();
+        dressRooms();
+        scatterGround();
     }
 
     static const SlabAsset& sizeOf(const char* key) {
@@ -804,11 +909,23 @@ private:
                 {{-0.5, -0.24}, {0.5, -0.24}, {-0.5, 0.24}, {0.5, 0.24}}};
             static constexpr std::array<std::array<double, 2>, 4> kRound = {
                 {{-0.42, 0}, {0.42, 0}, {0, -0.42}, {0, 0.42}}};
+            const bool roast = kitchen && !round; // on one end, with a knife by the bread on the other
+            if (roast) {
+                put("pig_roast", -0.5, 0, top, 0);
+                put("knife", 0.12, 0.1, top, 0);
+            }
+            static const std::set<std::string> kOffDuty = {"Guard post", "Gatehouse", "Barracks", "Back room"};
+            const bool game = room && kOffDuty.count(room->name) && dice(7) < 70; // cards on one end
+            if (game) put(dice(8) % 2 ? "cards" : "board_game", round ? 0 : -0.45, 0, top, 0);
             for (int i = 0; i < 4; ++i) {
+                if ((roast || (game && !round)) && i % 2 == 0) continue;
                 const auto& at = (round ? kRound : kPlaces)[static_cast<std::size_t>(i)];
                 if (dice(i) < 75) put(pick(kitchen ? kCooking : kMeal, i + 10), at[0], at[1], top, i);
             }
-            put(dice(5) < 65 ? "candle" : "pitcher", 0, 0, top, 0);
+            if (roast)
+                put("bread_long", 0.05, -0.25, top, 0);
+            else if (!game || !round)
+                put(dice(5) < 65 ? "candle" : "pitcher", 0, 0, top, 0);
             if (round) // the seats its drawing shows
                 for (const double sx : {-0.75, 0.75})
                     for (const double sy : {-0.75, 0.75}) put("stool", sx, sy, 0, 0);
@@ -859,6 +976,457 @@ private:
         }
     }
 
+    // Kitchens, stables and smithies get more than their drawing shows (#511), only in the slab: against the walls'
+    // own faces, clear of the ways in, and never cutting a part of the room off.
+    struct Taken {
+        Box box;
+        double low, high; // above the floor
+    };
+    struct Fill {
+        const GenRoom* room;
+        bool loose; // a cave's room: the open floor in its box
+        std::vector<Taken> taken;
+        std::vector<std::pair<int, int>> ways; // the squares inside its doors and openings
+        int salt = 0;
+    };
+    struct Spot {
+        double x, y; // its middle
+        int look;    // away from the wall
+    };
+    static bool meet(const Box& a, const Box& b) {
+        return std::min(a.x1, b.x1) - std::max(a.x0, b.x0) > 0.01 && std::min(a.y1, b.y1) - std::max(a.y0, b.y0) > 0.01;
+    }
+    // How far the wall on a square's `side` stands into it; less than 0 when there's none.
+    double wallInset(int x, int y, int side) const {
+        const Unit u = side == 0   ? unitBetween(x, y - 1, x, y)
+                       : side == 1 ? unitBetween(x, y, x + 1, y)
+                       : side == 2 ? unitBetween(x, y, x, y + 1)
+                                   : unitBetween(x - 1, y, x, y);
+        if (!walls_.count(u)) return -1;
+        return u.x == x && u.y == y ? 0.5 : 0;
+    }
+    // A room's own square. Caves, mines and camps don't mark theirs: there it's the open floor in its box.
+    bool ownSquare(const Fill& f, int x, int y) const {
+        const GenRoom& r = *f.room;
+        if (!f.loose) return roomAt(x, y) == &r;
+        return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h && !roomAt(x, y) &&
+               (m_.tile(x, y) == kFloor || m_.tile(x, y) == kGround || m_.tile(x, y) == kWood);
+    }
+    bool within(const Fill& f, const Box& b) const {
+        for (int y = static_cast<int>(std::floor(b.y0 + 0.01)); y < b.y1 - 0.01; ++y)
+            for (int x = static_cast<int>(std::floor(b.x0 + 0.01)); x < b.x1 - 0.01; ++x)
+                if (!ownSquare(f, x, y)) return false;
+        return true;
+    }
+    Fill startFill(const GenRoom& r) const {
+        Fill f{&r, true, {}, {}, 0};
+        for (int y = r.y; y < r.y + r.h; ++y)
+            for (int x = r.x; x < r.x + r.w; ++x) f.loose = f.loose && roomAt(x, y) != &r;
+        const Box all{r.x + 0.0, r.y + 0.0, r.x + r.w + 0.0, r.y + r.h + 0.0};
+        const bool upper = up_.has(r.x, r.y); // drawn beside the ground floor, standing on it
+        for (const auto& part : parts_)
+            for (const auto& p : part.pieces) {
+                const double low = p.y - kFloorTop - (upper ? kStorey : 0);
+                const double high = low + slabAssets()[static_cast<std::size_t>(p.asset)].sy;
+                const Box b = boxOf(p, upper ? up_.left : 0);
+                if (high > 0.02 && (!upper || low > -0.6) && meet(b, all)) f.taken.push_back({b, low, high});
+            }
+        for (int y = r.y; y < r.y + r.h; ++y)
+            for (int x = r.x; x < r.x + r.w; ++x)
+                for (int side = 0; side < 4; ++side) {
+                    const auto& to = kSides[static_cast<std::size_t>(side)];
+                    if (ownSquare(f, x, y) && !ownSquare(f, x + to[0], y + to[1]) && wallInset(x, y, side) < 0)
+                        f.ways.emplace_back(x, y);
+                }
+        // Up or down some stairs.
+        for (const auto& p : m_.props)
+            if (p.kind == "stairs" && meet({p.x - 1, p.y - 1, p.x + p.w + 1, p.y + p.h + 1}, all))
+                for (int y = static_cast<int>(p.y) - 1; y < p.y + p.h + 1; ++y)
+                    for (int x = static_cast<int>(p.x) - 1; x < p.x + p.w + 1; ++x)
+                        if (ownSquare(f, x, y)) f.ways.emplace_back(x, y);
+        return f;
+    }
+    // The squares one can stand in, and those of them reached from the way in.
+    std::set<std::pair<int, int>> openSquares(const Fill& f) const {
+        std::set<std::pair<int, int>> out;
+        const GenRoom& r = *f.room;
+        for (int y = r.y; y < r.y + r.h; ++y)
+            for (int x = r.x; x < r.x + r.w; ++x) {
+                if (!ownSquare(f, x, y)) continue;
+                double full = 0;
+                for (const auto& t : f.taken)
+                    if (t.low < 0.6 && t.high > 0.25)
+                        full += std::max(0.0, std::min(t.box.x1, x + 1.0) - std::max(t.box.x0, x + 0.0)) *
+                                std::max(0.0, std::min(t.box.y1, y + 1.0) - std::max(t.box.y0, y + 0.0));
+                if (full <= 0.55) out.insert({x, y});
+            }
+        return out;
+    }
+    static std::set<std::pair<int, int>> reached(const Fill& f, const std::set<std::pair<int, int>>& open) {
+        std::set<std::pair<int, int>> out;
+        std::vector<std::pair<int, int>> next;
+        const auto visit = [&](std::pair<int, int> at) {
+            if (open.count(at) && out.insert(at).second) next.push_back(at);
+        };
+        if (!f.ways.empty())
+            visit(f.ways.front());
+        else if (!open.empty())
+            visit(*open.begin());
+        while (!next.empty()) {
+            const auto [x, y] = next.back();
+            next.pop_back();
+            for (const auto& to : kSides) visit({x + to[0], y + to[1]});
+        }
+        return out;
+    }
+    bool fits(Fill& f, const Box& b, double low, double high) const {
+        if (!within(f, b)) return false;
+        for (const auto& t : f.taken)
+            if (low < t.high - 0.01 && high > t.low + 0.01 && meet(b, t.box)) return false;
+        for (const auto& [x, y] : f.ways)
+            if (!f.loose && meet(b, {x + 0.0, y + 0.0, x + 1.0, y + 1.0})) return false;
+        if (low > 0.6 || (f.loose && high < 0.25)) return true;
+        const auto before = reached(f, openSquares(f));
+        f.taken.push_back({b, low, high});
+        const auto open = openSquares(f);
+        const auto after = reached(f, open);
+        f.taken.pop_back();
+        return std::all_of(before.begin(), before.end(),
+                           [&](const auto& at) { return !open.count(at) || after.count(at); });
+    }
+    int fillDice(Fill& f) const {
+        return roll(m_.options.seed + 7919u * static_cast<std::uint32_t>(++f.salt), f.room->x, f.room->y);
+    }
+
+    // The best place along a wall for something `w` wide and `d` deep, `low` above the floor.
+    template <class Score>
+    std::optional<Spot> against(Fill& f, double w, double d, double low, double high, const Score& score) const {
+        struct Try {
+            double points;
+            Spot spot;
+            Box box;
+        };
+        std::vector<Try> tries;
+        const GenRoom& r = *f.room;
+        for (int side = 0; side < 4; ++side) {
+            const bool flat = side % 2 == 0;
+            const int along0 = flat ? r.x : r.y, along1 = along0 + (flat ? r.w : r.h);
+            const int line0 = flat ? r.y : r.x, line1 = line0 + (flat ? r.h : r.w);
+            for (int line = line0; line < line1; ++line)
+                for (double t = along0; t + w < along1 + 0.01; t += 0.125) {
+                    double face = -1;
+                    bool wall = true;
+                    for (int k = static_cast<int>(std::floor(t + 0.01)); wall && k < t + w - 0.01; ++k) {
+                        const int x = flat ? k : line, y = flat ? line : k;
+                        const double inset = ownSquare(f, x, y) ? wallInset(x, y, side) : -1;
+                        wall = inset >= 0 && (face < 0 || face == inset);
+                        face = inset;
+                    }
+                    if (!wall || face < 0) continue;
+                    const double from = side == 0 || side == 3 ? line + face : line + 1 - face - d;
+                    const Box b = flat ? Box{t, from, t + w, from + d} : Box{from, t, from + d, t + w};
+                    const Spot s{(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (side + 2) % 4};
+                    tries.push_back({score(s), s, b});
+                }
+        }
+        std::stable_sort(tries.begin(), tries.end(), [](const Try& a, const Try& b) { return a.points > b.points; });
+        for (const auto& t : tries)
+            if (fits(f, t.box, low, high)) {
+                f.taken.push_back({t.box, low, high});
+                filled_.push_back({t.box, low, high});
+                return t.spot;
+            }
+        return std::nullopt;
+    }
+    // A piece `along` the wall from the spot's middle and `in` from it.
+    void placeAt(const Spot& s, const std::string& key, double along, double in, double up, int turn = 0) {
+        const auto& a = kSides[static_cast<std::size_t>((s.look + 1) % 4)];
+        const auto& i = kSides[static_cast<std::size_t>(s.look)];
+        const double x = s.x + a[0] * along + i[0] * in, y = s.y + a[1] * along + i[1] * in;
+        place(partAt(static_cast<int>(std::floor(x)), static_cast<int>(std::floor(y))), key, x, y, kFloorTop + up,
+              s.look + turn);
+    }
+    // One piece against a wall, or hanging on it; `turn` for those that lean on it with their side.
+    template <class Score>
+    bool stand(Fill& f, const char* key, const Score& score, double low = 0, int turn = 0) {
+        const SlabAsset& a = sizeOf(key);
+        const auto s = against(f, (turn % 2 ? a.sz : a.sx) + 0.04, turn % 2 ? a.sx : a.sz, low, low + a.sy, score);
+        if (s) placeAt(*s, key, 0, 0, low, turn);
+        return s.has_value();
+    }
+    // Loose on the floor, close to something.
+    bool beside(Fill& f, const char* key, double x, double y) {
+        const SlabAsset& a = sizeOf(key);
+        const int first = fillDice(f) % 8;
+        for (double by = 0.5; by < 1.4; by += 0.15)
+            for (int n = 0; n < 8; ++n) {
+                const double angle = (first + n) * 3.14159265358979 / 4;
+                const double cx = x + by * std::cos(angle), cy = y + by * std::sin(angle);
+                const Box b{cx - a.sx / 2, cy - a.sz / 2, cx + a.sx / 2, cy + a.sz / 2};
+                if (!wallsNear(b).empty() || !fits(f, b, 0, a.sy)) continue;
+                f.taken.push_back({b, 0, a.sy});
+                place(partAt(static_cast<int>(cx), static_cast<int>(cy)), key, cx, cy, kFloorTop, 0);
+                return true;
+            }
+        return false;
+    }
+    int openPercent(const Fill& f) const {
+        int all = 0;
+        for (int y = f.room->y; y < f.room->y + f.room->h; ++y)
+            for (int x = f.room->x; x < f.room->x + f.room->w; ++x) all += ownSquare(f, x, y);
+        return all ? static_cast<int>(openSquares(f).size()) * 100 / all : 0;
+    }
+    // One piece anywhere on the floor, turned any way.
+    bool scatter(Fill& f, const char* key) {
+        const SlabAsset& a = sizeOf(key);
+        const GenRoom& r = *f.room;
+        for (int n = 0; n < 24; ++n) {
+            const int turn = fillDice(f) % 4;
+            const double w = turn % 2 ? a.sz : a.sx, d = turn % 2 ? a.sx : a.sz;
+            if (w > r.w || d > r.h) continue;
+            const double x = r.x + w / 2 + (r.w - w) * fillDice(f) / 99.0;
+            const double y = r.y + d / 2 + (r.h - d) * fillDice(f) / 99.0;
+            const Box b{x - w / 2, y - d / 2, x + w / 2, y + d / 2};
+            if (!wallsNear(b).empty() || !fits(f, b, 0, a.sy)) continue;
+            f.taken.push_back({b, 0, a.sy});
+            place(partAt(static_cast<int>(x), static_cast<int>(y)), key, x, y, kFloorTop, turn);
+            return true;
+        }
+        return false;
+    }
+    // Things for the floor along the walls, in the corners first, until the room is comfortably full.
+    void clutter(Fill& f, const std::vector<const char*>& keys, int keep = 40) {
+        const GenRoom& r = *f.room;
+        for (const char* key : keys) {
+            if (openPercent(f) < keep) return;
+            const int corner = fillDice(f) % 4;
+            const double x = corner % 2 ? r.x + r.w : r.x, y = corner / 2 ? r.y + r.h : r.y;
+            stand(f, key, [&](const Spot& s) { return -std::hypot(s.x - x, s.y - y); });
+        }
+    }
+    const GenProp* findProp(const GenRoom& r, const std::set<std::string>& kinds) const {
+        for (const auto& p : m_.props)
+            if (kinds.count(p.kind) && roomAt(p.x + p.w / 2, p.y + p.h / 2) == &r) return &p;
+        return nullptr;
+    }
+
+    void fillKitchen(const GenRoom& r) {
+        Fill f = startFill(r);
+        const GenProp* oven = findProp(r, {"oven", "hearth"});
+        const double ox = oven ? oven->x + oven->w / 2 : r.x + r.w / 2.0;
+        const double oy = oven ? oven->y + oven->h / 2 : r.y + r.h / 2.0;
+        const auto close = [&](const Spot& s) { return -std::hypot(s.x - ox, s.y - oy); };
+        const auto away = [&](const Spot& s) { return std::hypot(s.x - ox, s.y - oy); };
+        if (oven) { // what tends the fire
+            stand(f, "fire_tools", close, 0.6);
+            stand(f, "logs", close);
+        }
+        // A counter under racks of pots, with what's being cooked.
+        static const std::vector<const char*> kPrep = {"carrots", "eggs",  "spice_a", "greens", "garlic",
+                                                       "cheese",  "bread", "spice_b", "pie",    "jug"};
+        const SlabAsset& top = sizeOf("counter");
+        for (int n = r.w * r.h >= 12 ? 3 : 2; n > 0; --n) {
+            const auto s = against(f, n + 0.12, top.sz, 0, 2, away);
+            if (!s) continue;
+            const int first = fillDice(f), roast = n > 1 ? n - 1 : -1; // not under the pots
+            for (int i = 0; i < n; ++i) {
+                const double along = i - (n - 1) / 2.0;
+                placeAt(*s, "counter", along, 0, 0);
+                if (i == roast) {
+                    placeAt(*s, "pig_roast", along + 0.05, 0, top.sy, 1);
+                    continue;
+                }
+                for (const int k : {0, 1})
+                    placeAt(*s, kPrep[static_cast<std::size_t>(first + i * 2 + k) % kPrep.size()],
+                            along + k * 0.5 - 0.25, 0, top.sy);
+            }
+            const auto hang = [&](const char* key, double along, double up) {
+                placeAt(*s, key, along, (sizeOf(key).sz - top.sz) / 2, up);
+            };
+            hang("rack_pots", n > 2 ? -0.85 : n > 1 ? -0.5 : 0, 1.08);
+            if (n > 2) hang("rack_jars", 0.75, 1.3);
+            break;
+        }
+        clutter(f, {"sacks_big", "crate_food", "apples", "baskets", "bucket", "pumpkin", "broom"});
+        if (oven) stand(f, "ash_bucket", close);
+        stand(f, "rack_jars", away, 1.3);
+    }
+
+    void fillSmithy(const GenRoom& r) {
+        Fill f = startFill(r);
+        const GenProp* forge = findProp(r, {"forge"});
+        const GenProp* anvil = findProp(r, {"anvil"});
+        const double fx = forge ? forge->x + forge->w / 2 : r.x + r.w / 2.0;
+        const double fy = forge ? forge->y + forge->h / 2 : r.y + r.h / 2.0;
+        const auto close = [&](const Spot& s) { return -std::hypot(s.x - fx, s.y - fy); };
+        const auto away = [&](const Spot& s) { return std::hypot(s.x - fx, s.y - fy); };
+        stand(f, "bellows", close, 0.5);
+        stand(f, "fire_tools", close, 0.6);
+        stand(f, "coal", close);
+        if (anvil) beside(f, "bucket", anvil->x + anvil->w / 2, anvil->y + anvil->h / 2); // to quench in
+        // What's finished, on show.
+        stand(f, "weapon_table", away);
+        stand(f, "sword_shield", away, 1.05);
+        // A counter with the tools under an empty rack.
+        const SlabAsset& top = sizeOf("counter");
+        if (const auto s = against(f, 1.12, top.sz, 0, 2, close)) {
+            placeAt(*s, "counter", 0, 0, 0);
+            placeAt(*s, "hammer", -0.22, 0.05, top.sy);
+            placeAt(*s, fillDice(f) % 2 ? "sword_flat" : "knife", 0.2, -0.05, top.sy, 1);
+            placeAt(*s, "rack_empty", 0, (sizeOf("rack_empty").sz - top.sz) / 2, 1.08);
+        }
+        clutter(f, {"armorstand", "crate_small", "logs", "ash_bucket", "crate_small"});
+        if (openPercent(f) >= 40) stand(f, "wheel", away, 0, 1);
+    }
+
+    // Stalls along a stable's longest clear wall, with straw and a bucket in each. They take the place of its drawn
+    // hay, troughs and barrels; false when there's no room for them.
+    bool placeStalls(const GenRoom& r) {
+        static const std::set<std::string> kReplaced = {"hay", "trough", "barrel"};
+        const Fill f = startFill(r);
+        constexpr double kDeep = 2.0; // as long as a fence
+        struct Run {
+            int side = 0, line = 0, from = 0, length = 0;
+            double face = 0;
+        } best;
+        for (int side = 0; side < 4; ++side) {
+            const bool flat = side % 2 == 0, low = side == 0 || side == 3;
+            const int along0 = flat ? r.x : r.y, along1 = along0 + (flat ? r.w : r.h);
+            const int line = low ? (flat ? r.y : r.x) : (flat ? r.y + r.h : r.x + r.w) - 1;
+            Run run;
+            for (int k = along0; k < along1; ++k) {
+                const double face = wallInset(flat ? k : line, flat ? line : k, side);
+                const double from = low ? line + face : line + 1 - face - kDeep;
+                const Box b =
+                    flat ? Box{k + 0.0, from, k + 1.0, from + kDeep} : Box{from, k + 0.0, from + kDeep, k + 1.0};
+                const double aisle = low ? from + kDeep : from - 1;
+                const Box next =
+                    flat ? Box{k + 0.0, aisle, k + 1.0, aisle + 1} : Box{aisle, k + 0.0, aisle + 1, k + 1.0};
+                bool good = face >= 0 && within(f, b) && within(f, next);
+                for (const auto& [x, y] : f.ways) good = good && !meet(b, {x + 0.0, y + 0.0, x + 1.0, y + 1.0});
+                for (const auto& p : m_.props)
+                    good = good && (kReplaced.count(p.kind) || !meet(b, {p.x, p.y, p.x + p.w, p.y + p.h}));
+                if (!good || (run.length > 0 && face != run.face)) run = {};
+                if (!good) continue;
+                if (run.length == 0) run = {side, line, k, 0, face};
+                if (++run.length > best.length) best = run;
+            }
+        }
+        if (best.length < 3) return false;
+        const bool flat = best.side % 2 == 0, low = best.side == 0 || best.side == 3;
+        // Fenced at an end that isn't the room's own wall.
+        const auto edge = [&](int k, int side) { return wallInset(flat ? k : best.line, flat ? best.line : k, side); };
+        const double before = edge(best.from, flat ? 3 : 0), after = edge(best.from + best.length - 1, flat ? 1 : 2);
+        const double a0 = best.from + (before < 0 ? 0.09 : before);
+        const double a1 = best.from + best.length - (after < 0 ? 0.09 : after);
+        const int n = std::max(2, static_cast<int>((a1 - a0) / 1.9)), look = (best.side + 2) % 4;
+        const double each = (a1 - a0) / n, wall = low ? best.line + best.face : best.line + 1 - best.face;
+        const auto put = [&](const char* key, double along, double in, int turn) {
+            const double across = low ? wall + in : wall - in;
+            const double x = flat ? along : across, y = flat ? across : along;
+            place(partAt(static_cast<int>(std::floor(x)), static_cast<int>(std::floor(y))), key, x, y, kFloorTop,
+                  look + turn);
+        };
+        for (int i = 0; i <= n; ++i)
+            if ((i > 0 && i < n) || (i == 0 && before < 0) || (i == n && after < 0))
+                put("fence", a0 + i * each, kDeep / 2, 1);
+        for (int i = 0; i < n; ++i) {
+            const double from = a0 + i * each;
+            const int dice = roll(m_.options.seed + 31u * static_cast<std::uint32_t>(i), r.x, r.y);
+            put("hay", from + each / 2, 0.36, 0);
+            if (dice % 2) put("hay", from + each / 2 + 0.1, 1.05, 2);
+            put("bucket", from + 0.4, kDeep - 0.45, 0);
+            if (each > 1.85) put("railing", from + 0.62, kDeep - 0.09, 0); // the rest is its way in
+        }
+        stalled_.insert(&r);
+        return true;
+    }
+
+    void fillStable(const GenRoom& r) {
+        Fill f = startFill(r);
+        const auto any = [&](const Spot& s) {
+            return static_cast<double>(roll(m_.options.seed, static_cast<int>(s.x * 8), static_cast<int>(s.y * 8)));
+        };
+        clutter(f, {"haystack", "barrel", "sack_a", "shovel", "broom", "baskets"});
+        if (openPercent(f) >= 40) stand(f, "wheel", any, 0, 1);
+        stand(f, "rack_empty", any, 1.05);
+    }
+
+    // The rooms that have their own layout, before the lights.
+    void fillRooms() {
+        for (const auto& r : m_.rooms) {
+            if (up_.has(r.x, r.y)) continue;
+            if (r.name == "Kitchen") fillKitchen(r);
+            if (r.name == "Smithy" || r.name == "Forge") fillSmithy(r);
+            if (r.name == "Stables") fillStable(r);
+        }
+    }
+
+    // What suits every other room, round what's there.
+    void dressRooms() {
+        for (const auto& r : m_.rooms) {
+            const RoomDressing* d = roomDressing(r.name);
+            if (!d || (r.name == "Bedroom" && r.w * r.h < 9)) continue;
+            Fill f = startFill(r);
+            const int area = r.w * r.h;
+            const auto some = [&](const std::vector<const char*>& from, int most) { // starting at a different one
+                std::vector<const char*> out;
+                if (from.empty()) return out;
+                const int first =
+                    r.name == "Library" || r.name == "Treasury" ? 0 : fillDice(f) * static_cast<int>(from.size()) / 100;
+                for (int i = 0; i < std::min(most, static_cast<int>(from.size())); ++i)
+                    out.push_back(from[static_cast<std::size_t>(first + i) % from.size()]);
+                return out;
+            };
+            for (const char* key : some(d->hung, std::clamp(area / 12, 1, 4))) {
+                const double x = r.x + r.w * fillDice(f) / 99.0, y = r.y + r.h * fillDice(f) / 99.0;
+                const double low = std::max(0.0, std::min(1.0, 1.95 - sizeOf(key).sy));
+                stand(f, key, [&](const Spot& s) { return -std::hypot(s.x - x, s.y - y); }, low);
+            }
+            clutter(f, some(d->floor, r.name == "Bedroom" ? 2 : std::clamp(area / 5, 2, 8)), 55);
+            for (const char* key : some(d->loose, std::clamp(area / 9, r.name == "Campfire" ? 5 : 1, 7)))
+                if (openPercent(f) >= 60) scatter(f, key);
+        }
+    }
+
+    // Undergrowth and stones on open ground and in caves, clear of everything else.
+    void scatterGround() {
+        static const std::vector<const char*> kGreen = {"fern",       "fern_big",  "berry_bush", "mushrooms_b",
+                                                        "rock_small", "mossy_log", "fern",       "roots",
+                                                        "rock_moss",  "roses"},
+                                              kCave = {"rock_small", "pebbles", "rock_moss", "mushroom_big", "pebbles"};
+        const bool wild = m_.options.type == MapType::Forest || m_.variant == "camp";
+        std::vector<Taken> taken;
+        for (const auto& part : parts_)
+            for (const auto& p : part.pieces) {
+                const double low = p.y - kFloorTop;
+                if (low < 1.5 && low + slabAssets()[static_cast<std::size_t>(p.asset)].sy > 0.02)
+                    taken.push_back({boxOf(p, 0), low, 9});
+            }
+        for (int y = 1; y + 1 < m_.height; ++y)
+            for (int x = 1; x + 1 < m_.width; ++x) {
+                const char tile = static_cast<char>(m_.tile(x, y));
+                const bool cave = m_.options.type == MapType::Cave && tile == static_cast<char>(kFloor);
+                if (up_.has(x, y) || (!cave && tile != static_cast<char>(kGround))) continue;
+                if (roll(m_.options.seed + 53, x, y) >= (cave || wild ? 7 : 4)) continue;
+                const auto& from = cave ? kCave : kGreen;
+                const char* key = from[static_cast<std::size_t>(roll(m_.options.seed + 59, x, y)) % from.size()];
+                const SlabAsset& a = sizeOf(key);
+                const int turn = roll(m_.options.seed + 61, x, y) % 4;
+                const double w = turn % 2 ? a.sz : a.sx, d = turn % 2 ? a.sx : a.sz;
+                const double cx = x + 0.5, cy = y + 0.5;
+                const Box b{cx - w / 2, cy - d / 2, cx + w / 2, cy + d / 2};
+                bool clear = wallsNear({b.x0 - 0.3, b.y0 - 0.3, b.x1 + 0.3, b.y1 + 0.3}).empty();
+                for (int sy = static_cast<int>(std::floor(b.y0)); clear && sy < b.y1; ++sy)
+                    for (int sx = static_cast<int>(std::floor(b.x0)); clear && sx < b.x1; ++sx)
+                        clear = m_.tile(sx, sy) == m_.tile(x, y) && !up_.has(sx, sy);
+                for (const auto& t : taken) clear = clear && !meet(b, t.box);
+                if (!clear) continue;
+                taken.push_back({b, 0, 9});
+                place(partAt(x, y), key, cx, cy, kFloorTop, turn);
+            }
+    }
+
     // Lights along the walls of rooms, spread out, and banners between them in the grand ones.
     void dressWalls() {
         const MapType type = m_.options.type;
@@ -898,6 +1466,12 @@ private:
                                p.y + p.h > y;
                     }))
                     continue;
+                const Box here{x + 0.2, y + 0.2, x + 0.8, y + 0.8};
+                const Box spot{std::min(here.x0, here.x0 - out[0] * 0.2), std::min(here.y0, here.y0 - out[1] * 0.2),
+                               std::max(here.x1, here.x1 - out[0] * 0.2), std::max(here.y1, here.y1 - out[1] * 0.2)};
+                if (std::any_of(filled_.begin(), filled_.end(),
+                                [&](const Taken& t) { return t.high > 1.1 && meet(t.box, spot); }))
+                    continue;
                 const std::string key = banners ? (mine.size() % 2 ? "banner_b" : "banner_a") : light;
                 const double deep = sizeOf(key.c_str()).sz / 2; // its back on the wall's face
                 place(partAt(x, y), key, x + 0.5 - out[0] * (0.5 - deep), y + 0.5 - out[1] * (0.5 - deep),
@@ -917,6 +1491,8 @@ private:
     std::set<std::pair<int, int>> bedsides_;
     std::set<std::pair<int, int>> footing_, holes_;                 // floor under walls; none over the stairs up
     std::map<std::pair<int, int>, std::pair<double, double>> feet_; // squares at the foot of beds that moved
+    std::set<const GenRoom*> stalled_;                              // stables with stalls
+    mutable std::vector<Taken> filled_;                             // what fillRooms put along the walls
     Upstairs up_;
     std::vector<Post> posts_;
     std::vector<const GenRoom*> tents_;

@@ -162,3 +162,106 @@
 {"carpet_wide", "e88711b8-06eb-4649-b017-0a81b0159d3e", 6.197, 0.216, 2.231, true, -0.009, -0.017, -0.014}, // rug_04
 {"carpet", "36d615f1-aa93-4fae-ad53-7276fb3de14b", 1.109, 0.154, 2.743, true, -0.003, 0.000, -0.014}, // rug_03a
 {"dais", "30ab3afb-e63a-4bc2-a741-a582eb731a19", 1.000, 0.500, 1.000, false, 0.000, 0.000, 0.000}, // castle floor 1x1 purple
+{"counter", "0c3867e4-8c30-425c-9243-b422157dbbfd", 0.997, 0.739, 0.485, true, 0.000, 0.000, 0.000}, // Side Table
+{"rack_pots", "b9536b14-6676-4f9c-8d38-085f8e50ae7b", 1.108, 0.899, 0.214, true, 0.024, -0.400, 0.107}, // wall rack 02
+{"rack_jars", "f87b013f-5f33-471c-a141-b23d6ef0806b", 1.344, 0.344, 0.181, true, 0.000, -0.134, 0.091}, // wall rack 01
+{"rack_empty", "12811e11-6af2-44ea-bfef-28cab2546788", 1.114, 0.894, 0.207, true, 0.023, -0.398, 0.103}, // wall rack 03
+{"pig_roast", "27a8e0a6-87d7-4603-95ec-f3d841c09aae", 0.452, 0.401, 0.862, true, 0.000, 0.002, 0.000}, // Pig Roast
+{"bread_long", "09c37d38-1fcc-49df-bb31-7add4295f4ad", 0.598, 0.088, 0.111, true, 0.000, -0.044, 0.000}, // Bread, long
+{"carrots", "47ad919e-cfab-44f0-9011-e7d45320e322", 0.242, 0.112, 0.433, true, -0.001, 0.009, 0.003}, // Carrot batch
+{"eggs", "1be9f074-cfca-4d85-ae85-e36f6eed8226", 0.418, 0.276, 0.418, true, 0.000, -0.003, 0.000}, // Eggs, Basket
+{"spice_a", "fda5b054-0652-4aaa-80e3-d41bb688c2ef", 0.298, 0.198, 0.286, true, -0.001, 0.009, 0.002}, // bowl of spice v2
+{"spice_b", "43d47073-c710-40da-bfe4-e2306c08b93a", 0.298, 0.156, 0.286, true, -0.001, 0.009, 0.002}, // bowl of spice v3
+{"greens", "893b629f-59f4-44f9-8913-8d60b3a67f66", 0.392, 0.282, 0.346, true, 0.000, 0.009, 0.000}, // pot of green
+{"apples", "3fef8883-737c-4d8d-9d00-d924c7e31640", 0.557, 0.517, 0.559, true, 0.000, -0.005, 0.000}, // Apple Basket
+{"pumpkin", "11c0de7e-3a52-4773-ac37-639ac04648b8", 0.470, 0.394, 0.472, true, -0.004, -0.001, -0.016}, // Pumpkin
+{"baskets", "5df6c654-201e-4c8b-bb40-b839f8b45f4b", 0.717, 0.367, 0.776, true, 0.000, 0.000, 0.000}, // Baskets
+{"crate_food", "27ce329c-f8a7-4d35-8eaf-57b6f3b38bc5", 0.996, 0.865, 0.726, true, 0.000, 0.000, 0.000}, // Dark Crate Medium 02 open
+{"crate_small", "a39051aa-b607-428e-9e8f-86ef005df986", 0.534, 0.531, 0.539, true, 0.000, 0.000, 0.000}, // Dark Crate Small 02
+{"sacks_big", "43a45ce0-9cc6-4b17-afaf-8ce392731565", 1.803, 0.571, 0.916, true, 0.000, 0.000, 0.000}, // Sacks
+{"bucket", "d9eafd30-c338-4fe7-ba40-bccf547538b6", 0.399, 0.393, 0.422, true, -0.001, -0.001, 0.002}, // bucket_wood
+{"broom", "c804e3b7-b607-4236-89a1-eb921640e8ef", 0.129, 1.132, 0.271, true, 0.002, 0.005, 0.139}, // broom 01
+{"ash_bucket", "03f3aca5-260f-417f-aa3b-1a37d24d2a1f", 0.636, 0.705, 0.456, true, -0.012, 0.007, 0.005}, // Fireplace ash bucket 01
+{"fire_tools", "90eaff27-4bdf-4400-8061-a294a650d96e", 0.656, 1.082, 0.111, true, 0.000, -1.002, 0.056}, // Fireplace tools 01
+{"bellows", "2c1ee99e-fd8f-4e0a-b4a2-f0bad51deec0", 0.372, 0.917, 0.202, true, 0.003, -0.874, 0.102}, // Fireplace bellows 01
+{"sword_shield", "629fa584-9d4f-4d2d-8672-2fdc10fce2ad", 0.798, 0.905, 0.191, true, 0.002, 0.008, 0.092}, // Sword and shield
+{"fence", "b86102fa-7c63-461b-a1e9-6529e3495eec", 2.000, 0.680, 0.180, true, 0.000, 0.000, 0.000}, // Wooden Fence
+{"railing", "f5d001ef-478a-44ed-b96b-c041be51394a", 1.034, 0.730, 0.163, true, -0.006, 0.011, 0.000}, // railing 01 A
+{"haystack", "f6ef2e24-0c4c-4c0c-bbd3-6fc768d40944", 2.079, 0.596, 1.108, true, 0.000, 0.000, 0.000}, // Straw stacks 02
+{"wheel", "492c0e46-d3cc-43ca-8a25-f2cc0e91bb6b", 0.319, 1.043, 1.052, true, 0.001, 0.000, 0.002}, // wagon_wheel_02
+{"coal", "31f47e65-9b70-4701-907b-db49e891fe3b", 1.145, 0.463, 1.196, true, 0.000, 0.000, 0.000}, // Cavern Coal Heap
+{"weapon_table", "b357d530-becf-4a05-8a4d-feffa4b907d0", 2.010, 0.916, 1.098, true, 0.000, 0.000, 0.000}, // Stall Weapons
+{"shovel", "d638b0a5-69ac-4ff2-a52e-8e6592d9156b", 0.189, 0.811, 0.069, true, 0.002, 0.000, -0.034}, // Shovel, Vertical
+{"hammer", "7cf4c83f-7ee1-434a-bc0b-24439f3e0abb", 0.450, 0.156, 0.238, true, 0.000, 0.004, 0.000}, // prop_hammer_01
+{"sword_flat", "09ebbf56-66a3-4c33-a6db-6441e6d30c9e", 0.206, 0.039, 0.649, true, 0.001, 0.009, 0.045}, // sword floor
+{"knife", "d12565a5-0724-4dd9-8a2d-5b66b20af4dd", 0.194, 0.061, 0.368, true, 0.000, 0.009, -0.083}, // dagger floor
+{"crate_stack", "2ed62f17-ca95-4705-a69d-6ee25930261a", 0.981, 0.751, 0.547, true, 0.000, 0.002, 0.000}, // Stacked Crates
+{"barrels", "05f3d046-aba4-45ef-b032-75ae5c99a651", 1.179, 1.062, 0.697, true, 0.000, 0.000, 0.000}, // Barrels
+{"barrel_broken", "24313f42-23ee-412d-8469-9fd7179202a1", 0.734, 0.880, 0.762, true, 0.000, 0.000, 0.000}, // Broken Dark Barrel 01
+{"arrows", "2f4face8-297e-462c-85a2-902707c05974", 0.691, 0.112, 0.388, true, 0.000, 0.000, 0.000}, // Arrow pile 01
+{"straw_bed", "176b805c-6985-4ec3-8bb6-a5146e87b506", 0.707, 0.169, 1.380, true, 0.002, 0.000, 0.026}, // Bed straw 01
+{"backpack", "808d1e45-9666-415b-b44e-5986d55581a3", 0.474, 0.626, 0.506, true, -0.025, 0.007, -0.025}, // camp supplies back pack
+{"supplies", "5161b3d7-09ac-4e3f-9c54-1685e5ac404e", 0.582, 0.291, 0.487, true, 0.015, 0.007, -0.016}, // camp supplies
+{"bookpile_b", "4935ffc4-9f14-4d2e-a9de-721580968ae4", 0.535, 0.691, 0.556, true, 0.000, 0.000, 0.000}, // Book Pile 03
+{"bookpile_c", "5fbe277b-21a6-40bf-af19-011cf51e9fea", 0.466, 0.513, 0.863, true, 0.000, 0.000, 0.000}, // Book Pile 04
+{"globe", "528ef851-5c3b-4ba5-be6a-33828cb3d137", 0.570, 0.719, 0.586, true, -0.005, 0.001, -0.005}, // globe_large_01
+{"armchair", "65d36b9b-22ec-4394-9471-deb2cd0a4446", 0.757, 1.236, 0.678, true, -0.004, -0.003, -0.004}, // reading_chair_01
+{"fabric", "a4bc9318-6712-4605-a9bc-2d3b7c0ca225", 0.486, 0.244, 0.475, true, 0.000, 0.000, 0.000}, // Fabric Pile 01
+{"mirror", "b34f7258-32e4-40c4-9fd5-3b1a49669f23", 0.736, 1.483, 0.569, true, 0.003, 0.010, -0.049}, // Mirror standing basic
+{"mirror_wall", "7e51c130-5bc0-4c33-8e9c-2c7114b9a29f", 0.553, 0.731, 0.100, true, -0.001, -0.355, 0.053}, // Mirror wall basic 02
+{"boots", "cfab69de-00d8-4ca1-8924-b5dd77333498", 0.289, 0.230, 0.260, true, 0.001, 0.005, 0.007}, // boots_pair_01
+{"cards", "630f4ea9-1e33-42a1-9eaf-aff4a2653dae", 0.326, 0.069, 0.668, true, 0.023, -0.001, 0.007}, // card game v2
+{"board_game", "a7260d35-31b0-486e-9065-571b793f894e", 0.510, 0.115, 0.536, true, -0.002, -0.001, 0.000}, // board_game_01
+{"mop", "693d6238-5d03-4f0b-9a99-1fad40abcd2d", 0.432, 1.431, 0.390, true, -0.012, 0.000, -0.001}, // mop inside bucket
+{"bottles", "dd2fa645-9d1d-4def-aa86-820d04d48c60", 0.879, 0.516, 0.282, true, -0.019, 0.005, -0.003}, // Floor bottles and sack 01
+{"orb", "11b76957-0252-4f9a-8638-2e26db91f4c6", 0.932, 1.339, 0.679, true, 0.000, 0.004, 0.000}, // Mage's Orb
+{"pipe", "b6defc52-7e95-4145-93c8-55dad5e4db42", 2.001, 0.504, 0.410, true, -0.002, -0.002, -0.003}, // Pipe 02 horizontal
+{"painting_king", "5a889f87-e1b7-4089-acef-3d7f09b5eab0", 1.194, 1.632, 0.255, true, -0.001, -0.813, 0.134}, // Painting of the King
+{"painting_queen", "5bfad0b2-31f0-4818-b1aa-7d8bd70284fe", 1.184, 1.639, 0.217, true, 0.001, -0.823, 0.094}, // Painting of the Queen
+{"painting_lord", "c2856076-e3b9-4962-b286-4dd198cc488c", 1.199, 1.635, 0.300, true, 0.001, -0.820, 0.137}, // Painting of the Lord
+{"painting_soldier", "976331cd-864c-4e33-8e51-2b6920360a22", 0.839, 1.302, 0.139, true, 0.000, -0.649, 0.066}, // Painting of the soldier
+{"painting_farm", "9fe3533a-43e4-4fb0-9fd6-5b19d4ed0b3e", 0.911, 0.769, 0.148, true, 0.000, -0.388, 0.062}, // Painting of farm life
+{"painting_sunset", "a7f57a29-8f5f-4f12-8dc5-7be9507b58a5", 0.799, 0.593, 0.126, true, 0.002, -0.295, 0.052}, // Painting of sun set
+{"painting_camp", "22e2f43b-f234-4061-a5ae-2401c134db4f", 0.701, 0.947, 0.146, true, -0.001, -0.474, 0.062}, // Painting of Camp shed
+{"marble_banner", "454965ca-a91f-4aff-965e-a50d7ce9f3d2", 0.842, 1.997, 0.368, true, 0.003, 0.008, 0.022}, // Palace Marble banner 01
+{"marble_emblem", "a68ac867-feee-41f7-a380-7531ca8bcac5", 0.480, 1.202, 0.098, true, 0.001, 0.006, -0.003}, // Palace Marble deco 01
+{"marble_emblem_b", "2aaeaa74-8080-419e-bfcf-111f8bca7711", 0.524, 1.389, 0.102, true, -0.001, 0.006, 0.004}, // Palace Marble deco 02
+{"pedestal", "2cea1410-de35-4797-8415-68c72b920576", 0.568, 1.217, 0.574, true, 0.001, 0.006, -0.001}, // Palace Marble deco base
+{"marble_lamp", "06d53082-4394-4406-9ab4-22ebd5784cd8", 0.556, 1.532, 0.544, true, 0.000, 0.009, 0.004}, // Palace Marble lamp floor
+{"candle_tall", "5703eb70-3739-4f3f-b4f8-b01e1d187dbb", 0.278, 1.113, 0.278, true, 0.000, 0.000, 0.000}, // Candleabra - single
+{"lantern", "2f622eea-53fe-4285-88e2-aec0c85fed7f", 0.191, 0.448, 0.183, true, 0.000, 0.001, 0.000}, // Lantern -Small
+{"ship_lantern", "e2bca806-1ff0-4cba-99d6-60d80dab7e5e", 0.624, 1.996, 0.613, true, 0.000, 0.001, -0.002}, // ship lantern
+{"statue_old", "b72e8de0-72a6-41d5-b5f3-223c4223d211", 0.477, 1.703, 0.645, true, 0.002, 0.017, -0.002}, // statue_002
+{"bones_wide", "9d530655-1698-44a3-965c-085c068db154", 1.767, 0.247, 0.894, true, 0.000, 0.000, 0.000}, // Bone Pile 1x2
+{"skulls", "3515d28e-927e-49f5-bdac-f0845e5db22b", 0.483, 0.473, 0.470, true, 0.000, 0.000, 0.000}, // Skull Pile
+{"skeleton", "737d0f69-857d-481f-949a-e8b4930b11ac", 0.460, 0.166, 1.206, true, 0.000, 0.000, 0.000}, // Skeleton 01
+{"skeleton_seated", "795fa09e-9dfb-4598-9865-86a1687ae7f1", 0.709, 0.622, 0.763, true, 0.003, 0.001, 0.382}, // Dead_skeleton_seated
+{"wall_cuffs", "cc922d44-395f-4992-aa7f-b88941178a9e", 0.300, 0.790, 0.445, true, -0.001, -0.598, 0.223}, // Prison wall cuff 01
+{"iron_maiden", "5144f6db-8785-4f29-ba0d-7f871a09b1bb", 0.830, 1.607, 0.698, true, 0.003, 0.004, 0.008}, // Iron Maiden
+{"stocks", "cfaac3ab-572f-4d69-9209-975e3ffe3486", 1.130, 1.261, 0.912, true, 0.000, 0.000, 0.000}, // Stockade_01
+{"spiked_stool", "dc5ad23e-8f14-4281-88ba-083b4082129a", 0.383, 1.039, 0.396, true, 0.000, 0.000, 0.000}, // Stool Torture 01
+{"webs_b", "558decd8-e486-4b63-a995-fe07797bb948", 0.886, 1.078, 1.093, true, 0.076, 0.000, -0.059}, // Spiderweb07
+{"gold_chest", "52ecc349-a6dd-4d78-8b3f-7b7089df788e", 0.726, 0.536, 0.519, true, 0.000, 0.000, 0.000}, // Gold Chest
+{"treasure", "af3cea36-cfc5-45e8-a13a-34aa223d6543", 1.152, 0.484, 0.978, true, 0.000, 0.000, 0.000}, // Treasure Pile Small
+{"treasure_big", "13ef4d0c-66dc-49e5-8685-88379aff59a2", 1.989, 0.546, 1.940, true, 0.000, 0.000, 0.000}, // Treasure Pile Large
+{"pickaxe", "b3207a10-1d25-4872-a1bb-c742975a25df", 0.485, 0.139, 0.800, true, 0.000, 0.000, 0.000}, // prop_pickaxe_01
+{"coal_pick", "770877ea-478f-424d-b50b-e02f52928d67", 0.813, 1.236, 0.913, true, 0.000, 0.000, 0.000}, // Cavern Coal Pickaxe
+{"cannonballs", "e7898dec-3e36-4bd6-89e4-dac7aa19ab32", 0.382, 0.345, 0.401, true, 0.000, 0.004, -0.003}, // cannon pile
+{"animal_bone", "b6652d9a-09ac-4dd0-8d6f-32e27da28083", 0.631, 0.462, 1.238, true, 0.007, 0.002, 0.037}, // Animal Bone 01
+{"animal_skull", "587da238-dda5-4fa1-b816-b41ac4dfe098", 0.765, 0.507, 0.722, true, 0.000, 0.000, 0.000}, // Animal Skull
+{"crystal_big", "661bd12c-831d-416b-ad7f-d1ddc46e24ad", 0.721, 1.604, 0.676, true, -0.004, 0.004, 0.008}, // Crystal v1 large
+{"crystal_mid", "e2ebe195-de8d-4720-905a-60c5346b9e4b", 0.395, 0.619, 0.380, true, 0.003, 0.010, 0.106}, // Crystal v1 m
+{"crystal_mini", "b8db803d-3dd0-4476-9e67-5e052966a6b3", 0.655, 0.222, 0.752, true, -0.096, -0.001, -0.168}, // Crystal v1 mini spread
+{"mushrooms_b", "3dab9ecb-f25d-43ed-aec1-719d3e5a8928", 0.964, 0.258, 0.945, true, 0.000, 0.000, 0.000}, // Mushroom Patch (Forest) 02
+{"mushrooms_wide", "67fe3119-d1aa-4bd7-98ca-bafad8f553da", 1.839, 0.295, 0.899, true, 0.000, 0.000, 0.000}, // Mushroom Patch (Forest) 04
+{"mushroom_big", "e983e4df-b10c-44ce-9193-6e944b124e00", 0.501, 0.530, 0.357, true, -0.038, 0.009, 0.058}, // mushroom single 06
+{"rock_small", "923bc5e3-a845-403f-93dd-035dbd276279", 0.398, 0.344, 0.507, true, 0.000, 0.000, 0.000}, // Rock - Small
+{"rock_moss", "2e255c74-6c6a-463d-a2a2-d8d97c327bfe", 0.999, 0.499, 1.689, true, 0.000, 0.000, 0.000}, // Moss Rock 01
+{"pebbles", "6ba81f8e-9a9c-4745-990f-2cb27bb29cfc", 0.271, 0.081, 0.958, true, 0.036, 0.001, -0.021}, // Rock pebbles 01
+{"fern", "6b9e66b5-2b8c-4ccf-a4e0-53acb0d8a273", 0.465, 0.231, 0.427, true, 0.007, 0.000, 0.011}, // Fern 01
+{"fern_big", "e7ad17da-7bd9-47d1-be33-46b0c1bc637f", 1.610, 0.581, 1.767, true, 0.000, 0.000, 0.000}, // Fern 02
+{"berry_bush", "01ec8a0f-2971-4ddb-9612-98ce6c2d315e", 0.704, 0.597, 0.700, true, 0.013, 0.002, -0.005}, // bush_berry_01
+{"roses", "6cbbf084-41fb-42be-a5a0-ba3988bbd345", 0.939, 0.533, 1.014, true, 0.002, -0.039, -0.001}, // brush_rose_01
+{"mossy_log", "3ef32c7a-ddab-41c1-aac4-4b59abad193e", 1.899, 0.510, 0.534, true, 0.000, 0.000, 0.000}, // log with moss
+{"roots", "9da254b5-0e7c-47ad-9a34-d2017984b155", 1.478, 0.187, 1.540, true, 0.000, 0.000, 0.000}, // Root 03
+{"puddle", "1d1b70d8-9ac0-41a7-8660-b09fd8f0a572", 1.213, 0.050, 0.879, true, -0.027, 0.001, 0.133}, // Splat Blue floor v2

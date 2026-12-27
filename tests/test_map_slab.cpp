@@ -303,6 +303,82 @@ TEST(map_slab_bar_has_no_gaps) {
     CHECK(counters == 3);
 }
 
+TEST(map_slab_kitchens_stables_and_smithies_are_filled) {
+    dnd::GenOptions o;
+    o.width = o.height = 35;
+    o.rooms = 12;
+    o.type = dnd::MapType::Tavern;
+    o.seed = 13; // a roadside inn, with a stable
+    auto map = dnd::generateMap(o);
+    auto slab = dnd::buildMapSlab(map);
+    CHECK(countOf(slab, "counter") >= 1);
+    CHECK(countOf(slab, "rack_pots") >= 1);
+    CHECK(countOf(slab, "pig_roast") >= 1);
+    CHECK(countOf(slab, "fence") >= 1);
+    CHECK(countOf(slab, "hay") >= 2);
+    CHECK(countOf(slab, "bucket") >= 2);
+    CHECK(slab.skipped.empty()); // the stalls' buckets stand in for the trough
+    o.type = dnd::MapType::Castle;
+    o.seed = 4;
+    slab = dnd::buildMapSlab(dnd::generateMap(o));
+    for (const char* key : {"counter", "fence", "haystack", "coal", "bellows", "weapon_table", "painting"})
+        CHECK(countOf(slab, key) >= 1);
+}
+
+TEST(map_slab_dressing_stands_clear) {
+    // What the slab adds to rooms is never inside something else, nor in the square inside a door.
+    static const std::set<std::string> kAdded = {
+        "counter",   "rack_pots",    "rack_jars",   "rack_empty",    "apples",        "baskets",      "crate_food",
+        "sacks_big", "ash_bucket",   "fire_tools",  "bellows",       "haystack",      "coal",         "weapon_table",
+        "globe",     "armchair",     "crate_stack", "barrels",       "candle_tall",   "sword_shield", "mirror",
+        "pedestal",  "marble_lamp",  "gold_chest",  "iron_maiden",   "stocks",        "skulls",       "bones_wide",
+        "treasure",  "treasure_big", "boots",       "marble_banner", "painting_king", "straw_bed",    "wall_cuffs"};
+    for (const auto type : {dnd::MapType::Tavern, dnd::MapType::Temple, dnd::MapType::Castle, dnd::MapType::Dungeon,
+                            dnd::MapType::Sewer, dnd::MapType::Cave})
+        for (std::uint32_t seed = 1; seed <= 6; ++seed) {
+            dnd::GenOptions o;
+            o.type = type;
+            o.seed = seed;
+            o.width = o.height = 35;
+            o.rooms = 12;
+            const auto map = dnd::generateMap(o);
+            const auto slab = dnd::buildMapSlab(map);
+            CHECK(slab.parts.size() == 1);
+            struct Solid {
+                double x0, y0, z0, x1, y1, z1;
+                bool added, door;
+            };
+            std::vector<Solid> solids;
+            for (const auto& p : slab.parts[0].pieces) {
+                const auto& a = asset(p);
+                const std::string key = a.key;
+                if (key.find("floor") != std::string::npos || key == "dais" || key == "rail" || key == "puddle")
+                    continue;
+                const bool turned = p.rot % 12 == 6;
+                solids.push_back({p.x, p.y, p.z, p.x + (turned ? a.sz : a.sx), p.y + a.sy, p.z + (turned ? a.sx : a.sz),
+                                  kAdded.count(key) > 0, key.find("_door") != std::string::npos});
+            }
+            int added = 0, inside = 0, blocking = 0;
+            for (const auto& a : solids) {
+                if (!a.added) continue;
+                ++added;
+                for (const auto& b : solids) {
+                    if (&a == &b) continue;
+                    const double x = std::min(a.x1, b.x1) - std::max(a.x0, b.x0);
+                    const double y = std::min(a.y1, b.y1) - std::max(a.y0, b.y0);
+                    const double z = std::min(a.z1, b.z1) - std::max(a.z0, b.z0);
+                    inside += x > 0.03 && y > 0.03 && z > 0.03;
+                    // Within half a square of a door's face.
+                    const bool flat = b.x1 - b.x0 > b.z1 - b.z0;
+                    blocking += b.door && y > 0.03 && x > (flat ? 0.03 : -0.45) && z > (flat ? -0.45 : 0.03);
+                }
+            }
+            CHECK(added > 5);
+            CHECK(inside == 0);
+            CHECK(blocking == 0);
+        }
+}
+
 TEST(map_slab_every_type_fits) {
     for (int t = 0; t < dnd::kMapTypeCount; ++t)
         for (std::uint32_t seed = 1; seed <= 4; ++seed) {
