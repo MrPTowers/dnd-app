@@ -303,11 +303,13 @@ void Model::ink(const Line& along, float width, float taper, std::uint32_t color
 
 namespace {
 
-// A window that's lit at night: most are, always the same ones. The flame of a lamp always is.
-bool shines(const Paint& p, std::uint32_t seed, int part) {
-    if (p.stuff != Stuff::Dark) return false;
-    return p.color == kFlame || (p.color == kPane && paint::unitOf(paint::hashOf(seed + 80, part, 9)) < 0.72f);
+// How brightly something shines at night, and in which color. Of the windows always the same ones are lit.
+float shines(const Paint& p, std::uint32_t seed, int part, float windows) {
+    if (p.stuff == Stuff::Dark && p.color == kPane)
+        return paint::unitOf(paint::hashOf(seed + 80, part, 9)) < windows ? 1.0f : 0.0f;
+    return p.glow;
 }
+C lightOf(const Paint& p) { return rgb(p.glow > 0 ? p.color : 0xffc866); }
 // What stays green in winter is darker than other leaves.
 bool evergreen(const Paint& p) { return (p.color >> 16 & 255) < 0x48; }
 std::uint32_t colorIn(const Paint& p, Weather weather, std::uint32_t salt) {
@@ -336,6 +338,26 @@ C heated(C rock, float heat, C hot, bool parchment) {
 }
 
 } // namespace
+
+std::vector<Model::Door> Model::doors() const {
+    std::vector<Door> out;
+    for (std::size_t from = 0; from < tris_.size();) {
+        std::size_t to = from;
+        V mid{0, 0, 0};
+        float top = -1e9f;
+        for (; to < tris_.size() && tris_[to].part == tris_[from].part; ++to)
+            for (const Corner& c : tris_[to].c) mid = mid + c.at, top = std::max(top, c.at.z);
+        const Tri& t = tris_[from];
+        const V n{t.c[0].n.x, t.c[0].n.y, 0};
+        if (t.paint.stuff == Stuff::Wood && t.paint.color == kDoorWood && std::hypot(n.x, n.y) > 0.5f) {
+            mid = mid * (1 / static_cast<float>(3 * (to - from)));
+            const V away = unit(n) * (n.x * mid.x + n.y * mid.y < 0 ? -1.0f : 1.0f);
+            out.push_back({{mid.x, mid.y, top}, away});
+        }
+        from = to;
+    }
+    return out;
+}
 
 std::pair<float, float> Model::onPicture(V a, bool above) {
     const V s = Seen{above}(a);
@@ -459,7 +481,7 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
     // `reach`: how far behind something its shadow still falls.
     // What lies open to the sky, for snow: how high the model is over each spot.
     std::vector<float> top;
-    if (f.weather == Weather::Winter && !f.lights) {
+    if (f.weather == Weather::Winter && f.light == Finish::Light::No) {
         top.assign(static_cast<std::size_t>(kMap) * kMap, -1e9f);
         const auto down = [&](V a) { return V{a.x / kCell + kMap / 2.0f, a.y / kCell + kMap / 2.0f, a.z}; };
         for (const Tri& t : tris_)
@@ -572,7 +594,7 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
 
     // Corners and gaps gather darkness.
     std::vector<float> gap(count, 0.0f);
-    for (int y = 0; y < h && !f.lights; ++y)
+    for (int y = 0; y < h && f.light == Finish::Light::No; ++y)
         for (int x = 0; x < w; ++x) {
             const std::size_t i =
                 static_cast<std::size_t>(y) * static_cast<std::size_t>(w) + static_cast<std::size_t>(x);
@@ -594,35 +616,39 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
 
     // Paint.
     std::vector<float> rgba(count * 4, 0.0f);
-    if (f.lights) {
+    if (f.light == Finish::Light::Shining)
         for (std::size_t i = 0; i < count; ++i) {
             const Dot& d = dots[i];
             if (d.tri < 0) continue;
             const Tri& t = tris_[static_cast<std::size_t>(d.tri)];
-            float on = shines(t.paint, seed_, t.part) ? 1.0f - 0.7f * pen[i] : 0.0f;
-            if (heat_) on = std::max(on, ease(0.42f, 0.7f, heat_({d.x, d.y, d.z})));
-            rgba[i * 4] = on, rgba[i * 4 + 3] = 1;
+            float on = shines(t.paint, seed_, t.part, f.windows) * (1.0f - 0.7f * pen[i]);
+            C c = lightOf(t.paint);
+            if (const float heat = heat_ ? ease(0.42f, 0.7f, heat_({d.x, d.y, d.z})) : 0.0f; heat > on)
+                on = heat, c = rgb(hot_);
+            rgba[i * 4] = c.r * on, rgba[i * 4 + 1] = c.g * on, rgba[i * 4 + 2] = c.b * on, rgba[i * 4 + 3] = 1;
         }
-        // What a window throws on the ground before it.
+    if (f.light == Finish::Light::Falling) {
+        for (std::size_t i = 0; i < count; ++i)
+            if (dots[i].tri >= 0) rgba[i * 4 + 3] = 1; // it hides the light behind it
         for (std::size_t from = 0; from < tris_.size();) {
             std::size_t to = from;
             V mid{0, 0, 0};
             for (; to < tris_.size() && tris_[to].part == tris_[from].part; ++to)
                 for (const Corner& c : tris_[to].c) mid = mid + c.at;
             const Tri& t = tris_[from];
-            const V n = t.c[0].n;
-            const bool flame = t.paint.color == kFlame;
-            if (shines(t.paint, seed_, t.part)) {
+            const bool free = t.paint.glow > 0; // on all sides, not a window
+            if (const float bright = shines(t.paint, seed_, t.part, f.windows); bright > 0) {
                 mid = mid * (1 / static_cast<float>(3 * (to - from)));
-                // A wall's front or its back: the side that's away from the middle of the model.
-                const float side = dot(n, mid - V{0, 0, mid.z}) < 0 ? -1.0f : 1.0f;
-                const V spot = flame ? V{mid.x, mid.y, 0} : V{mid.x + n.x * side * 3.4f, mid.y + n.y * side * 3.4f, 0};
-                const V p = on(spot);
-                const float r = (flame ? 7.0f : 6.4f) * k,
-                            strong = flame     ? 0.9f
-                                     : f.above ? 0.42f
-                                               : 0.6f,
+                // Before the wall that a window is in, away from the middle of the house.
+                const V n = t.c[0].n;
+                const float side = dot(n, mid - V{0, 0, mid.z}) < 0 ? -3.4f : 3.4f;
+                const V p = on(free ? V{mid.x, mid.y, 0} : V{mid.x + n.x * side, mid.y + n.y * side, 0});
+                const float r = (free ? 7.0f : 6.4f) * k,
+                            strong = bright * (free      ? 0.8f
+                                               : f.above ? 0.42f
+                                                         : 0.6f),
                             flat = f.above ? 1 : kSinUp;
+                const C c = lightOf(t.paint);
                 for (int y = std::max(0, static_cast<int>(p.y - r)); y < std::min(h, static_cast<int>(p.y + r)); ++y)
                     for (int x = std::max(0, static_cast<int>(p.x - r)); x < std::min(w, static_cast<int>(p.x + r));
                          ++x) {
@@ -631,15 +657,15 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
                         if (dots[i].tri >= 0 && dots[i].z > 1.5f) continue;
                         const float far = std::hypot(static_cast<float>(x) - p.x, (static_cast<float>(y) - p.y) / flat),
                                     a = strong * (1 - ease(0, r, far));
-                        rgba[i * 4 + 1] = std::max(rgba[i * 4 + 1], a);
-                        rgba[i * 4 + 3] = std::max(rgba[i * 4 + 3], a);
+                        const float all[4] = {c.r * a, c.g * a, c.b * a, a};
+                        for (std::size_t q = 0; q < 4; ++q) rgba[i * 4 + q] = std::max(rgba[i * 4 + q], all[q]);
                     }
             }
             from = to;
         }
     }
     const C dark = f.parchment ? rgb(0x4a2a17) : rgb(0x23160f);
-    for (int y = 0; y < h && !f.lights; ++y)
+    for (int y = 0; y < h && f.light == Finish::Light::No; ++y)
         for (int x = 0; x < w; ++x) {
             const std::size_t i =
                 static_cast<std::size_t>(y) * static_cast<std::size_t>(w) + static_cast<std::size_t>(x);
@@ -762,6 +788,10 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
                     c = mix(times(c, 0.86f), rgb(f.parchment ? 0xe6e2d0 : 0xb9c6d0),
                             ease(0.45f, 0.9f, d.n.z) * ease(0.5f, 0.66f, run) * 0.42f);
                 }
+                if (p.glow > 0) { // its own light: pale in the middle, its color toward the edge
+                    const float core = std::max(0.0f, seen(d.n).z);
+                    c = mix(mix(c, rgb(p.color), 0.85f), rgb(0xffffff), 0.45f * core * core);
+                }
                 const float heat = heat_ ? heat_({d.x, d.y, d.z}) : 0.0f;
                 if (heat > 0) c = heated(c, heat, rgb(hot_), f.parchment);
                 const C inked = mix(dark, times(c, 0.45f), 0.3f);
@@ -809,7 +839,7 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
         }
 
     // Shade on the ground around the foot: soft, and longer away from the light.
-    if (f.ground > 0 && !f.lights) {
+    if (f.ground > 0 && f.light == Finish::Light::No) {
         const int cell = std::max(1, static_cast<int>(k * 0.5f)), gw = w / cell + 1, gh = h / cell + 1;
         std::vector<float> g(static_cast<std::size_t>(gw) * static_cast<std::size_t>(gh), 0.0f);
         for (int y = 0; y < gh; ++y)

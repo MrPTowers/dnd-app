@@ -11,10 +11,11 @@ namespace dnd {
 
 enum class Weather { Plain, Winter, Autumn, Rain };
 
-// `rgba` is the finished picture without its names and numbers. `light` is the same size or empty: how brightly a spot
-// shines (red) and how much light falls there straight from a window or a lamp (green).
+// `rgba` is the finished picture without its names and numbers. `shining` and `falling` are the same size or empty: the
+// light of what shines there, and what falls there straight from a window or a lamp, each in its color.
 // `unit`: pixels for one unit of a building's drawing, 1.5 feet.
-void weatherOver(std::vector<std::uint8_t>& rgba, const std::vector<std::uint8_t>& light, int width, int height,
-                 double unit, Weather weather, bool night, bool parchment, bool above);
+void weatherOver(std::vector<std::uint8_t>& rgba, const std::vector<std::uint8_t>& shining,
+                 const std::vector<std::uint8_t>& falling, int width, int height, double unit, Weather weather,
+                 bool night, bool parchment, bool above);
 
 } // namespace dnd

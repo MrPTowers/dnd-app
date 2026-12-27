@@ -71,3 +71,9 @@ issue asks for, were built under #263. This is what city maps still miss, picked
   Left for step 5: snow on city walls and towers, on steep spires, the other terrains (gardens and fields leave a few
   green edges in winter); snow the user painted loses its trees in winter; where lamps stand, and only at night; names and
   numbers readable at night; the sizes of leaves, puddles and rain by the map's scale; own stamps and flat drawings; tests.
+- **4b, street lights (the user's answers), samples made, waiting for approval:** `core/stamp_city_lights`: lamps, torches,
+  fire baskets, floating lights, crystals, rune stones, everburning flames, and lanterns at doors. Decided: none until
+  picked, so existing maps don't change; also by day, unlit; chosen for the map, per street or square (several kinds take
+  turns along a street) and single ones placed, moved or removed by hand; any color for the magical ones, for the map, a
+  street or a single light; windows lit none/a few/most/all for the map, and a building can be dark or fully lit.
+  The light is now in color, in two layers (`Finish::Light`). Left for step 5: choosing and placing all of this.

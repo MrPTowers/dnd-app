@@ -28,18 +28,22 @@ Line bend(const Line& through, int steps = 8);
 
 enum class Stuff { Plain, Stone, Plaster, Tiles, Thatch, Wood, Cloth, Rock, Skin, Web, Leaf, Dark, Water };
 
-// Colors of dark openings that are lit at night (#264): a window's, and a lamp's.
-inline constexpr std::uint32_t kPane = 0x3a2c20, kFlame = 0x3b2c1f;
+inline constexpr std::uint32_t kDoorWood = 0x5e3d25;
+inline constexpr std::uint32_t kPane = 0x3a2c20; // a window, dark by day and lit at night (#264)
 
 struct Paint {
     Stuff stuff = Stuff::Plain;
     std::uint32_t color = 0x808080;
     bool main = false; // the stamp's main color, which the user can change
+    float glow = 0;    // how strongly it shines by itself, in its color (#264)
 };
 
 // x goes right and towards the viewer, y left and towards the viewer, z up. 100 units is about a stamp's width.
 class Model {
 public:
+    struct Box {
+        float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+    };
     explicit Model(std::uint32_t seed) : seed_(seed) {}
 
     // What follows is placed there, turned by `turn` radians around the upright and resized.
@@ -64,6 +68,11 @@ public:
     // Heat in what's below: up to 0.4 light falls on it, from there on it glows by itself, 1 the hottest.
     void glow(std::function<float(V)> heat, std::uint32_t color) { heat_ = std::move(heat), hot_ = color; }
     float chance(int n) const;
+    struct Door {
+        V top, out; // the middle of its upper edge, and which way it looks
+    };
+    std::vector<Door> doors() const;
+    bool lit = false, fromAbove = false; // built for the night, or to be seen from straight above
 
     struct Picture {
         int w = 0, h = 0;
@@ -82,13 +91,12 @@ public:
         float square = 0;   // nothing outside this far from the middle, so pieces that join have open ends; 0: no limit
         float turn = 0;     // the whole model around the upright, before it's looked at; the light stays where it is
         Weather weather = Weather::Plain;
-        bool lights = false; // not the picture but its light, for the night: red what shines, green the light it throws
-        float squareTurn = 0; // set while drawing: how far the square is turned
+        // Not the picture but its light, for the night: what shines, or what falls on the ground right beside that.
+        enum class Light { No, Shining, Falling } light = Light::No;
+        float windows = 0.72f; // how many are lit
+        float squareTurn = 0;  // set while drawing: how far the square is turned
     };
     Picture draw(float scale, const Finish& f) const;
-    struct Box {
-        float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
-    };
     Box bounds(const Finish& f) const; // what `draw` would fill, in units from the model's (0, 0, 0)
     Box plan() const;                  // the ground it stands on or over, x and y as the model's own
     // Where a place in the model is on the picture, in units from the model's (0, 0, 0): right and down.

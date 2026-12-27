@@ -9,7 +9,7 @@
 
 namespace dnd::stamps {
 
-inline constexpr Paint kGlass{Stuff::Dark, kPane}, kDoor{Stuff::Wood, 0x5e3d25}, kCream{Stuff::Cloth, 0xe3d3ac},
+inline constexpr Paint kGlass{Stuff::Dark, kPane}, kDoor{Stuff::Wood, kDoorWood}, kCream{Stuff::Cloth, 0xe3d3ac},
     kWater{Stuff::Plain, 0x5d97ab}, kIron{Stuff::Plain, 0x4a4643};
 
 enum Side { Front, Right, Back, Left };

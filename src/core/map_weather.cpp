@@ -9,8 +9,6 @@ namespace dnd {
 
 namespace {
 
-using paint::ramp;
-
 // A small copy of one channel of the light, spread out over `reach` pixels of the picture.
 struct Glow {
     int w = 0, h = 0, cell = 1;
@@ -46,6 +44,7 @@ private:
     }
     void blur(int r) {
         std::vector<float> line;
+        const float share = 1 / static_cast<float>(2 * r + 1);
         const auto run = [&](int count, const auto& of) {
             line.resize(static_cast<std::size_t>(count));
             for (int i = 0; i < count; ++i) line[static_cast<std::size_t>(i)] = of(i);
@@ -53,9 +52,9 @@ private:
             for (int i = -r; i <= r; ++i)
                 if (i >= 0 && i < count) sum += line[static_cast<std::size_t>(i)];
             for (int i = 0; i < count; ++i) {
-                of(i) = sum / static_cast<float>(2 * r + 1);
+                of(i) = sum * share;
                 if (i - r >= 0) sum -= line[static_cast<std::size_t>(i - r)];
-                if (i + r + 1 < count) sum += line[static_cast<std::size_t>(i + r + 1)];
+                if (const int next = i + r + 1; next < count) sum += line[static_cast<std::size_t>(next)];
             }
         };
         for (int y = 0; y < h; ++y) run(w, [&](int i) -> float& { return at[index(i, y)]; });
@@ -79,15 +78,18 @@ float fallingRain(float x, float y, double unit) {
 
 } // namespace
 
-void weatherOver(std::vector<std::uint8_t>& rgba, const std::vector<std::uint8_t>& light, int width, int height,
-                 double unit, Weather weather, bool night, bool parchment, bool above) {
+void weatherOver(std::vector<std::uint8_t>& rgba, const std::vector<std::uint8_t>& shining,
+                 const std::vector<std::uint8_t>& falling, int width, int height, double unit, Weather weather,
+                 bool night, bool parchment, bool above) {
     const bool rain = weather == Weather::Rain, snow = weather == Weather::Winter;
     if (!rain && !night) return;
-    const bool lights = night && light.size() == rgba.size();
-    static const std::vector<std::uint8_t> kNone;
-    const Glow near(lights ? light : kNone, 0, lights ? width : 0, lights ? height : 0, unit * 9),
-        far(lights ? light : kNone, 0, lights ? width : 0, lights ? height : 0, unit * 26),
-        spill(lights ? light : kNone, 1, lights ? width : 0, lights ? height : 0, unit * 3);
+    const bool lights = night && shining.size() == rgba.size() && falling.size() == rgba.size();
+    std::vector<Glow> near, far, spill; // for each color
+    for (std::size_t k = 0; lights && k < 3; ++k) {
+        near.emplace_back(shining, k, width, height, unit * 9);
+        far.emplace_back(shining, k, width, height, unit * 26);
+        spill.emplace_back(falling, k, width, height, unit * 3);
+    }
     for (int y = 0; y < height; ++y)
         for (int x = 0; x < width; ++x) {
             const std::size_t i =
@@ -103,19 +105,27 @@ void weatherOver(std::vector<std::uint8_t>& rgba, const std::vector<std::uint8_t
             if (night) {
                 const float g = c[0] * 0.3f + c[1] * 0.59f + c[2] * 0.11f;
                 constexpr float kMoon[3] = {0.31f, 0.40f, 0.58f}, kPaperMoon[3] = {0.34f, 0.41f, 0.55f},
-                                kSnowy[3] = {1.0f, 0.92f, 0.80f}, kWarm[3] = {1.12f, 0.78f, 0.42f},
-                                kFlame[3] = {1.0f, 0.83f, 0.46f};
-                float shine = 0, falls = 0;
-                if (lights) {
-                    shine = static_cast<float>(light[i]) / 255;
-                    falls = near.of(x, y) * 9.0f + far.of(x, y) * 44.0f + spill.of(x, y) * 1.0f;
-                    falls = 1 - std::exp(-falls * (rain ? 1.35f : 1.1f));
+                                kSnowy[3] = {1.0f, 0.92f, 0.80f};
+                float falls[3] = {}, shine[3] = {}, most = 0;
+                for (std::size_t k = 0; lights && k < 3; ++k) {
+                    shine[k] = static_cast<float>(shining[i + k]) / 255;
+                    most = std::max(most, shine[k]);
+                    // The running sums of the blur can end a hair below nothing.
+                    falls[k] = std::max(0.0f, near[k].of(x, y) * 9.0f + far[k].of(x, y) * 44.0f + spill[k].of(x, y));
                 }
-                for (int k = 0; k < 3; ++k) {
-                    const float gray = c[k] + (g - c[k]) * 0.45f;
+                // What it falls on gets its color, and never more light than by day.
+                const float all = std::max({falls[0], falls[1], falls[2], 1e-4f}),
+                            strong = 1 - std::exp(-all * (rain ? 1.35f : 1.1f));
+                for (std::size_t k = 0; k < 3; ++k) {
+                    const float gray = c[k] + (g - c[k]) * 0.45f, tint = falls[k] / all;
                     float out = gray * (parchment ? kPaperMoon : kMoon)[k] * (snow ? kSnowy[k] : rain ? 1.12f : 1.0f);
-                    out += c[k] * kWarm[k] * falls * 0.95f;
-                    c[k] = out + (kFlame[k] - out) * shine;
+                    out += c[k] * (0.2f + 0.8f * tint) * strong * 1.05f;
+                    // The thing itself: its color, nearly white where it's brightest.
+                    if (most > 0) {
+                        const float own = shine[k] / most, bright = own + (1 - own) * 0.2f * most;
+                        out += (bright - out) * most;
+                    }
+                    c[k] = out;
                 }
             }
             if (rain && !above) {
