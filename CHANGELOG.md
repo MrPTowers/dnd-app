@@ -10,13 +10,22 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
   - **Furniture:** every kind with a similar TaleSpire piece is placed and turned the same way. The window lists what was left out (bathtubs, and troughs outside a stable) and any walls drawn at a slant.
   - **Small details**, only in the slab: food, drinks and candles on tables and bars, a book and candles on altars, a bedside table with a candle, lights along the walls, and banners in naves and throne rooms. The drawn map stays clean.
   - **Rooms look lived in**, only in the slab. Kitchens get a counter with a roast and vegetables under racks of pots, with firewood and tools by the hearth. Stables get fenced stalls with straw and buckets, and smithies a coal heap, bellows and finished weapons on show. Every other room gets what suits it: paintings and mirrors, armor and arrows, globes and armchairs, treasure, skeletons, marble banners and lamps. Doors and ways through stay clear.
-  - **Outdoors and in caves**, ferns, berry bushes, mushrooms, mossy logs and stones are scattered about, and lairs, dens and campsites get bones, treasure or packs.
+  - **Outdoors and in caves**, ferns, berry bushes, mushrooms, cut logs and stones are scattered about, and lairs, dens and campsites get bones, treasure or packs. Woods mix broadleaf trees, stands of pine and a bare tree now and then.
+  - **Ships** get railings along the hull, sails and a bowsprit, and dark passages underground get torches.
   - **Castles** get battlements along the walls and the gatehouse, a walk behind them, and a second storey on their towers. Floors suit the room: wood in chambers, dark stone in kitchens and stores.
   - **Two-floor inns** get their upstairs on top of the ground floor, with the stairs leading up to it. Hide the upper floor with TaleSpire's own height cut.
   - **Secret doors** are built as plain wall. The window lists where they are, for you only.
   - **Slab library:** copying also keeps the slab in the library, one entry per map, also when two campaigns have a map with the same name. Renaming the map keeps its entry. If the map changed since, the window offers to update the entry: only the codes, the left-out list and the secret doors change, and anything you wrote in the note stays. The secret doors are under the note's "DM notes", which players never get.
   - **Big maps:** a map over TaleSpire's 30 KB limit for one paste is split into numbered parts, each with its own Copy button and where it goes. Few maps need it: a 100 x 100 dungeon fits in one.
   - The pieces' IDs and sizes come from TaleSpire's own files, so no installed TaleSpire is needed to make a slab.
+- **Better generated maps (#511).** Maps you already have don't change, but the same seed now gives a different new map for these types:
+  - **Mines** have one connected track with bends and branches, from the way in to about half the rooms, with carts on it.
+  - **Ships** lie at a stone quay with a gangplank and cargo waiting, and have a pointed bow, a helm, a hatch, and guns along both sides. A rowing boat is moored beside most of them.
+  - **Forests** are thicker, with round ponds, sometimes a stream with plank bridges, a campfire with seats, or a ring of standing stones. Paths no longer end nowhere.
+  - **Camps** have seats, a pot and firewood round the fire, wagons with hay by the road, and a place to train.
+  - **Dungeons** have some rooms with cut corners. Sewers have planks over the channel, caves have more stalagmites, and passages have a few bones, webs and rubble.
+  - **Inns** have a yard with a well, a bench, firewood and a cart.
+  - The furniture list has a ship's wheel and a rowing boat.
 
 ## 1.0.5 - 2026-12-24
 

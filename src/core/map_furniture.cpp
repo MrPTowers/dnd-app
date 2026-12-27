@@ -72,6 +72,8 @@ const std::vector<FurnitureKind> kKinds = {
     {"cargo", "Cargo", 2, 2, true, true, false},
     {"minecart", "Mine cart", 1, 1, true, false, false},
     {"ropecoil", "Coil of rope", 1, 1, false, false, true},
+    {"helm", "Ship's wheel", 2, 1, true, false, false},
+    {"rowboat", "Rowing boat", 2, 4, false, false, false},
 };
 
 constexpr std::uint32_t kPen = 0x1c1712, kPaper = 0xf2e8d0;
@@ -581,6 +583,27 @@ const std::map<std::string, Draw>& drawings() {
          [](const Painter& p, std::uint32_t) {
              for (double r = p.lw * 0.08; r < p.lw * 0.36; r += p.lw * 0.08)
                  p.disc(p.lw / 2, p.lh / 2, r, p.ink ? kPen : 0xb09a6a, 1, std::max(1.0, p.pen * 0.7));
+         }},
+        {"helm", // from above: the wheel edge on, its spokes past the rim, and the post it turns on
+         [](const Painter& p, std::uint32_t) {
+             p.body(p.lw * 0.4, p.lh * 0.45, p.lw * 0.6, p.lh * 0.95, kDarkWood);
+             p.body(p.lw * 0.12, p.lh * 0.26, p.lw * 0.88, p.lh * 0.48, kWood);
+             for (const double u : {0.06, 0.28, 0.5, 0.72, 0.94})
+                 p.line(p.lw * u, p.lh * 0.16, p.lw * u, p.lh * 0.58, p.pen, p.ink ? kPen : kDarkWood);
+         }},
+        {"rowboat", // its bow at the top
+         [](const Painter& p, std::uint32_t) {
+             const auto half = [&](double v) { // how wide it is there
+                 return p.lw * 0.42 * (v < 0.4 ? std::sqrt(std::max(0.0, 1 - std::pow((0.4 - v) / 0.38, 2))) : 1.0);
+             };
+             for (double v = 0.03; v < 0.96; v += 0.004) {
+                 p.rect(p.lw / 2 - half(v), p.lh * v, p.lw / 2 + half(v), p.lh * (v + 0.005), p.ink ? kPen : kDarkWood);
+                 const double in = half(v) - p.pen * 1.6;
+                 if (in > 0 && v > 0.05 && v < 0.945)
+                     p.rect(p.lw / 2 - in, p.lh * v, p.lw / 2 + in, p.lh * (v + 0.005), p.ink ? kPaper : kWood);
+             }
+             for (const double v : {0.35, 0.58, 0.8}) // the seats
+                 p.body(p.lw * 0.12, p.lh * v, p.lw * 0.88, p.lh * (v + 0.07), kDarkWood);
          }},
     };
     return d;

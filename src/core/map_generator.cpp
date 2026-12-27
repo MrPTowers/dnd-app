@@ -1337,6 +1337,53 @@ void furnishByRole(GeneratedMap& m, Rng& rng) {
     for (int n = 1; n <= static_cast<int>(m.rooms.size()); ++n) furnishRoom(m, rng, n, unused);
 }
 
+// What lies about in passages (#511): now and then something along a wall, never in the way.
+void litter(GeneratedMap& m, const std::vector<const char*>& kinds, double chance) {
+    for (int y = 1; y < m.height - 1; ++y)
+        for (int x = 1; x < m.width - 1; ++x) {
+            if (m.tile(x, y) != kFloor || m.regionAt(x, y) > 0 || hashNoise(m.options.seed + 41, x, y) >= chance)
+                continue;
+            const bool byRock = m.tile(x - 1, y) == kRock || m.tile(x + 1, y) == kRock || m.tile(x, y - 1) == kRock ||
+                                m.tile(x, y + 1) == kRock;
+            const auto pick = static_cast<std::size_t>(hashNoise(m.options.seed + 43, x, y) * kinds.size());
+            bool byRoom = false; // a wall between them stands in the passage
+            for (int dy = -1; dy <= 1; ++dy)
+                for (int dx = -1; dx <= 1; ++dx) byRoom |= m.regionAt(x + dx, y + dy) > 0;
+            if (byRock && !byRoom) addProp(m, kinds[std::min(pick, kinds.size() - 1)], x, y, false, 0.1);
+        }
+}
+
+// Some rooms lose their corners, so they aren't all plain boxes (#511).
+void cutCorners(GeneratedMap& m, Rng& rng, double chance) {
+    const auto used = [&](int x, int y) { // by a way through, or something standing there
+        const auto near = [&](double x1, double y1, double x2, double y2) {
+            return std::abs((x1 + x2) / 2 - x - 0.5) < 0.6 && std::abs((y1 + y2) / 2 - y - 0.5) < 0.6;
+        };
+        return std::any_of(m.doors.begin(), m.doors.end(),
+                           [&](const MapDoor& d) { return near(d.x1, d.y1, d.x2, d.y2); }) ||
+               std::any_of(m.openings.begin(), m.openings.end(),
+                           [&](const GenEdge& o) { return near(o.x1, o.y1, o.x2, o.y2); }) ||
+               std::any_of(m.props.begin(), m.props.end(), [&](const GenProp& p) {
+                   return x + 1 > p.x && p.x + p.w > x && y + 1 > p.y && p.y + p.h > y;
+               });
+    };
+    for (const auto& r : m.rooms) {
+        const int side = std::min(r.w, r.h);
+        if (side < 5 || !rng.chance(chance)) continue;
+        const int n = side >= 8 ? 2 : 1;
+        for (const int sx : {0, 1})
+            for (const int sy : {0, 1}) {
+                std::vector<std::pair<int, int>> cells;
+                for (int dy = 0; dy < n; ++dy)
+                    for (int dx = 0; dx + dy < n; ++dx)
+                        cells.emplace_back(sx ? r.x + r.w - 1 - dx : r.x + dx, sy ? r.y + r.h - 1 - dy : r.y + dy);
+                if (std::any_of(cells.begin(), cells.end(), [&](const auto& c) { return used(c.first, c.second); }))
+                    continue;
+                for (const auto& [x, y] : cells) setCell(m, x, y, kRock, -1);
+            }
+    }
+}
+
 // Dungeon --------------------------------------------------------------------------------------------------------
 
 void generateDungeon(GeneratedMap& m, Rng& rng) {
@@ -1364,6 +1411,8 @@ void generateDungeon(GeneratedMap& m, Rng& rng) {
         wayOutDown(m, gx, first.y + first.h, kFloor);
     }
     furnishRooms(m, rng, 0.5);
+    cutCorners(m, rng, 0.65);
+    litter(m, {"rubble", "webs", "rubble", "bonepile"}, 0.05);
     for (const auto& r : m.rooms) // a brazier now and then
         if (rng.chance(0.2) && addProp(m, "brazier", r.x, r.y, false, 0.25))
             addLight(m, r.x + 0.5, r.y + 0.5, "Brazier", 10, 10);
@@ -1743,6 +1792,14 @@ void generateTavern(GeneratedMap& m, Rng& rng) {
         for (int y = main.y + hearth; y < main.y + std::min(main.h, hearth + 2); ++y) // two seats facing the fire
             if (addProp(m, "chair", main.x + 2, y, false, 0.04)) m.props.back().rot = 1;
     }
+    // The yard before the door (#511): a bench under the wall, firewood with a block to chop it on, a well, a cart.
+    const int front = main.y + main.h, door = main.x + main.w / 2;
+    if (addProp(m, "bench", door - 3, front, false, 0.04, 2, 1)) m.props.back().rot = 0;
+    addProp(m, "barrel", door + 2, front, false);
+    addProp(m, "logs", main.x, front, false, 0.05, 2, 1);
+    addProp(m, "stump", main.x + 1, front + 2, false, 0.1);
+    if (m.height - front >= 5) addProp(m, "well", door + 4, front + 2, true, 0.05);
+    if (!stable && m.height - front >= 5) addProp(m, "wagon", door - 5, front + 3, true, 0.1, 2, 1);
     // Trees around it.
     for (int y = 0; y < m.height; ++y)
         for (int x = 0; x < m.width; ++x)
@@ -1781,6 +1838,48 @@ bool inBlob(const GeneratedMap& m, const GenRoom& c, int x, int y, double rough)
     return d <= r * (1 - rough + 2 * rough * valueNoise(m.options.seed, x * 0.45, y * 0.45));
 }
 
+// Takes back the ends of paths that lead nowhere.
+void trimPaths(GeneratedMap& m) {
+    for (bool more = true; more;) {
+        more = false;
+        for (int y = 0; y < m.height - 1; ++y)
+            for (int x = 0; x < m.width; ++x) {
+                if (m.tile(x, y) != kPath) continue;
+                const int on = (m.tile(x - 1, y) == kPath) + (m.tile(x + 1, y) == kPath) + (m.tile(x, y - 1) == kPath) +
+                               (m.tile(x, y + 1) == kPath);
+                const bool inside = std::any_of(m.rooms.begin(), m.rooms.end(), [&](const GenRoom& c) {
+                    return std::hypot(x + 0.5 - c.labelX, y + 0.5 - c.labelY) < 1.2;
+                });
+                if (on > 1 || inside) continue;
+                setCell(m, x, y, kGround, 0);
+                more = true;
+            }
+    }
+}
+
+// A stream from side to side, two squares wide, with planks where a path crosses it: where it meets the fewest.
+void stream(GeneratedMap& m, Rng& rng) {
+    const auto rowAt = [&](int base, std::uint32_t salt, int x) {
+        const double bend = valueNoise(m.options.seed + salt, x * 0.11, 0.5) - 0.5;
+        return std::clamp(base + static_cast<int>(std::lround(bend * 10)), 1, m.height - 4);
+    };
+    int best = 1 << 30, base = 0;
+    std::uint32_t salt = 0;
+    for (std::uint32_t k = 0; k < 14; ++k) {
+        const int b = rng.range(m.height / 5, m.height * 4 / 5);
+        int cost = 0;
+        for (int x = 0; x < m.width; ++x)
+            for (int y = rowAt(b, 21 + k, x); y < rowAt(b, 21 + k, x) + 2; ++y) {
+                cost += m.tile(x, y) == kPath;
+                for (const auto& c : m.rooms) cost += 5 * (std::hypot(x + 0.5 - c.labelX, y + 0.5 - c.labelY) < 2.5);
+            }
+        if (cost < best) best = cost, base = b, salt = 21 + k;
+    }
+    for (int x = 0; x < m.width; ++x)
+        for (int y = rowAt(base, salt, x); y < rowAt(base, salt, x) + 2; ++y)
+            setCell(m, x, y, m.tile(x, y) == kPath ? kWood : kWater, 0);
+}
+
 void generateForest(GeneratedMap& m, Rng& rng) {
     fill(m, kGround, 0);
     std::vector<GenRoom> rooms = clearings(m, rng, 2, 4, 1);
@@ -1805,12 +1904,21 @@ void generateForest(GeneratedMap& m, Rng& rng) {
     const GenRoom& first = m.rooms[0];
     for (int y = first.y + first.h / 2; y < m.height; ++y)
         if (m.tile(first.x + first.w / 2, y) == kGround) setCell(m, first.x + first.w / 2, y, kPath, 0);
+    trimPaths(m);
+    if (m.height >= 20 && rng.chance(0.5)) stream(m, rng);
     // A pond in some clearings.
-    for (const auto& c : m.rooms)
-        if (c.w >= 7 && rng.chance(0.3))
-            for (int y = c.y; y < c.y + 3; ++y)
-                for (int x = c.x + 1; x < c.x + 4; ++x)
-                    if (inBlob(m, {c.x + 1, c.y, 3, 3, 0, 0, "", "", {}}, x, y, 0.2)) setCell(m, x, y, kWater, 0);
+    std::vector<bool> taken(m.rooms.size(), false);
+    for (std::size_t i = 0; i < m.rooms.size(); ++i) {
+        const GenRoom& c = m.rooms[i];
+        if (c.w < 7 || !rng.chance(0.4)) continue;
+        taken[i] = true;
+        const GenRoom pond{c.x - 1, c.y - 1, c.w - 2, c.w - 2, 0, 0, "", "", {}};
+        for (int y = pond.y; y < pond.y + pond.h; ++y)
+            for (int x = pond.x; x < pond.x + pond.w; ++x)
+                if (m.tile(x, y) == kGround && inBlob(m, pond, x, y, 0.12) &&
+                    std::hypot(x + 0.5 - c.labelX, y + 0.5 - c.labelY) > 1.2)
+                    setCell(m, x, y, kWater, 0);
+    }
     // Trees: thick where the noise says, never in a clearing or on a path.
     const auto inClearing = [&](int x, int y) {
         return std::any_of(m.rooms.begin(), m.rooms.end(), [&](const GenRoom& c) { return inBlob(m, c, x, y, 0.25); });
@@ -1818,26 +1926,52 @@ void generateForest(GeneratedMap& m, Rng& rng) {
     for (int y = 0; y < m.height; ++y)
         for (int x = 0; x < m.width; ++x) {
             if (m.tile(x, y) != kGround || inClearing(x, y)) continue;
-            const double density = 0.12 + 0.45 * valueNoise(m.options.seed + 7, x * 0.18, y * 0.18);
+            const double density = 0.16 + 0.5 * valueNoise(m.options.seed + 7, x * 0.18, y * 0.18);
             if (hashNoise(m.options.seed, x, y) >= density) continue;
             bool byPath = false;
             for (int dy = -1; dy <= 1; ++dy)
-                for (int dx = -1; dx <= 1; ++dx) byPath |= m.tile(x + dx, y + dy) == kPath;
+                for (int dx = -1; dx <= 1; ++dx)
+                    byPath |= m.tile(x + dx, y + dy) != kGround && inside(m, x + dx, y + dy);
             if (byPath) continue;
             if (rng.chance(0.8))
                 m.props.push_back({"tree", x + 0.12, y + 0.12, 0.76, 0.76, true});
             else
                 m.props.push_back({"bush", x + 0.15, y + 0.15, 0.7, 0.7, false});
         }
+    const auto offPath = [&](const char* kind, int x, int y, bool blocks, double inset, int w = 1) {
+        for (int dx = 0; dx < w; ++dx)
+            if (m.tile(x + dx, y) != kGround) return false;
+        return addProp(m, kind, x, y, blocks, inset, w);
+    };
     for (const auto& c : m.rooms)
-        if (rng.chance(0.3)) addProp(m, "boulder", c.x + 1, c.y + c.h - 2, false);
-    // A campfire in one clearing.
+        if (rng.chance(0.3)) offPath("boulder", c.x + 1, c.y + c.h - 2, true, 0.15);
+    // A campfire in one clearing, with seats round it.
     if (m.rooms.size() > 1) {
-        const GenRoom& c = m.rooms[static_cast<std::size_t>(rng.range(1, static_cast<int>(m.rooms.size()) - 1))];
-        const int halfW = c.w / 2, halfH = c.h / 2; // the fire's square
-        if (addProp(m, "fire", c.x + halfW + 1, c.y + halfH, false, 0.2))
-            addLight(m, c.x + halfW + 1.5, c.y + halfH + 0.5, "Campfire", 20, 20);
+        const auto camp = static_cast<std::size_t>(rng.range(1, static_cast<int>(m.rooms.size()) - 1));
+        const GenRoom& c = m.rooms[camp];
+        const int fx = c.x + c.w / 2 + 1, fy = c.y + c.h / 2; // the fire's square
+        if (addProp(m, "fire", fx, fy, false, 0.2)) {
+            taken[camp] = true;
+            addLight(m, fx + 0.5, fy + 0.5, "Campfire", 20, 20);
+            for (const auto& [dx, dy] : {std::pair<int, int>{0, -2}, {2, 0}, {0, 2}})
+                offPath("stump", fx + dx, fy + dy, true, 0.1);
+            offPath("logs", fx + 1, fy - 2, true, 0.05, 2);
+        }
     }
+    // Standing stones in another.
+    for (std::size_t i = 1; i < m.rooms.size(); ++i) {
+        const GenRoom& c = m.rooms[i];
+        if (taken[i] || c.w < 7 || !rng.chance(0.5)) continue;
+        const double r = c.w / 2.0 - 0.9;
+        for (int k = 0; k < 8; ++k)
+            offPath("boulder", static_cast<int>(std::floor(c.x + c.w / 2.0 + std::cos(k * 0.7854 + 0.39) * r)),
+                    static_cast<int>(std::floor(c.y + c.h / 2.0 + std::sin(k * 0.7854 + 0.39) * r)), true, 0.15);
+        break;
+    }
+    // Felled trees under the others.
+    for (int y = 1; y < m.height - 1; ++y)
+        for (int x = 1; x < m.width - 2; ++x)
+            if (hashNoise(m.options.seed + 13, x, y) < 0.012) offPath("stump", x, y, false, 0.1);
 }
 
 // Cave: ragged chambers joined by winding tunnels, pools and rubble -------------------------------------------------
@@ -1890,7 +2024,11 @@ void generateCave(GeneratedMap& m, Rng& rng) {
         for (int k = 0; k < 2; ++k)
             addProp(m, "rubble", rng.range(c.x, c.x + c.w - 1), rng.range(c.y, c.y + c.h - 1), false);
         if (c.w >= 9 && rng.chance(0.5)) addProp(m, "boulder", c.x + 2, c.y + 2, true, 0.15);
+        for (int k = 0; k < c.w / 3; ++k)
+            if (rng.chance(0.6))
+                addProp(m, "stalagmite", rng.range(c.x, c.x + c.w - 1), rng.range(c.y, c.y + c.h - 1), true, 0.1);
     }
+    litter(m, {"rubble", "mushrooms", "rubble", "webs"}, 0.04);
 }
 
 // Sewer / mine ------------------------------------------------------------------------------------------------------
@@ -1920,6 +2058,16 @@ void generateSewer(GeneratedMap& m, Rng& rng) {
     const int out = xs[xs.size() / 2];
     tunnel(out, ys.back(), out, m.height - 1);
     keepReached(m, out - 1, m.height - 1);
+    // Planks over the channel, halfway along a tunnel.
+    const auto planks = [&](int x, int y, bool flat) {
+        const bool banks = flat ? m.tile(x, y - 1) == kFloor && m.tile(x, y + 1) == kFloor
+                                : m.tile(x - 1, y) == kFloor && m.tile(x + 1, y) == kFloor;
+        if (m.tile(x, y) == kWater && banks && rng.chance(0.85)) setCell(m, x, y, kWood, 0);
+    };
+    for (const int y : ys)
+        for (std::size_t i = 0; i + 1 < xs.size(); ++i) planks((xs[i] + xs[i + 1]) / 2, y, true);
+    for (const int x : xs)
+        for (std::size_t j = 0; j + 1 < ys.size(); ++j) planks(x, (ys[j] + ys[j + 1]) / 2, false);
     // Maintenance rooms between the tunnels, each with a short corridor and a door.
     std::vector<GenRoom> rooms =
         placeRooms(rng, m.options.rooms, 3, 5, 1, 1, 1, m.width - 1, m.height - 1, {}, [&](const GenRoom& r) {
@@ -1958,11 +2106,94 @@ void generateSewer(GeneratedMap& m, Rng& rng) {
         const GenRoom& r = m.rooms[i];
         addProp(m, rng.chance(0.5) ? "crate" : "barrel", r.x, r.y, false);
     }
+    litter(m, {"rubble", "webs", "puddle", "bonepile", "barrel"}, 0.05);
     // Grates over the channel now and then.
     for (int k = 0; k < 6; ++k) {
         const int x = rng.range(1, m.width - 2), y = rng.range(1, m.height - 2);
         if (m.tile(x, y) == kWater) m.props.push_back({"grate", x + 0.1, y + 0.1, 0.8, 0.8, false});
     }
+}
+
+// Track from the way in to about half of a mine's rooms (#511), in one piece: each new line runs to the track that's
+// there already, with few bends. Straight lengths are "rail", bends "railbend" (unturned, it joins up and right).
+void layRails(GeneratedMap& m, Rng& rng) {
+    static constexpr int kStep[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
+    std::vector<int> joins(m.tiles.size(), 0); // a bit for each side the track leaves by
+    std::vector<bool> on(m.tiles.size(), false);
+    const GenRoom& first = m.rooms[0];
+    const int gx = first.x + first.w / 2;
+    int gy = first.y + first.h - 1;
+    while (gy + 1 < m.height && walkable(m, gx, gy + 1)) ++gy;
+    on[at(m, gx, gy)] = true;
+    std::vector<std::pair<int, int>> carts;
+    for (std::size_t i = m.rooms.size() > 1 ? 1 : 0; i < m.rooms.size(); i += 2) {
+        const GenRoom& r = m.rooms[i];
+        const int sx = r.x + r.w / 2, sy = r.y + r.h / 2;
+        if (on[at(m, sx, sy)]) continue;
+        // The cheapest way there; bends and going along a wall cost more. A state is a square and the way it's faced.
+        const std::size_t n = m.tiles.size() * 4;
+        std::vector<int> cost(n, 1 << 30), from(n, -1);
+        using Item = std::pair<int, int>;
+        std::priority_queue<Item, std::vector<Item>, std::greater<>> todo;
+        for (int d = 0; d < 4; ++d) {
+            const std::size_t s = at(m, sx, sy) * 4 + static_cast<std::size_t>(d);
+            cost[s] = 0;
+            todo.emplace(0, static_cast<int>(s));
+        }
+        int end = -1;
+        while (!todo.empty() && end < 0) {
+            const auto [c, state] = todo.top();
+            todo.pop();
+            if (c > cost[static_cast<std::size_t>(state)]) continue;
+            const int cell = state / 4, facing = state % 4, x = cell % m.width, y = cell / m.width;
+            if (on[static_cast<std::size_t>(cell)]) {
+                end = state;
+                break;
+            }
+            for (int d = 0; d < 4; ++d) {
+                const int nx = x + kStep[d][0], ny = y + kStep[d][1];
+                if (d == (facing + 2) % 4 || !inside(m, nx, ny) || !walkable(m, nx, ny)) continue;
+                int walls = 0;
+                for (const auto& s : kStep) walls += !walkable(m, nx + s[0], ny + s[1]);
+                const int next = c + 10 + (d == facing ? 0 : 25) + walls * 2;
+                const std::size_t to = at(m, nx, ny) * 4 + static_cast<std::size_t>(d);
+                if (next >= cost[to]) continue;
+                cost[to] = next;
+                from[to] = state;
+                todo.emplace(next, static_cast<int>(to));
+            }
+        }
+        int cart = 0;
+        for (int s = end; s >= 0 && from[static_cast<std::size_t>(s)] >= 0; s = from[static_cast<std::size_t>(s)]) {
+            const int d = s % 4, before = from[static_cast<std::size_t>(s)] / 4;
+            joins[static_cast<std::size_t>(s / 4)] |= 1 << ((d + 2) % 4);
+            joins[static_cast<std::size_t>(before)] |= 1 << d;
+            on[static_cast<std::size_t>(s / 4)] = on[static_cast<std::size_t>(before)] = true;
+            // A cart stands a little way from the line's end.
+            if (before == static_cast<int>(at(m, sx, sy))) cart = s / 4;
+        }
+        if (cart && rng.chance(0.5)) carts.emplace_back(cart % m.width, cart / m.width);
+    }
+    joins[at(m, gx, gy)] |= 4; // on out of the mine
+    for (int y = 0; y < m.height; ++y)
+        for (int x = 0; x < m.width; ++x) {
+            const int j = joins[at(m, x, y)];
+            if (!j || !on[at(m, x, y)]) continue;
+            const bool up = j & 1, right = j & 2, down = j & 4, left = j & 8;
+            if ((up != down) && (left != right)) {
+                m.props.push_back({"railbend", x + 0.0, y + 0.0, 1, 1, false, up ? (right ? 0 : 3) : (right ? 1 : 2)});
+                continue;
+            }
+            if (up || down) { // a branch off a line across stops at its middle
+                const bool half = up != down && (left || right);
+                m.props.push_back({"rail", x + 0.35, y + (half && down ? 0.5 : 0.0), 0.3, half ? 0.5 : 1.0, false});
+            }
+            if (left || right) {
+                const bool half = left != right && (up || down);
+                m.props.push_back({"rail", x + (half && right ? 0.5 : 0.0), y + 0.35, half ? 0.5 : 1.0, 0.3, false});
+            }
+        }
+    for (const auto& [x, y] : carts) m.props.push_back({"minecart", x + 0.04, y + 0.04, 0.92, 0.92, true});
 }
 
 void generateMine(GeneratedMap& m, Rng& rng) {
@@ -1979,16 +2210,8 @@ void generateMine(GeneratedMap& m, Rng& rng) {
     }
     const GenRoom& first = m.rooms[0];
     wayOutDown(m, first.x + first.w / 2, first.y + first.h, kFloor);
-    // Rails along the tunnels (where a tunnel cell has rock on two opposite sides), timbers and carts.
-    for (int y = 1; y < m.height - 1; ++y)
-        for (int x = 1; x < m.width - 1; ++x) {
-            if (m.tile(x, y) != kFloor) continue;
-            const bool inRoom = std::any_of(m.rooms.begin(), m.rooms.end(), [&](const GenRoom& r) {
-                return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
-            });
-            if (!inRoom && hashNoise(m.options.seed + 3, x, y) < 0.35)
-                m.props.push_back({"rail", x + 0.0, y + 0.35, 1.0, 0.3, false});
-        }
+    layRails(m, rng);
+    litter(m, {"rubble", "rubble", "webs"}, 0.04);
     for (const auto& r : m.rooms) {
         if (r.w >= 6 && r.h >= 6) addProp(m, "pillar", r.x + r.w / 2, r.y + 1, true, 0.25);
         if (rng.chance(0.3)) {
@@ -2002,22 +2225,24 @@ void generateMine(GeneratedMap& m, Rng& rng) {
 
 void generateShip(GeneratedMap& m, Rng& rng) {
     fill(m, kWater, 0);
-    const int L = std::max(12, m.width - 6), beam = std::clamp(L * 3 / 10, 7, m.height - 8);
-    const int x0 = (m.width - L) / 2, cy = (m.height - 4) / 2;
-    // The hull: full beam amidships, narrowing to a point at the bow (right), a little at the stern.
+    const int L = std::max(12, m.width - 6), beam = std::clamp(L * 3 / 10, 7, std::max(7, m.height - 8));
+    const int x0 = (m.width - L) / 2, cy = (m.height - 6) / 2;
+    // The hull: full beam amidships, narrowing to a point at the bow (right).
     for (int x = x0; x < x0 + L; ++x) {
         const double t = (x - x0 + 0.5) / L;
         double half = beam / 2.0;
-        if (t > 0.65) half *= std::max(0.12, 1 - (t - 0.65) / 0.35);
-        if (t < 0.08) half *= 0.85;
+        if (t > 0.55) half *= std::max(0.12, 1 - std::pow((t - 0.55) / 0.45, 1.7));
         for (int y = static_cast<int>(std::ceil(cy - half)); y <= static_cast<int>(std::floor(cy + half)); ++y)
             setCell(m, x, y, kWood, 0);
     }
-    // The pier: from the hull's bottom down to the edge.
-    const int px = x0 + L / 3;
-    for (int y = cy; y < m.height; ++y)
-        for (int x = px; x < px + 3; ++x)
-            if (m.tile(x, y) == kWater) setCell(m, x, y, kWood, 0);
+    // The quay below it, stone from side to side with a gangplank up to the deck, then the shore and the way in (#511).
+    const int gx = x0 + L * 2 / 5, bottom = static_cast<int>(std::floor(cy + beam / 2.0));
+    const int quay = std::min(bottom + 3, m.height - 1), shore = std::min(quay + 6, m.height);
+    for (int y = bottom + 1; y < quay; ++y) setCell(m, gx, y, kWood, 0);
+    fillBox(m, 0, quay, m.width, shore - quay, kFloor, 0);
+    fillBox(m, 0, shore, m.width, m.height - shore, kGround, 0);
+    for (int y = shore; y < m.height; ++y)
+        for (int x = gx - 1; x <= gx + 1; ++x) setCell(m, x, y, kPath, 0);
     // Cabins at the stern.
     const GenRoom stern{x0 + 1, cy - beam / 2 + 1, std::max(4, L / 5), beam - 2, 0, 0, "", "", {}};
     std::vector<GenRoom> rooms;
@@ -2035,7 +2260,7 @@ void generateShip(GeneratedMap& m, Rng& rng) {
         GenRoom r = rooms[i];
         r.labelX = r.x + r.w / 2.0;
         r.labelY = r.y + r.h / 2.0;
-        if (i == 0) r.labelY = cy + 0.5;
+        if (i == 0) r.labelY = cy + 2.5; // off the middle, where the masts stand
         m.rooms[static_cast<std::size_t>(number[i] - 1)] = r;
         if (i > 0) fillBox(m, r.x, r.y, r.w, r.h, kWood, number[i]);
     }
@@ -2044,12 +2269,41 @@ void generateShip(GeneratedMap& m, Rng& rng) {
     }
     std::vector<GenRoom> numbered(m.rooms.begin() + 1, m.rooms.end());
     doorsThrough(m, rng, numbered, 0.3, 0.3);
-    // Masts, a hatch, cargo, lanterns.
-    for (int k = 0; k < 3; ++k) addProp(m, "mast", x0 + L * (k + 2) / 6, cy, true, 0.12);
-    addProp(m, "hatch", x0 + L / 2 - 1, cy - 2, false, 0.05, 2, 2);
-    for (int k = 0; k < 5; ++k)
-        addProp(m, k % 2 ? "barrel" : "crate", rng.range(x0 + L / 4, x0 + L * 3 / 4),
-                rng.range(cy - beam / 2 + 1, cy + beam / 2 - 1), false);
+    // The helm before the cabins, masts down the middle with the hatch and the cargo between them, guns along both
+    // sides, and what's waiting on the quay.
+    const auto put = [&](const char* kind, int x, int y, int w, int h, int rot) {
+        const FurnitureKind* k = furnitureKind(kind);
+        if (!addProp(m, kind, x, y, false, 0.04, w, h)) return;
+        m.props.back().blocks = k && k->blocksMove;
+        m.props.back().rot = rot;
+    };
+    put("helm", stern.x + stern.w + 2, cy - 1, 1, 2, 1);
+    for (const double t : {0.38, 0.55, 0.74}) addProp(m, "mast", x0 + static_cast<int>(L * t), cy, true, 0.12);
+    addProp(m, "hatch", x0 + static_cast<int>(L * 0.45), cy - 1, false, 0.05, 2, 2);
+    put("cargo", x0 + static_cast<int>(L * 0.63), cy - 1, 2, 2, 0);
+    for (int x = x0 + L / 5 + 4; x < x0 + L * 13 / 20; x += 3) {
+        int top = cy, low = cy;
+        while (m.tile(x, top - 1) == kWood) --top;
+        while (m.tile(x, low + 1) == kWood && low < bottom) ++low;
+        put("cannon", x, top, 1, 2, 0);
+        if (std::abs(x - gx) > 1) put("cannon", x, low - 1, 1, 2, 2);
+    }
+    for (int k = 0; k < 4; ++k)
+        addProp(m, k % 2 ? "barrel" : "ropecoil", rng.range(x0 + L / 3, x0 + L * 4 / 5), rng.range(cy - 2, cy + 2),
+                false);
+    if (x0 >= 3 && quay >= 6) m.props.push_back({"rowboat", 0.25, quay - 4.2, 1.9, 4, false});
+    for (int k = 0; k < m.width / 5; ++k) {
+        const int x = rng.range(1, m.width - 4), y = rng.range(quay + 1, std::max(quay + 1, shore - 3));
+        if (std::abs(x - gx) < 3 || shore - quay < 4) continue;
+        if (k % 3 == 0)
+            put("cargo", x, y, 2, 2, 0);
+        else
+            addProp(m, k % 3 == 1 ? "crate" : "barrel", x, y, false);
+    }
+    if (shore - quay >= 5) addProp(m, "wagon", std::min(gx + 4, m.width - 4), shore - 2, true, 0.1, 2, 1);
+    for (int y = shore + 1; y < m.height; ++y)
+        for (int x = 0; x < m.width; ++x)
+            if (std::abs(x - gx) > 2 && hashNoise(m.options.seed, x, y) < 0.1) addProp(m, "tree", x, y, true, 0.1);
     addLight(m, x0 + L * 0.7, cy + 0.5, "Lantern", 30, 30);
     addLight(m, stern.x + stern.w + 0.5, cy + 0.5, "Lantern", 30, 30);
 }
@@ -2102,15 +2356,39 @@ void generateCamp(GeneratedMap& m, Rng& rng) {
         }
     }
     if (addProp(m, "fire", cx, cy - 1, false, 0.15)) addLight(m, cx + 0.5, cy - 0.5, "Campfire", 20, 20);
-    // Wagons on the road's edge, crates and trees.
-    for (int k = 0; k < 3; ++k) addProp(m, "wagon", rng.range(2, m.width - 5), road - 2, true, 0.1, 3, 1);
+    // Seats round it, a pot and firewood; wagons by the road with hay for the horses, a corner to train in, and trees
+    // closing in towards the edges (#511).
+    for (const auto& [dx, dy] : {std::pair<int, int>{-2, -1}, {2, -1}, {-1, -3}, {1, -3}, {-2, 1}, {2, 1}})
+        addProp(m, "stump", cx + dx, cy + dy, false, 0.1);
+    addProp(m, "cauldron", cx + 1, cy - 1, false, 0.1);
+    addProp(m, "logs", cx + 3, cy - 2, false, 0.05, 2, 1);
+    int wagons = 0;
+    for (int k = 0; k < 40 && wagons < 3; ++k) {
+        const int x = rng.range(2, m.width - 6), y = road - 2 + (rng.chance(0.3) ? 6 : 0);
+        if (std::abs(x + 1 - cx) < 3 || !addProp(m, "wagon", x, y, true, 0.1, 2, 1)) continue;
+        ++wagons;
+        addProp(m, "hay", x + 3, y, false, 0.1);
+        if (rng.chance(0.5)) addProp(m, "barrel", x - 1, y, false);
+    }
+    for (int k = 0, sets = 0; k < 30 && !sets; ++k) {
+        const int x = rng.range(1, m.width - 4), y = rng.range(road + 4, std::max(road + 4, m.height - 3));
+        if (!addProp(m, "target", x, y, false, 0.05)) continue;
+        ++sets;
+        addProp(m, "target", x + 2, y, false, 0.05);
+        addProp(m, "armorstand", x + 3, y, false, 0.05);
+    }
     for (int k = 0; k < 5; ++k)
         addProp(m, k % 2 ? "crate" : "barrel", rng.range(cx - 6, cx + 6), rng.range(cy - 6, cy + 6), false);
     for (int y = 0; y < m.height; ++y)
-        for (int x = 0; x < m.width; ++x)
-            if (m.tile(x, y) == kGround && hashNoise(m.options.seed, x, y) < 0.05 &&
-                std::hypot(x - cx, y - cy) > ring + 4)
+        for (int x = 0; x < m.width; ++x) {
+            const int edge = std::min({x, y, m.width - 1 - x, m.height - 1 - y});
+            const bool byRoad = y >= road - 1 && y <= road + 3;
+            if (m.tile(x, y) == kGround && !byRoad && std::hypot(x - cx, y - cy) > ring + 4 &&
+                hashNoise(m.options.seed, x, y) < (edge < 2   ? 0.3
+                                                   : edge < 4 ? 0.14
+                                                              : 0.05))
                 addProp(m, "tree", x, y, true, 0.1);
+        }
 }
 
 } // namespace
@@ -2882,10 +3160,29 @@ void drawProps(Canvas& c, const GeneratedMap& m, int px, bool ink) {
             }
         } else if (p.kind == "rail") {
             const std::uint32_t col = ink ? pen : 0x4a4038;
+            if (p.h > p.w) { // up and down the map
+                c.rect(x0, y0, x0 + lw, y1, col);
+                c.rect(x1 - lw, y0, x1, y1, col);
+                for (double t = y0 + px * 0.15; t < y1; t += px * 0.33)
+                    c.rect(x0 - lw, t, x1 + lw, t + lw * 1.5, ink ? pen : 0x6b5034);
+                continue;
+            }
             c.rect(x0, y0, x1, y0 + lw, col);
             c.rect(x0, y1 - lw, x1, y1, col);
             for (double t = x0 + px * 0.15; t < x1; t += px * 0.33)
                 c.rect(t, y0 - lw, t + lw * 1.5, y1 + lw, ink ? pen : 0x6b5034);
+        } else if (p.kind == "railbend") { // round the corner between the two sides it joins
+            const double ox = p.rot == 0 || p.rot == 1 ? x1 : x0, oy = p.rot == 0 || p.rot == 3 ? y0 : y1;
+            const double sx = ox == x1 ? -1 : 1, sy = oy == y0 ? 1 : -1;
+            const auto dots = [&](double a, double from, double to, double size, std::uint32_t col) {
+                for (double d = from; d <= to; d += 0.02)
+                    c.disc(ox + sx * std::cos(a) * d * px, oy + sy * std::sin(a) * d * px, size, col);
+            };
+            for (const double a : {0.26, 0.78, 1.31}) dots(a, 0.29, 0.71, lw * 0.75, ink ? pen : 0x6b5034);
+            for (double a = 0; a <= 1.571; a += 0.03) {
+                dots(a, 0.36, 0.36, lw * 0.6, ink ? pen : 0x4a4038);
+                dots(a, 0.64, 0.64, lw * 0.6, ink ? pen : 0x4a4038);
+            }
         } else if (p.kind == "well") {
             c.disc(cx, cy, r, ink ? pen : 0x6d655a);
             c.disc(cx, cy, r * 0.7, ink ? 0xd5e1e3 : 0x2c4b5c);
@@ -2925,6 +3222,24 @@ void drawProps(Canvas& c, const GeneratedMap& m, int px, bool ink) {
     }
 }
 
+// A ship's side and the quay's edge: a line between them and the water (#511).
+void drawShores(Canvas& c, const GeneratedMap& m, int px, bool ink) {
+    if (m.options.type != MapType::Ship || m.variant != "ship") return;
+    for (int y = 0; y < m.height; ++y)
+        for (int x = 0; x < m.width; ++x) {
+            const std::uint8_t tile = m.tile(x, y);
+            if (tile != kWood && tile != kFloor) continue;
+            const double t = std::max(1.0, px * (tile == kWood ? 0.06 : 0.03));
+            const std::uint32_t col = ink ? 0x1c1712 : tile == kWood ? 0x4a3018 : 0x5a5348;
+            const auto water = [&](int wx, int wy) { return inside(m, wx, wy) && m.tile(wx, wy) == kWater; };
+            const double x0 = x * px, y0 = y * px, x1 = x0 + px, y1 = y0 + px;
+            if (water(x, y - 1)) c.rect(x0 - t, y0 - t, x1 + t, y0 + t, col);
+            if (water(x, y + 1)) c.rect(x0 - t, y1 - t, x1 + t, y1 + t, col);
+            if (water(x - 1, y)) c.rect(x0 - t, y0 - t, x0 + t, y1 + t, col);
+            if (water(x + 1, y)) c.rect(x1 - t, y0 - t, x1 + t, y1 + t, col);
+        }
+}
+
 void drawWalls(Canvas& c, const GeneratedMap& m, int px, bool ink) {
     const double t = std::max(2.0, px * (ink ? 0.07 : 0.09));
     const auto line = [&](double x1, double y1, double x2, double y2, double half, std::uint32_t col) {
@@ -2960,6 +3275,7 @@ std::vector<std::uint8_t> renderGeneratedMap(const GeneratedMap& m, int px) {
     else
         drawWallShadows(c, m, cellWalls(m), px);
     drawGrid(c, m, px, ink);
+    drawShores(c, m, px, ink);
     drawProps(c, m, px, ink);
     drawWalls(c, m, px, ink);
     return c.px;

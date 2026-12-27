@@ -107,7 +107,7 @@
 {"crystals", "bd5942e2-37c2-40b1-a958-7c14cba8d64d", 0.787, 0.765, 0.996, true, 0.000, 0.000, 0.000}, // Crystal 02
 {"webs", "0532bed7-1e3e-4c2d-ae09-192c9fb1a6f5", 1.054, 0.139, 1.055, true, -0.022, 0.000, -0.040}, // Spiderweb03
 {"logs", "65e28f8c-9e8e-48fd-abbf-88dfb5d4385e", 0.774, 0.506, 0.491, true, 0.000, 0.000, 0.000}, // Log Pile
-{"stump", "e5a66bdc-37cc-4317-b4c6-a1b88c3392e9", 1.095, 1.300, 1.003, true, 0.029, 0.000, -0.082}, // Stackable Pine Stump
+{"stump", "0bc16682-4aa9-4b5d-984e-2756817044a5", 1.006, 0.459, 0.486, true, -0.003, -0.004, 0.000}, // Stackable Pine chopped
 {"cannon", "8cb05469-e987-4216-b941-b36d96f46a09", 0.995, 0.762, 1.822, true, 0.007, 0.004, -0.254}, // ship cannon static
 {"bigcrate", "f0c4fcdc-5d9b-46e0-8dbb-352c7c4da97b", 1.023, 1.022, 1.019, true, 0.000, 0.004, 0.000}, // Dark Crate Large 01
 {"bigcrate_b", "d7d6e269-021a-4866-ad1b-2cb27a32bebf", 1.019, 1.022, 1.016, true, 0.000, 0.004, 0.000}, // Dark Crate Large 02
@@ -115,7 +115,12 @@
 {"minecart", "ac659ed1-b5f2-4ec2-b83a-568e107b734b", 1.000, 1.000, 1.000, false, 0.000, 0.000, 0.000}, // Cavern Rails - Cart (Coal)
 {"ropecoil", "c2e736c2-dee4-4cb6-868d-db48a4b2d02f", 0.691, 0.126, 0.662, true, 0.005, 0.010, -0.012}, // rope pile spare
 {"tree", "28b95682-24d4-48c1-ae40-c5f02404c9b1", 2.572, 2.718, 2.606, true, 0.000, 0.000, 0.000}, // Tree 01
+{"tree_dead", "afc09e2f-3673-4f91-b8b1-5b9df1537da6", 0.990, 2.507, 0.963, true, 0.079, 0.000, 0.262}, // Dead Tree 02
+{"pine_trunk", "e5a66bdc-37cc-4317-b4c6-a1b88c3392e9", 1.095, 1.300, 1.003, true, 0.029, 0.000, -0.082}, // Stackable Pine Stump
+{"pine_top", "3f883945-6d03-4a4b-a1bb-511213c3b9da", 2.554, 2.424, 2.541, true, 0.000, 0.000, 0.000}, // Stackable Pine Top
 {"bush", "6665514a-cf77-4cab-ad3c-457a924a68d9", 2.013, 0.897, 0.931, true, 0.000, 0.000, 0.000}, // Bush - Medium
+{"bush_b", "481673ea-29a8-43e6-a0f4-83e455506137", 1.605, 0.703, 1.400, true, 0.027, -0.009, 0.002}, // bush_reg_01
+{"bush_c", "102b7dd6-26db-4584-96e9-bb2b3acffcac", 1.117, 0.996, 1.080, true, -0.008, -0.002, 0.038}, // boxwood_wild_01
 {"pillar", "ade24972-5bf6-4dc4-be27-48026fbfa097", 1.000, 2.000, 1.000, false, 0.000, 0.000, 0.000}, // Dungeon Pillar
 {"pillar_castle", "3e3b2d05-baf8-4140-88f1-88b13c6e35b4", 0.593, 1.998, 0.590, true, 0.000, 0.001, -0.003}, // castle pillar
 {"pillar_temple", "14190afb-a5e4-451b-8010-047120563ec7", 1.000, 2.000, 1.000, false, 0.000, 0.000, 0.000}, // Palace Marble pillar base
@@ -132,11 +137,22 @@
 {"wagon", "8d13bc1e-f05b-4c03-8d57-5a897e66693e", 0.790, 0.996, 0.918, true, 0.000, 0.009, -0.344}, // Wooden Cart
 {"mast", "f1f40859-3efb-4515-9615-4cc5c8407d98", 1.279, 1.992, 1.260, true, -0.011, 0.007, -0.018}, // Ship Mast base
 {"mast_top", "1c983276-6c6b-482b-8319-4f37b483b18b", 0.719, 1.992, 0.734, true, 0.000, 0.007, 0.006}, // Ship Mast mid
+{"mast_tip", "2afea5c2-5750-4501-b189-d0f4d4a88a70", 0.719, 2.400, 0.734, true, 0.000, 0.007, 0.006}, // Ship Mast top
+{"sail", "88a410fb-dcf0-4d10-9d05-fb96772ba4a4", 2.007, 4.019, 0.679, true, 0.000, 0.000, 0.000}, // Sail Large 2x4
+{"bowsprit", "278b1398-f4e7-45ac-984e-42bed47b7725", 1.288, 2.466, 4.093, true, -0.003, 0.007, 1.311}, // Ship Bowsprit base
+{"helm", "e9975458-e3a0-4fd6-9c01-2043aea0c449", 2.000, 0.500, 1.000, false, 0.000, 0.000, 0.000}, // Ship floor Steering wheel
+{"boat_front", "86b03238-2ce1-4de1-8c32-2e66231347a6", 2.375, 1.443, 2.139, true, -0.002, 0.000, 0.071}, // boat small v1 front
+{"boat_back", "315c1426-d496-466a-a7ed-b35da700dd2e", 2.375, 1.443, 1.998, true, -0.002, 0.000, 0.001}, // boat small v1 back
+{"bulwark_side1", "c3efb244-ab3d-489e-a2a8-ece01ccd438d", 1.000, 1.250, 0.500, false, 0.000, 0.000, 0.000}, // Ship fence side 1x1
+{"bulwark_side2", "563b889d-b71d-4a7e-88df-8a377024d4d8", 2.000, 1.250, 0.500, false, 0.000, 0.000, 0.000}, // Ship fence side 2x1
 {"hatch", "db607b82-e107-412c-a899-33afe30c6368", 1.000, 0.250, 1.000, false, 0.000, 0.000, 0.000}, // Wood Hatch - Square floor
 {"grate", "99521400-f930-442f-86af-9a6f9b47923d", 1.000, 0.250, 1.000, false, 0.000, 0.000, 0.000}, // Metal Bar Hatch - Square floor
 {"sarcophagus", "7d4b36c7-4c2a-4e10-9ce5-cca0b4c85cbe", 0.969, 0.580, 1.937, true, 0.000, 0.000, 0.000}, // Sarcophagus
 {"rail", "aa95b735-c203-4965-9a0d-278bd9a46085", 1.000, 0.250, 1.000, false, 0.000, 0.000, 0.000}, // Cavern Rails 01
+{"railbend", "bfaf09ea-3390-4206-83f5-fc7ab5431696", 1.000, 0.250, 1.000, false, 0.000, 0.000, 0.000}, // Cavern Rails - Corner 02
 {"tent", "cb166dc4-53ec-4768-bcc3-3f7cee45d74f", 1.776, 1.412, 2.194, true, 0.000, 0.037, 0.000}, // Tent 01
+{"tent_b", "7ad4220c-ef78-4f89-9588-e688cb47408f", 1.589, 1.176, 2.038, true, 0.000, 0.037, 0.000}, // Tent 02
+{"tent_c", "62cfd121-bc78-48b7-9363-2b62d106ed2a", 1.269, 1.157, 1.538, true, 0.000, 0.037, 0.000}, // Tent 03
 {"stair", "8a77baef-61e9-4a59-9591-70d5b0c6f1d6", 1.000, 1.000, 1.000, false, 0.000, 0.000, 0.000}, // Tavern Stair
 {"stair_block", "fd2a3ed0-531f-4341-9931-6bb991f42f2b", 1.000, 1.000, 1.000, false, 0.000, 0.000, 0.000}, // Tavern Stairs Block
 {"candle", "d4b9003e-f80b-4304-8af1-6c456b1ff192", 0.141, 0.320, 0.185, true, 0.000, 0.000, 0.000}, // Candle
@@ -262,6 +278,5 @@
 {"fern_big", "e7ad17da-7bd9-47d1-be33-46b0c1bc637f", 1.610, 0.581, 1.767, true, 0.000, 0.000, 0.000}, // Fern 02
 {"berry_bush", "01ec8a0f-2971-4ddb-9612-98ce6c2d315e", 0.704, 0.597, 0.700, true, 0.013, 0.002, -0.005}, // bush_berry_01
 {"roses", "6cbbf084-41fb-42be-a5a0-ba3988bbd345", 0.939, 0.533, 1.014, true, 0.002, -0.039, -0.001}, // brush_rose_01
-{"mossy_log", "3ef32c7a-ddab-41c1-aac4-4b59abad193e", 1.899, 0.510, 0.534, true, 0.000, 0.000, 0.000}, // log with moss
 {"roots", "9da254b5-0e7c-47ad-9a34-d2017984b155", 1.478, 0.187, 1.540, true, 0.000, 0.000, 0.000}, // Root 03
 {"puddle", "1d1b70d8-9ac0-41a7-8660-b09fd8f0a572", 1.213, 0.050, 0.879, true, -0.027, 0.001, 0.133}, // Splat Blue floor v2

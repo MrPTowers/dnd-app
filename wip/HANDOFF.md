@@ -7,7 +7,7 @@ export. The `wip/` folder is only for the handover and must not reach `main`.
 
 - Done and on `main`: 1.0.1 (#529), 1.0.2 (#530), 1.0.3 (#531), 1.0.4 (#532), 1.0.5 (#533).
 - Done here: the slab export, its tests, the DM guide section and the changelog section "1.1.0 - unreleased".
-- **Waiting on:** the fifth paste test in TaleSpire. The newest changes have only been checked with `wip/view.py`.
+- **Waiting on:** the sixth paste test in TaleSpire. The newest changes have only been checked with `wip/view.py`.
 - **Reviewed after the handover:** secret doors drawn with the Walls tool left a gap, and shelves in corners could vanish.
   Both are fixed, with tests, and codes 10 and 12 were made again: paste the files as they are now, not older copies.
   A library entry is tied to its campaign and map, updating keeps what the user wrote, and a taken name gets a number.
@@ -42,12 +42,19 @@ Fifth test: copy a whole file from `wip/codes/` and paste it into a TaleSpire bo
 | File | Map | Seed |
 |---|---|---|
 | `10-lively-inn.txt`, `11-roadside-inn.txt` | tavern | 6, 13 |
-| `12-castle.txt`, `13-temple.txt`, `14-dungeon.txt`, `15-cave.txt` | castle, temple, dungeon, cave | 4, 3, 2, 3 |
+| `12-castle.txt`, `13-temple.txt`, `14-dungeon.txt`, `15-cave.txt` | castle, temple, dungeon, cave | 4, 3, 7, 3 |
 | `16-sewer.txt`, `17-mine.txt` | sewer | 1, 2 |
 | `18-ship.txt`, `19-camp.txt` | ship | 1, 2 |
 | `20-forest.txt` | forest | 2 |
 
-To look at: do pictures and racks face the room, do counters and stalls look right, are puddles (a blue splat) fine?
+Fifth test: fuller rooms were welcome; the user then left it to us to decide how the maps and slabs could be better.
+Done since: joined-up mine track, a ship at a quay (railings, sails, helm, guns), forest streams, ponds and standing
+stones, the camp's fire circle, inn yards, cut-corner dungeon rooms, litter and torches in passages, mixed trees.
+
+Sixth test: the codes above, made again (the dungeon is seed 7 now). Turns that could only be guessed from the piece
+index: the track's bends (`railbend`), the cannons (should point out to sea), the ship's wheel, the bowsprit and the
+rowing boat.
+
 A bigger castle with more floors comes after 1.1.0 as its own issue.
 
 ## Decisions for #511

@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <queue>
 #include <set>
 
@@ -65,7 +66,7 @@ TEST(map_generator_dungeon) {
             CHECK(all.size() == open);
             // Each room's cells carry its number.
             for (std::size_t i = 0; i < m.rooms.size(); ++i)
-                CHECK(m.regionAt(m.rooms[i].x, m.rooms[i].y) == static_cast<int>(i) + 1);
+                CHECK(m.regionAt(m.rooms[i].x + m.rooms[i].w / 2, m.rooms[i].y) == static_cast<int>(i) + 1);
             for (const auto& d : m.doors) CHECK(std::abs(d.x2 - d.x1) + std::abs(d.y2 - d.y1) == 1.0);
         }
 }
@@ -219,6 +220,79 @@ TEST(map_generator_castle_great_hall) {
         CHECK(count("throne") == 1 && count("target") >= 3 && count("well") == 1 && count("doublebed") == 1);
         CHECK(count("stairs") == 2 && count("table") >= 4);
     }
+}
+
+TEST(map_generator_mine_track_is_joined_up) {
+    static constexpr int kStep[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
+    int mines = 0;
+    for (std::uint32_t seed = 1; seed <= 20; ++seed) {
+        dnd::GenOptions o;
+        o.type = dnd::MapType::Sewer;
+        o.seed = seed;
+        const auto m = dnd::generateMap(o);
+        if (m.variant != "mine") continue;
+        ++mines;
+        std::map<std::pair<int, int>, int> sides; // which sides of its square the track reaches
+        for (const auto& p : m.props) {
+            const std::pair<int, int> cell{static_cast<int>(p.x), static_cast<int>(p.y)};
+            if (p.kind == "railbend") sides[cell] |= p.rot == 0 ? 3 : p.rot == 1 ? 6 : p.rot == 2 ? 12 : 9;
+            if (p.kind != "rail") continue;
+            CHECK(m.tile(cell.first, cell.second) != dnd::kRock);
+            if (p.h > p.w) sides[cell] |= (p.y == cell.second ? 1 : 0) | (p.y + p.h == cell.second + 1 ? 4 : 0);
+            if (p.w > p.h) sides[cell] |= (p.x == cell.first ? 8 : 0) | (p.x + p.w == cell.first + 1 ? 2 : 0);
+        }
+        CHECK(sides.size() > 20);
+        // One line, from the way in at the bottom edge to its ends.
+        const auto start =
+            std::find_if(sides.begin(), sides.end(), [&](const auto& s) { return s.first.second == m.height - 1; });
+        CHECK(start != sides.end());
+        if (start == sides.end()) continue;
+        std::set<std::pair<int, int>> seen{start->first};
+        std::vector<std::pair<int, int>> todo{start->first};
+        while (!todo.empty()) {
+            const auto [x, y] = todo.back();
+            todo.pop_back();
+            for (int d = 0; d < 4; ++d) {
+                const std::pair<int, int> next{x + kStep[d][0], y + kStep[d][1]};
+                const auto it = sides.find(next);
+                if (!(sides[{x, y}] >> d & 1) || it == sides.end() || !(it->second >> ((d + 2) % 4) & 1)) continue;
+                if (seen.insert(next).second) todo.push_back(next);
+            }
+        }
+        CHECK(seen.size() == sides.size());
+    }
+    CHECK(mines >= 5);
+}
+
+TEST(map_generator_ships_camps_and_woods) {
+    const auto count = [](const dnd::GeneratedMap& m, const char* kind) {
+        return std::count_if(m.props.begin(), m.props.end(), [&](const auto& p) { return p.kind == kind; });
+    };
+    int streams = 0;
+    for (std::uint32_t seed = 1; seed <= 12; ++seed) {
+        dnd::GenOptions o;
+        o.type = dnd::MapType::Ship;
+        o.seed = seed;
+        const auto m = dnd::generateMap(o);
+        if (m.variant == "ship") {
+            CHECK(count(m, "helm") == 1 && count(m, "mast") >= 2 && count(m, "cannon") >= 3 && count(m, "hatch") == 1);
+        } else {
+            CHECK(count(m, "fire") == 1 && count(m, "stump") >= 3 && count(m, "wagon") >= 1);
+        }
+        o.type = dnd::MapType::Forest;
+        const auto woods = dnd::generateMap(o);
+        bool across = true; // a stream reaches both sides, with planks where a path crosses it
+        for (const int x : {0, woods.width - 1}) {
+            bool water = false;
+            for (int y = 0; y < woods.height; ++y) water |= woods.tile(x, y) == dnd::kWater;
+            across = across && water;
+        }
+        streams += across;
+        for (const auto& p : woods.props)
+            if (p.kind == "tree" || p.kind == "boulder")
+                CHECK(woods.tile(static_cast<int>(p.x), static_cast<int>(p.y)) == dnd::kGround);
+    }
+    CHECK(streams >= 3);
 }
 
 TEST(map_generator_same_seed_same_map) {

@@ -373,10 +373,61 @@ TEST(map_slab_dressing_stands_clear) {
                     blocking += b.door && y > 0.03 && x > (flat ? 0.03 : -0.45) && z > (flat ? -0.45 : 0.03);
                 }
             }
-            CHECK(added > 5);
+            CHECK(added > (type == dnd::MapType::Cave ? 0 : 5)); // some caves are mostly bare stone
             CHECK(inside == 0);
             CHECK(blocking == 0);
         }
+}
+
+TEST(map_slab_ships_mines_and_woods) {
+    dnd::GenOptions o;
+    o.width = o.height = 35;
+    o.rooms = 12;
+    o.type = dnd::MapType::Ship;
+    int ships = 0, camps = 0, mines = 0;
+    for (o.seed = 1; o.seed <= 8; ++o.seed) {
+        const auto m = dnd::generateMap(o);
+        const auto slab = dnd::buildMapSlab(m);
+        if (m.variant == "camp") {
+            ++camps;
+            CHECK(countOf(slab, "tent") >= 3);
+            CHECK(countOf(slab, "ship_floor") == 0); // the tents stand on the grass
+            continue;
+        }
+        ++ships;
+        CHECK(countOf(slab, "bulwark") >= 15);
+        CHECK(countOf(slab, "sail") >= 4 && countOf(slab, "sail") == 2 * countOf(slab, "mast_tip"));
+        CHECK(countOf(slab, "bowsprit") == 1 && countOf(slab, "helm") == 1);
+        CHECK(countOf(slab, "cannon") >= 3);
+    }
+    CHECK(ships > 0 && camps > 0);
+    o.type = dnd::MapType::Sewer;
+    for (o.seed = 1; o.seed <= 8; ++o.seed) {
+        const auto m = dnd::generateMap(o);
+        if (m.variant != "mine") continue;
+        ++mines;
+        // A length for every one drawn, the straight ones along the way they're drawn.
+        int flat = 0, up = 0, bends = 0;
+        for (const auto& p : m.props) {
+            flat += p.kind == "rail" && p.w > p.h;
+            up += p.kind == "rail" && p.h > p.w;
+            bends += p.kind == "railbend";
+        }
+        int slabFlat = 0, slabUp = 0, slabBends = 0;
+        const auto slab = dnd::buildMapSlab(m);
+        for (const auto& p : slab.parts[0].pieces) {
+            const std::string key = asset(p).key;
+            slabFlat += key == "rail" && p.rot % 12 == 6;
+            slabUp += key == "rail" && p.rot % 12 == 0;
+            slabBends += key == "railbend";
+        }
+        CHECK(flat == slabFlat && up == slabUp && bends == slabBends);
+    }
+    CHECK(mines > 0);
+    o.type = dnd::MapType::Forest;
+    o.seed = 2;
+    const auto slab = dnd::buildMapSlab(dnd::generateMap(o));
+    CHECK(countOf(slab, "pine_top") > 5 && countOf(slab, "tree") > 5);
 }
 
 TEST(map_slab_every_type_fits) {

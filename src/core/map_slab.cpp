@@ -140,7 +140,9 @@ const std::vector<PropPiece>& propPieces(const std::string& kind) {
         {"well", {{"well", 0, 0, 0, 0}}},
         {"boulder", {{"boulder", 0, 0, 0, 0}}},
         {"wagon", {{"wagon", 0, 0, 1, 0}}},
-        {"mast", {{"mast", 0, 0, 0, 0}, {"mast_top", 0, 0, 0, 2}}},
+        {"mast", {{"mast", 0, 0, 0, 0}, {"mast_top", 0, 0, 0, 2}, {"mast_tip", 0, 0, 0, 4}}},
+        {"helm", {{"helm", 0, 0, 0, 0}}},
+        {"rowboat", {{"boat_front", 0, -1, 0, 0}, {"boat_back", 0, 1, 0, 0}}},
         {"hatch", {{"hatch", 0, 0, 0, 0}}},
         {"grate", {{"grate", 0, 0, 0, 0}}},
         {"sarcophagus", {{"sarcophagus", 0, 0, 0, 0}}},
@@ -152,6 +154,7 @@ const std::vector<PropPiece>& propPieces(const std::string& kind) {
           {"candle", -1.14, -0.37, 0, 0},
           {"openbook", 0, 0, 2, 0}}},
         {"rail", {{"rail", 0, 0, 0, 0}}},
+        {"railbend", {{"railbend", 0, 0, 0, 0}}},
         {"puddle", {{"puddle", 0, 0, 0, 0}}},
     };
     static const std::vector<PropPiece> kNone;
@@ -249,7 +252,7 @@ const RoomDressing* roomDressing(const std::string& name) {
          {{},
           {},
           {"cannonballs", "barrels", "ropecoil", "mop", "ship_lantern", "crate_small", "cannonballs", "bucket"}}},
-        {"Campfire", {{}, {}, {"mossy_log", "backpack", "supplies", "mossy_log", "logs", "sack_a", "bucket"}}},
+        {"Campfire", {{}, {}, {"backpack", "supplies", "sack_a", "bucket", "backpack"}}},
     };
     const auto it = kRooms.find(name);
     return it == kRooms.end() ? nullptr : &it->second;
@@ -317,6 +320,7 @@ public:
         placeFloors();
         placeWalls();
         placeBattlements();
+        placeRigging();
         placeProps();
         MapSlab out;
         out.columns = columns_;
@@ -480,12 +484,14 @@ private:
                 return name == "Great hall" && (x + y) % 2 ? "castle_decor" : "castle";
             }
         }
+        if (m_.options.type == MapType::Ship && m_.tile(x, y) == kFloor) // tents on the grass, a quay of stone
+            return m_.variant == "camp" ? "grass" : "dungeon";
         switch (m_.tile(x, y)) {
         case kFloor: return style_.floor;
         case kWater: return "water";
         case kGround: return "grass";
         case kPath: return "path";
-        case kWood: return m_.options.type == MapType::Ship ? "ship" : "tavern";
+        case kWood: return m_.options.type == MapType::Tavern ? "tavern" : "ship"; // planks
         default: return footing_.count({x, y}) ? style_.floor : "";
         }
     }
@@ -593,8 +599,39 @@ private:
                 if (r.name == "Tent") {
                     tents_.push_back(&r);
                     const double cx = r.x + r.w / 2.0, cy = r.y + r.h / 2.0;
-                    place(partAt(static_cast<int>(cx), static_cast<int>(cy)), "tent", cx, cy, kFloorTop, tentTurn(r));
+                    place(partAt(static_cast<int>(cx), static_cast<int>(cy)), tentLike(r), cx, cy, kFloorTop,
+                          tentTurn(r));
                 }
+    }
+
+    // A ship's bulwarks along its hull, sails on its masts and the bowsprit ahead of it. Maps from before the
+    // stone quay have a pier as wide as a deck, so they get none.
+    void placeRigging() {
+        if (m_.options.type != MapType::Ship || m_.variant != "ship" ||
+            std::count(m_.tiles.begin(), m_.tiles.end(), static_cast<std::uint8_t>(kFloor)) == 0)
+            return;
+        const auto water = [&](int x, int y) { return m_.tile(x, y) == kWater; };
+        std::set<Unit> hull; // each stands in the water, against the ship's side
+        int bow = 0, bowY = 0;
+        for (int y = 0; y < m_.height; ++y)
+            for (int x = 0; x < m_.width; ++x) {
+                if (m_.tile(x, y) != kWood || (water(x - 1, y) && water(x + 1, y))) continue; // not the gangplank
+                if (x > bow) bow = x, bowY = y;
+                for (int side = 0; side < 4; ++side) {
+                    const auto& to = kSides[static_cast<std::size_t>(side)];
+                    if (water(x + to[0], y + to[1])) hull.insert({x + to[0], y + to[1], (side + 2) % 4});
+                }
+            }
+        placeRun(hull, "bulwark", "side", 0);
+        int last = bowY;
+        while (m_.tile(bow, last + 1) == kWood) ++last;
+        place(partAt(bow, bowY), "bowsprit", bow + 1.6, (bowY + last + 1) / 2.0, kFloorTop, 1);
+        for (const auto& p : m_.props) {
+            if (p.kind != "mast") continue;
+            const double x = p.x + p.w / 2, y = p.y + p.h / 2;
+            for (const double off : {-1.0, 1.0})
+                place(partAt(static_cast<int>(x), static_cast<int>(y)), "sail", x + 0.75, y + off, kFloorTop + 2.2, 1);
+        }
     }
 
     // A castle's upper parts (#511): a walk along the top of its walls and its gatehouse, a storey more on its towers,
@@ -672,6 +709,11 @@ private:
         placeRun(roofEdge, "crenel", "top", 0, kRoof + kFloorTop);
     }
 
+    static const char* tentLike(const GenRoom& r) {
+        static constexpr std::array<const char*, 3> kTents = {"tent", "tent_b", "tent_c"};
+        return kTents[static_cast<std::size_t>(r.x * 7 + r.y) % kTents.size()];
+    }
+
     // A tent's flap: the side its way in is on.
     int tentTurn(const GenRoom& r) const {
         for (const auto& o : m_.openings) {
@@ -745,16 +787,22 @@ private:
             pieces[i].z -= dy;
         }
         if (row)
-            pieces.erase(std::remove_if(pieces.begin() + static_cast<std::ptrdiff_t>(first), pieces.end(),
-                                        [&](const SlabPlacement& p) {
-                                            const Box b = boxOf(p, moved);
-                                            const auto near = wallsNear(b);
-                                            return std::any_of(near.begin(), near.end(), [&](const Box& w) {
-                                                return std::min({w.x1 - b.x0, b.x1 - w.x0, w.y1 - b.y0, b.y1 - w.y0}) >
-                                                       0.1;
-                                            });
-                                        }),
-                         pieces.end());
+            pieces.erase(
+                std::remove_if(pieces.begin() + static_cast<std::ptrdiff_t>(first), pieces.end(),
+                               [&](const SlabPlacement& p) {
+                                   const Box b = boxOf(p, moved);
+                                   const bool inPost = std::any_of(posts_.begin(), posts_.end(), [&](const Post& o) {
+                                       const double px = o.x + 0.5 + o.sx * 0.25, py = o.y + 0.5 + o.sy * 0.25;
+                                       return px + 0.15 > b.x0 && px - 0.15 < b.x1 && py + 0.15 > b.y0 &&
+                                              py - 0.15 < b.y1;
+                                   });
+                                   if (inPost) return true;
+                                   const auto near = wallsNear(b);
+                                   return std::any_of(near.begin(), near.end(), [&](const Box& w) {
+                                       return std::min({w.x1 - b.x0, b.x1 - w.x0, w.y1 - b.y0, b.y1 - w.y0}) > 0.1;
+                                   });
+                               }),
+                pieces.end());
         return {dx, dy};
     }
 
@@ -762,7 +810,12 @@ private:
         for (const auto& r : m_.rooms)
             if (r.name == "Stables" && !up_.has(r.x, r.y)) placeStalls(r);
         for (const auto& p : m_.props) {
-            const double cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+            double cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+            if (p.kind == "rail") cx = std::floor(cx) + 0.5, cy = std::floor(cy) + 0.5; // a branch is half a square
+            if (p.kind == "tree" || p.kind == "bush") {
+                plant(p.kind == "tree", cx, cy);
+                continue;
+            }
             if ((p.kind == "hay" || p.kind == "trough" || p.kind == "barrel") && stalled_.count(roomAt(cx, cy)))
                 continue; // the stalls have their own
             if (std::any_of(tents_.begin(), tents_.end(), [&](const GenRoom* r) {
@@ -856,6 +909,27 @@ private:
         dressWalls();
         dressRooms();
         scatterGround();
+    }
+
+    // A tree or a bush: pines in stands of their own, a bare one now and then, each turned its own way.
+    void plant(bool tree, double cx, double cy) {
+        const int x = static_cast<int>(cx), y = static_cast<int>(cy);
+        const std::size_t part = partAt(x, y), before = parts_[part].pieces.size();
+        const int kind = roll(m_.options.seed + 67, x, y), turn = roll(m_.options.seed + 71, x, y) % 4;
+        if (!tree) {
+            place(part, kind < 40 ? "bush" : kind < 70 ? "bush_b" : "bush_c", cx, cy, kFloorTop, turn);
+            return;
+        }
+        const bool pines = roll(m_.options.seed + 73, x / 6, y / 6) < 45;
+        if (kind < 7) {
+            place(part, "tree_dead", cx, cy, kFloorTop, turn);
+        } else if (pines != (kind >= 88)) {
+            place(part, "pine_trunk", cx, cy, kFloorTop, turn);
+            place(part, "pine_top", cx, cy, kFloorTop + 1.2, turn);
+        } else {
+            place(part, "tree", cx, cy, kFloorTop, turn);
+        }
+        clearWalls(parts_[part].pieces, before, 0, false, 0);
     }
 
     static const SlabAsset& sizeOf(const char* key) {
@@ -1391,9 +1465,8 @@ private:
 
     // Undergrowth and stones on open ground and in caves, clear of everything else.
     void scatterGround() {
-        static const std::vector<const char*> kGreen = {"fern",       "fern_big",  "berry_bush", "mushrooms_b",
-                                                        "rock_small", "mossy_log", "fern",       "roots",
-                                                        "rock_moss",  "roses"},
+        static const std::vector<const char*> kGreen = {"fern",  "fern_big", "berry_bush", "mushrooms_b", "rock_small",
+                                                        "stump", "fern",     "roots",      "rock_moss",   "roses"},
                                               kCave = {"rock_small", "pebbles", "rock_moss", "mushroom_big", "pebbles"};
         const bool wild = m_.options.type == MapType::Forest || m_.variant == "camp";
         std::vector<Taken> taken;
@@ -1445,6 +1518,27 @@ private:
                 const auto& out = kSides[static_cast<std::size_t>(u.side)];
                 const int x = u.x + out[0], y = u.y + out[1]; // the square the wall looks at
                 const GenRoom* room = roomAt(x, y);
+                // Passages too, further apart, where they'd be dark.
+                const bool passage = !room && !banners && m_.tile(x, y) == kFloor && type != MapType::Temple;
+                if (passage) {
+                    auto& mine = lit[nullptr];
+                    const bool near = std::any_of(mine.begin(), mine.end(), [x = x, y = y](const auto& o) {
+                        return std::abs(o.first - x) + std::abs(o.second - y) < 8;
+                    });
+                    const Box spot{x + 0.0, y + 0.0, x + 1.0, y + 1.0};
+                    bool narrow = std::any_of(posts_.begin(), posts_.end(), // a wall takes half of the square itself
+                                              [x = x, y = y](const Post& o) { return o.x == x && o.y == y; });
+                    for (int side = 0; side < 4; ++side) narrow = narrow || walls_.count({x, y, side});
+                    if (near || narrow || std::any_of(doors_.begin(), doors_.end(), [&](const Unit& d) {
+                            return meet(spot, {d.x - 0.1, d.y - 0.1, d.x + 1.1, d.y + 1.1});
+                        }))
+                        continue;
+                    const double deep = sizeOf(light).sz / 2;
+                    place(partAt(x, y), light, x + 0.5 - out[0] * (0.5 - deep), y + 0.5 - out[1] * (0.5 - deep),
+                          kFloorTop + 1.1, u.side);
+                    mine.emplace_back(x, y);
+                    continue;
+                }
                 if (!room ||
                     (banners && !kGrand.count(room->name) && !(m_.kind == "fine" && room->name == "Common room")))
                     continue;
