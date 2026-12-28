@@ -500,7 +500,7 @@ stamps::Model::Picture drawLetter(const std::string& id, int outline, int scale)
                        [](unsigned char c) { return static_cast<float>(c) / 255; });
     else {
         // How far every pixel is from the letter, by columns and then along rows (Felzenszwalb and Huttenlocher).
-        constexpr float kFar = 1e12f;
+        static constexpr float kFar = 1e12f; // static: MSVC wants it captured otherwise
         std::vector<float> far(cover.size());
         const auto pass = [](const std::vector<float>& in, std::vector<float>& result, std::vector<int>& v,
                              std::vector<float>& z, int n) {
