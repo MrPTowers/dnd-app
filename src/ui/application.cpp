@@ -90,7 +90,7 @@ AppState& state() {
              DrawNpcPage},
             {"encounter", ICON_FA_KHANDA, "Encounter", "Initiative, turns, hit points and conditions",
              DrawEncounterPage},
-            {"maps", ICON_FA_MAP, "Maps", "Battle maps: new and generated ones, walls, rooms and exports",
+            {"maps", ICON_FA_MAP, "Maps", "Battle maps with walls and rooms, and world maps you paint yourself",
              DrawMapsPage},
             {"loot", ICON_FA_COINS, "Loot", "Treasure for individual monsters and hoards", DrawLootPage},
             {"shops", ICON_FA_STORE, "Shops", "Merchant stock by settlement, with prices, haggling and a shopkeeper",
@@ -262,10 +262,15 @@ void DrawMainArea(AppState& app, ToolContext& ctx, const ImVec2& pos, const ImVe
     ImGui::SetNextWindowSize(size);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(24, 18));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, MapMakerFills() ? ImVec2(10, 10) : ImVec2(24, 18));
     ImGui::Begin("##main", nullptr, kHostFlags);
     ImGui::PopStyleVar(3);
 
+    if (MapMakerFills()) { // only the map editor (#260)
+        DrawMapMaker(ctx);
+        ImGui::End();
+        return;
+    }
     DrawTopBar(app, page);
     ImGui::Dummy(ImVec2(0, 4));
     ImGui::Separator();
@@ -362,7 +367,7 @@ void DrawStatusBar(const ImVec2& pos, const ImVec2& size) {
 
 void DrawPoppedOutWindows(AppState& app, ToolContext& ctx) {
     for (Page& page : app.pages) {
-        if (!page.poppedOut) continue;
+        if (!page.poppedOut || (MapMakerFills() && !std::strcmp(page.id, "maps"))) continue;
         ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 34, ImGui::GetFontSize() * 30), ImGuiCond_FirstUseEver);
         const std::string name = std::string(page.icon) + "  " + page.label + "###pop_" + page.id;
         if (ImGui::Begin(name.c_str(), &page.poppedOut)) page.draw(ctx);
@@ -449,7 +454,7 @@ void HandleShortcuts(AppState& app) {
     if (ShortcutPressed("workspace")) app.workspace = !app.workspace;
     if (ShortcutPressed("shortcuts")) OpenShortcutSheet();
     // Undo the last delete (#455); text fields keep Ctrl+Z for their own undo.
-    if (!ImGui::GetIO().WantTextInput && ShortcutPressed("undo") && !UndoLastDelete())
+    if (!ImGui::GetIO().WantTextInput && ShortcutPressed("undo") && !MapMakerUndo() && !UndoLastDelete())
         Toast("Nothing to undo", ToastKind::Info);
     // Zoom (#406); the keypad's + and - work too.
     const ImGuiIO& zio = ImGui::GetIO();
@@ -466,8 +471,8 @@ void HandleShortcuts(AppState& app) {
     if (ImGui::IsMouseClicked(4)) goForward(app);
     if (ShortcutPressed("fullscreen")) RequestFullscreenToggle();
     // Esc leaves fullscreen unless a popup or text field wants it.
-    if (IsFullscreen() && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup) && !ImGui::GetIO().WantTextInput &&
-        ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+    if (IsFullscreen() && !MapMakerTookEsc() && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup) &&
+        !ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
         RequestFullscreenToggle();
     int visible = 0;
     for (const Page& page : app.pages) {
@@ -669,6 +674,11 @@ void Configure(const LaunchOptions& options, float dpiScale) {
         const auto colon = rest.find(':');
         RequestMapsOpen(rest.substr(0, colon), colon == std::string::npos ? "" : rest.substr(colon + 1));
     }
+    if (options.show.rfind("worldmap:", 0) == 0) { // the map maker (#260)
+        const std::string rest = options.show.substr(9);
+        const auto colon = rest.find(':');
+        RequestWorldMapOpen(rest.substr(0, colon), colon == std::string::npos ? "" : rest.substr(colon + 1));
+    }
     if (options.show == "new-campaign") OpenNewCampaignDialog();
     if (options.show == "timeline-today") RequestWorldTimeline("", true);
     if (options.show.rfind("timeline:", 0) == 0) RequestWorldTimeline(options.show.substr(9));
@@ -722,8 +732,9 @@ void RenderUI() {
     }
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const float statusHeight = ImGui::GetFontSize() + 8.0f;
-    const float sidebarWidth = ImGui::GetFontSize() * (settings().sidebarCollapsed ? 3.6f : 13.0f);
+    const bool fills = MapMakerFills(); // the map editor hides the sidebar and the status bar (#260)
+    const float statusHeight = fills ? 0.0f : ImGui::GetFontSize() + 8.0f;
+    const float sidebarWidth = fills ? 0.0f : ImGui::GetFontSize() * (settings().sidebarCollapsed ? 3.6f : 13.0f);
     const bool customFrame = CustomFrameActive() && !IsFullscreen();
     const float titleHeight = customFrame ? std::round(ImGui::GetFontSize() * 2.0f) : 0.0f;
     if (customFrame) {
@@ -732,13 +743,17 @@ void RenderUI() {
     }
     const ImVec2 origin(vp->WorkPos.x, vp->WorkPos.y + titleHeight), full(vp->WorkSize.x, vp->WorkSize.y - titleHeight);
 
-    ImGui::SetNextWindowViewport(vp->ID);
-    DrawSidebar(app, origin, ImVec2(sidebarWidth, full.y - statusHeight));
+    if (!fills) {
+        ImGui::SetNextWindowViewport(vp->ID);
+        DrawSidebar(app, origin, ImVec2(sidebarWidth, full.y - statusHeight));
+    }
     ImGui::SetNextWindowViewport(vp->ID);
     DrawMainArea(app, ctx, ImVec2(origin.x + sidebarWidth, origin.y),
                  ImVec2(full.x - sidebarWidth, full.y - statusHeight));
-    ImGui::SetNextWindowViewport(vp->ID);
-    DrawStatusBar(ImVec2(origin.x, origin.y + full.y - statusHeight), ImVec2(full.x, statusHeight));
+    if (!fills) {
+        ImGui::SetNextWindowViewport(vp->ID);
+        DrawStatusBar(ImVec2(origin.x, origin.y + full.y - statusHeight), ImVec2(full.x, statusHeight));
+    }
 
     DrawPoppedOutWindows(app, ctx);
     DrawPlayerViewWindow();
@@ -784,6 +799,7 @@ void RenderUI() {
     DrawProblemReportWindow();
     KeepTagIndexCounts();
     DrawToasts();
+    MapMakerTick();
     AutosaveTick();
     recordPlace(app);
 }

@@ -2,6 +2,15 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 2.0.0-rc.1 - 2026-12-27
+
+- **Map maker: land, sea and terrain (#260).** **Maps > World maps** has a map maker for worlds and regions that you paint yourself. **New map** asks for a size, a look (*Painted* or *Ink on parchment*) and, if you like, a scale. The look can be changed later.
+  - **Land:** drag to raise land from the sea, hold Shift to turn it back, or draw a coast with *Outline*.
+  - **Terrain:** forests, deserts, hills, mountains, swamps, farmland, enchanted and cursed lands, and seas of several kinds. Neighboring terrains fade into each other, as strongly as you like.
+  - **Guide picture:** lay a picture you have under the map and paint over it.
+  - **Publish** writes the picture and its note to the vault. Then it's on the World page and in the route window, which takes the travel terrain from what you painted. **Save as a PNG...** puts the picture anywhere.
+  - **Your map stays editable:** it's kept in a `.worldmap` file beside its picture.
+
 ## 1.1.0 - 2026-12-27
 
 - **Generated maps as TaleSpire slabs (#511).** An open generated map on the Maps page has a **TaleSpire slab** button. Copy the slab, press Ctrl+V in TaleSpire, and the map is built there: floors, walls, doors and furniture.

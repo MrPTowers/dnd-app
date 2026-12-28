@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 1.1.0 LANGUAGES CXX)
+project(DND-App VERSION 2.0.0 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3, or 1.0.0-rc.1 for a release
 # candidate (#460: a GitHub pre-release, offered only with Settings > About > Test builds).
@@ -117,6 +117,18 @@ add_library(dnd_core STATIC
     src/core/map_generator.cpp
     src/core/map_key.cpp
     src/core/map_furniture.cpp
+    src/core/world_map_file.cpp
+    src/core/world_paint.cpp
+    src/core/world_paint_eerie.cpp
+    src/core/world_paint_fey.cpp
+    src/core/world_paint_hazards.cpp
+    src/core/world_paint_land.cpp
+    src/core/world_paint_live.cpp
+    src/core/world_paint_lowland.cpp
+    src/core/world_paint_piece.cpp
+    src/core/world_paint_sea.cpp
+    src/core/world_paint_shapes.cpp
+    src/core/world_paint_upland.cpp
     src/core/map_slab.cpp
     src/core/note_templates.cpp
     src/core/battle_map_pdf.cpp
@@ -255,6 +267,10 @@ if(DND_BUILD_APP)
         src/ui/encounter_rows.cpp
         src/ui/encounter_panels.cpp
         src/ui/encounter_talespire.cpp
+        src/ui/map_maker_canvas.cpp
+        src/ui/map_maker_page.cpp
+        src/ui/map_maker_panel.cpp
+        src/ui/map_maker_store.cpp
         src/ui/map_route_canvas.cpp
         src/ui/map_route_routes.cpp
         src/ui/map_route_popups.cpp
@@ -487,6 +503,8 @@ if(DND_BUILD_TESTS)
     tests/test_map_generator.cpp
     tests/test_map_key.cpp
     tests/test_map_furniture.cpp
+    tests/test_world_map_file.cpp
+    tests/test_world_paint.cpp
     tests/test_map_slab.cpp
     tests/test_note_templates.cpp
     tests/test_battle_map_pdf.cpp

@@ -377,6 +377,7 @@ int main(int argc, char** argv) {
         MyApp::saveSettings();
     }
 
+    MyApp::MapMakerSave();
     MyApp::SaveSessionNow();
     MyApp::StopPlayerViewSharing();
     dnd::log::info("Shutting down");

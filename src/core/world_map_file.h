@@ -1,0 +1,62 @@
+#pragma once
+
+// The map maker's own file (#260): everything needed to go on painting a world map, in "<name>.worldmap" beside the
+// published picture and note. A line of JSON, then a small preview and the painted data, both compressed.
+
+#include "core/map_route.h"
+#include "core/world_paint.h"
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace dnd {
+
+inline constexpr const char* kWorldMapExtension = ".worldmap";
+
+// A picture to trace over. It never shows in the finished map.
+struct MapGuide {
+    std::string image;          // file name beside the map ("" = none)
+    double x = 0, y = 0, w = 0; // its corner and width in map pixels; its own shape gives the height
+    double opacity = 0.4;
+    bool visible = true;
+};
+
+struct MapPreview { // RGB
+    int width = 0, height = 0;
+    std::vector<std::uint8_t> rgb;
+};
+
+struct WorldMapFile {
+    std::string name;
+    MapScale scale; // invalid until it's given
+    MapGuide guide;
+    std::string image, note; // vault-relative, once published
+    TerrainGrid filled;      // the travel terrain the last publish filled in, to tell it from what was painted by hand
+    MapPreview preview;
+    WorldPaint paint;
+};
+
+std::string serializeWorldMap(const WorldMapFile& map);
+// nullopt for anything damaged or cut short. With `headOnly`, `paint` has its size and settings but no data: quick, for
+// a list of maps.
+std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnly = false);
+
+// The sizes a new map can have.
+enum class MapSize { Small, Medium, Large };
+enum class MapShape { Wide, Square, Tall };
+std::pair<int, int> worldMapPixels(MapSize size, MapShape shape);
+
+// The travel terrain a painted ground counts as.
+Terrain travelTerrain(Ground ground);
+// The travel terrain of the whole map, on cells `cell` pixels wide.
+TerrainGrid travelTerrainGrid(const WorldPaint& map, int cell);
+// `fresh` laid into a map's grid: where nothing is painted, or what stands there is what the last publish put there
+// (`filled`). What was painted by hand stays.
+TerrainGrid mergeTravelTerrain(const TerrainGrid& now, const TerrainGrid& filled, const TerrainGrid& fresh);
+
+// A PNG file of RGBA pixels, without the alpha.
+std::string encodeMapPng(const std::vector<std::uint8_t>& rgba, int width, int height);
+
+} // namespace dnd

@@ -97,6 +97,14 @@ void buildChoices(MapRouteState& s) {
                             [&rel](const MapChoice& c) { return c.key == rel; });
             if (isImage(rel) && !listed) s.choices.push_back({rel, index.absolutePath(rel), rel, {}, {}});
         }
+        // The scale of maps made in the app is in their note (#260).
+        for (const auto& note : index.notes()) {
+            const auto text = index.text(note.path);
+            if (!text || text->find("```dnd-map") == std::string::npos) continue;
+            if (const auto places = dnd::findMapBlock(*text); places && places->scale.valid())
+                for (auto& c : s.choices)
+                    if (c.key == places->map && !c.leaflet.valid()) c.leaflet = places->scale;
+        }
     }
     s.labels.clear();
     s.labels.reserve(s.choices.size());
@@ -553,7 +561,7 @@ bool DrawMapRouteWindow(float* miles) {
     if (scale.valid()) {
         char text[128];
         std::snprintf(text, sizeof(text), "Scale: 100 px = %.3g %s%s", scale.unitsPerPixel * 100, scale.unit.c_str(),
-                      fromLeaflet ? " (from the Leaflet block)" : "");
+                      fromLeaflet ? " (from the map's note)" : "");
         ImGui::TextColored(p.textMuted, "%s", text);
         if (s.mode == 2 && s.ruler.size() == 2) {
             ImGui::SameLine(0, 16);
