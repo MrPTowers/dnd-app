@@ -4,6 +4,12 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 2.0.0-rc.1 - 2026-12-27
 
+- **Backups and history (#227).** Every file the app saves keeps its earlier versions, and once a day the app backs up all of its data, session notes, timelines and calendars, for every campaign in the vault.
+  - **Browse backups** in **Settings > Backups** shows them by day or by file, with what's different from now. Restore a day, some files or one version, and **Undo** takes it back.
+  - **Kept for** 30 days, then one a week for 6 months, up to 1 GB. You can change the limit and the folder, which is outside the vault so Obsidian doesn't sync it.
+  - **Not covered:** other notes aren't in the daily backup, so back up the vault itself too. The Cloudflare token is never in a backup.
+  - **If backups fail,** a notice says so once, and the status bar keeps a warning until they work again. Saving goes on.
+  - Undo and earlier versions of imports and fixes use these backups too.
 - **Move or share a campaign (#405).** **Settings > Move or share a campaign** packs campaigns into one zip file and brings them back in.
   - **To my other computer** takes everything: notes, the world notes they link to, pictures, maps, your settings and the players' links, which keep working. Treat that zip like a password. The Cloudflare token never goes in.
   - **For a co-DM** takes one campaign and its world, without players' links, keys or your settings. Your notes and whispers are in it.

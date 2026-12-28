@@ -51,19 +51,6 @@ std::string slashes(std::string s) {
     return s;
 }
 
-// A full path's place in the vault ("" when it's elsewhere). Drive letters and Windows paths ignore case.
-std::string placeInVault(const std::string& path, const std::string& root) {
-    const std::string p = slashes(path);
-    std::string r = slashes(root);
-    while (!r.empty() && r.back() == '/') r.pop_back();
-    if (r.empty() || p.size() <= r.size() + 1 || p[r.size()] != '/') return "";
-    const std::string head = p.substr(0, r.size());
-    const bool drive = r.size() > 1 && r[1] == ':';
-    if (drive ? !equalsIgnoreCase(head, r) : head != r) return "";
-    const std::string rel = p.substr(r.size() + 1);
-    return rel.find("..") == std::string::npos ? rel : "";
-}
-
 bool isFullPath(const std::string& s) {
     return s.size() > 3 && s.size() < 1000 && s.find('\n') == std::string::npos &&
            (s[0] == '/' || s[0] == '\\' || (s[1] == ':' && (s[2] == '\\' || s[2] == '/')));
@@ -311,12 +298,8 @@ std::string fitted(std::string data, const std::string& path, const std::string&
             return safeBundlePath(rel) ? (fs::u8path(root) / fs::u8path(rel)).u8string() : std::string();
         });
     if (existing && isCharacterFile(path)) {
-        const json old = json::parse(*existing, nullptr, false);
-        json now = json::parse(data, nullptr, false);
-        if (old.is_object() && now.is_object() && old.contains("playerToken") && !now.contains("playerToken")) {
-            now["playerToken"] = old["playerToken"];
-            data = now.dump(2) + "\n";
-        }
+        const json now = json::parse(data, nullptr, false);
+        if (now.is_object() && !now.contains("playerToken")) data = withPlayerLinkOf(data, *existing);
     }
     return data;
 }
@@ -351,20 +334,55 @@ BundlePlan planBundle(const VaultIndex& vault, const BundleWish& wish) {
     return std::move(p.plan);
 }
 
+std::string placeInVault(const std::string& path, const std::string& root) {
+    const std::string p = slashes(path);
+    std::string r = slashes(root);
+    while (!r.empty() && r.back() == '/') r.pop_back();
+    if (r.empty() || p.size() <= r.size() + 1 || p[r.size()] != '/') return "";
+    const std::string head = p.substr(0, r.size());
+    const bool drive = r.size() > 1 && r[1] == ':';
+    if (drive ? !equalsIgnoreCase(head, r) : head != r) return "";
+    const std::string rel = p.substr(r.size() + 1);
+    return rel.find("..") == std::string::npos ? rel : "";
+}
+
+std::string withPlayerLinkOf(const std::string& data, const std::string& current) {
+    const json old = json::parse(current, nullptr, false);
+    json now = json::parse(data, nullptr, false);
+    if (!old.is_object() || !now.is_object()) return data;
+    const std::string mine = old.value("playerToken", json()).dump(), theirs = now.value("playerToken", json()).dump();
+    if (mine == theirs) return data;
+    if (old.contains("playerToken"))
+        now["playerToken"] = old["playerToken"];
+    else
+        now.erase("playerToken");
+    return now.dump(2) + "\n";
+}
+
 bool isMovableSetting(const std::string& key) {
     for (const char* stays : {"vault_path", "campaign_folder", "fivetools_data_dir", "last_seen_version",
                               "last_update_check", "symbiote_token", "window_x", "window_y", "window_width",
-                              "window_height", "maximized", "frame_style", "setup", "shared_pages"})
+                              "window_height", "maximized", "frame_style", "backup_dir", "setup", "shared_pages"})
         if (key == stays) return false;
     return !startsWith(key, "cloud_"); // the links' part travels apart, the token never
+}
+
+namespace {
+constexpr const char* kAppFiles[] = {"dice_macros.txt",      "favorite_names.txt", "loot_presets.json",
+                                     "map_scales.txt",       "reference_pins.txt", "region_biomes.txt",
+                                     "talespire_matches.txt"};
+} // namespace
+
+bool isMovableAppFile(const std::string& name) {
+    return std::any_of(std::begin(kAppFiles), std::end(kAppFiles), [&](const char* f) { return name == f; }) ||
+           ((startsWith(name, "spell-lists/") || startsWith(name, "homebrew/")) && safeBundlePath(name));
 }
 
 std::map<std::string, std::string> movableAppFiles(const std::string& configDir) {
     std::map<std::string, std::string> out;
     std::error_code ec;
     const fs::path dir = fs::u8path(configDir);
-    for (const char* name : {"dice_macros.txt", "favorite_names.txt", "loot_presets.json", "map_scales.txt",
-                             "reference_pins.txt", "region_biomes.txt", "talespire_matches.txt"})
+    for (const char* name : kAppFiles)
         if (fs::is_regular_file(dir / name, ec)) out[name] = (dir / name).u8string();
     for (const char* folder : {"spell-lists", "homebrew"})
         for (fs::recursive_directory_iterator it(dir / folder, ec), end; !ec && it != end; it.increment(ec)) {
@@ -546,7 +564,7 @@ std::optional<ImportRecord> importRecordFromJson(const std::string& text) {
 }
 
 ImportRecord importBundle(const Bundle& bundle, const std::vector<ImportFile>& files, const std::string& vaultRoot,
-                          const std::string& backupDir, const std::string& configDir, BundleProgress* progress) {
+                          const BackupKeep& backup, const std::string& configDir, BundleProgress* progress) {
     ImportRecord r;
     r.vaultRoot = vaultRoot;
     r.campaigns = bundle.campaigns;
@@ -554,11 +572,12 @@ ImportRecord importBundle(const Bundle& bundle, const std::vector<ImportFile>& f
     if (progress) progress->total = static_cast<int>(files.size());
 
     const auto put = [&](const std::string& label, std::string full, const std::string& data,
-                         const std::optional<std::string>& existing, const std::string& backup, bool both) {
+                         const std::optional<std::string>& existing, bool both) {
         std::string error;
         if (existing && both) full = freeName(full);
         const bool replaces = existing && !both;
-        if (replaces && !writeFileAtomic(backup, *existing, &error)) {
+        const std::string kept = replaces ? backup(full, *existing, &error) : "";
+        if (replaces && kept.empty()) {
             r.errors.push_back(label + " (couldn't back up the old one: " + error + ")");
             return;
         }
@@ -572,7 +591,7 @@ ImportRecord importBundle(const Bundle& bundle, const std::vector<ImportFile>& f
             r.errors.push_back(label + " (" + error + ")");
             return;
         }
-        r.files.push_back({full, replaces ? backup : "", crc32(data)});
+        r.files.push_back({full, kept, crc32(data)});
         ++(replaces ? r.replaced : r.added);
     };
 
@@ -598,16 +617,12 @@ ImportRecord importBundle(const Bundle& bundle, const std::vector<ImportFile>& f
         // Two notes with one ID would both be the one a map means: the copy beside yours gets its own.
         if (both && lowerExtension(f.path) == ".md" && content.find(kNoteIdKey) != std::string::npos)
             if (auto own = withNoteId(content, newNoteId(rng))) content = std::move(*own);
-        put(f.path, full, content, existing, (fs::u8path(backupDir) / fs::u8path(f.path)).u8string(), both);
+        put(f.path, full, content, existing, both);
     }
     if (!configDir.empty())
         for (const auto& e : bundle.zip.entries()) {
             const std::string name = startsWith(e.name, kApp) ? e.name.substr(std::string(kApp).size()) : "";
-            const bool known =
-                name == "dice_macros.txt" || name == "favorite_names.txt" || name == "loot_presets.json" ||
-                name == "map_scales.txt" || name == "reference_pins.txt" || name == "region_biomes.txt" ||
-                name == "talespire_matches.txt" || startsWith(name, "spell-lists/") || startsWith(name, "homebrew/");
-            if (!known || !safeBundlePath(name)) continue;
+            if (!isMovableAppFile(name)) continue;
             const auto data = bundle.zip.read(e);
             if (!data) {
                 r.errors.push_back(name + " (damaged in the zip)");
@@ -616,17 +631,16 @@ ImportRecord importBundle(const Bundle& bundle, const std::vector<ImportFile>& f
             const fs::path dir = fs::u8path(configDir);
             const std::string full = (dir / fs::u8path(name)).u8string();
             const auto existing = fileStamp(full).exists ? readFile(full) : std::nullopt;
-            if (existing != data)
-                put(name, full, *data, existing, (dir / "import-backup" / fs::u8path(name)).u8string(), false);
+            if (existing != data) put(name, full, *data, existing, false);
         }
     return r;
 }
 
-int undoImport(const ImportRecord& record, std::vector<std::string>* skipped) {
+int undoImport(const ImportRecord& record, const BackupRead& backups, std::vector<std::string>* skipped) {
     int back = 0;
     for (const auto& f : record.files) {
         const auto now = readFile(f.path);
-        const auto old = f.backup.empty() ? std::nullopt : readFile(f.backup);
+        const auto old = f.backup.empty() ? std::nullopt : backups(f.backup);
         const bool untouched = now && crc32(*now) == f.crc;
         bool ok = false;
         if (untouched) ok = f.backup.empty() ? removeFile(f.path) : old && writeFileAtomic(f.path, *old);

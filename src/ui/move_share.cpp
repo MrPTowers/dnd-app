@@ -10,6 +10,7 @@
 #include "core/user_paths.h"
 #include "ui/app_state.h"
 #include "ui/application.h"
+#include "ui/backups.h"
 #include "ui/campaign_store.h"
 #include "ui/cloud_sync.h"
 #include "ui/file_picker.h"
@@ -476,13 +477,15 @@ void startImport(Import& i, const std::string& vault, VaultPick pick) {
     }
     i.error.clear();
     i.tookSettings = i.useSettings == 1;
-    const std::string stamp = dnd::localTimeText("%Y-%m-%d %H-%M-%S");
-    const std::string backups = (fs::u8path(vault) / dnd::kVaultBackupFolder / "Import" / fs::u8path(stamp)).u8string();
     i.progress = std::make_shared<dnd::BundleProgress>();
-    i.importing = std::async(
-        std::launch::async,
-        [b = i.bundle, files = *i.files, vault, backups, config = i.tookSettings ? dnd::userConfigDir() : std::string(),
-         p = i.progress] { return dnd::importBundle(*b, files, vault, backups, config, p.get()); });
+    i.importing = std::async(std::launch::async, [b = i.bundle, files = *i.files, vault,
+                                                  config = i.tookSettings ? dnd::userConfigDir() : std::string(),
+                                                  p = i.progress] {
+        const auto keep = [&](const std::string& path, const std::string& data, std::string* error) {
+            return BackupNow(path, data, "import", error, vault);
+        };
+        return dnd::importBundle(*b, files, vault, keep, config, p.get());
+    });
 }
 
 bool samePages(const dnd::Bundle& b) { return settings().cloudUrl.empty() || settings().cloudUrl == b.cloud.url; }
@@ -614,7 +617,7 @@ void drawImportDone(Import& i, bool& close) {
     ui::WrapText(p.success, ICON_FA_CIRCLE_CHECK "  Imported " + joined(r.campaigns) + ": " +
                                 filesText(static_cast<std::size_t>(r.added)) + " added, " + std::to_string(r.replaced) +
                                 " replaced.");
-    if (r.replaced) ui::WrapText(p.textMuted, "The replaced ones are in the vault's hidden backups folder.");
+    if (r.replaced) ui::WrapText(p.textMuted, "The replaced ones are in Settings > Backups.");
     if (i.tookSettings)
         ui::WrapText(p.text, "Restart the app to use all the settings, spell lists and homebrew that came along.");
     if (!r.errors.empty()) {
@@ -798,7 +801,8 @@ void undoLastImport() {
     const auto record = lastImport();
     if (!record) return;
     std::vector<std::string> skipped;
-    const int back = dnd::undoImport(*record, &skipped);
+    const int back =
+        dnd::undoImport(*record, [](const std::string& name) { return backupStore().read(name); }, &skipped);
     if (!record->settingsBefore.empty()) {
         dnd::Config cfg;
         settings().writeTo(cfg);

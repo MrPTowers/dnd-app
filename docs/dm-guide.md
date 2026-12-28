@@ -42,5 +42,6 @@ the top. For what players see, send them the [guide for players](help/player-gui
 
 - [Settings](help/settings.md)
 - [Backups and undo](help/backups.md)
+- [Move or share a campaign](help/move-or-share.md)
 - [Keyboard shortcuts](help/shortcuts.md)
 - [Problem reports](help/reports.md)

@@ -46,6 +46,7 @@
 #include "ui/app_update.h"
 #include "ui/application.h"
 #include "ui/autosave.h"
+#include "ui/backups.h"
 #include "ui/campaign_store.h"
 #include "ui/fonts.h"
 #include "ui/overflow_check.h"
@@ -380,6 +381,7 @@ int main(int argc, char** argv) {
     MyApp::MapMakerSave();
     MyApp::SaveSessionNow();
     MyApp::StopPlayerViewSharing();
+    MyApp::StopBackups();
     dnd::log::info("Shutting down");
     if (!screenshot) dnd::log::endSession();
 

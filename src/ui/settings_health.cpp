@@ -6,6 +6,7 @@
 #include "core/storage.h"
 #include "core/tag_index.h"
 #include "core/vault_health.h"
+#include "ui/backups.h"
 #include "ui/fonts.h"
 #include "ui/note_ids.h"
 #include "ui/theme.h"
@@ -66,10 +67,7 @@ void fixRenamed(HealthState& s) {
         const auto old = dnd::readFile(file);
         if (!old) continue;
         std::string error;
-        if (!dnd::writeFileAtomic(vault.absolutePath(std::string(dnd::kVaultBackupFolder) + "/Renamed (" +
-                                                     dnd::todayDate() + ")/" + path),
-                                  *old, &error) ||
-            !dnd::writeFileAtomic(file, text, &error)) {
+        if (BackupNow(file, *old, "fix", &error).empty() || !dnd::writeFileAtomic(file, text, &error)) {
             failed = path;
             why = error;
             break;
@@ -80,8 +78,8 @@ void fixRenamed(HealthState& s) {
     if (!failed.empty())
         Toast("Couldn't update " + failed + ": " + why, ToastKind::Error);
     else
-        Toast("Updated the links in " + std::to_string(done) + " file" + (done == 1 ? "" : "s") + " (backups in " +
-                  dnd::kVaultBackupFolder + ")",
+        Toast("Updated the links in " + std::to_string(done) + " file" + (done == 1 ? "" : "s") +
+                  ". The old ones are in Settings > Backups.",
               ToastKind::Success);
     checkAfterFix(s);
 }
@@ -124,16 +122,14 @@ void drawNoteIds(HealthState& s, bool open) {
     s.sharedIds.erase(id);
 }
 
-// Backs the note up in the hidden backups folder, then writes the fix. False (with a toast) on failure.
+// Backs the note up (Settings > Backups), then writes the fix. False (with a toast) on failure.
 bool fixIssue(const dnd::HealthIssue& issue) {
     const dnd::VaultIndex& vault = vaultStore().index();
     if (issue.kind == dnd::HealthKind::TagIndex) { // Tags.md gets the new tags, a suggested meaning each
         const std::string existing = vault.text(dnd::kTagIndexPath).value_or("");
         const std::string fixed = dnd::tagIndexText(existing, dnd::collectVaultTags(vault), true);
         std::string error;
-        if (!existing.empty() && !dnd::writeFileAtomic(vault.absolutePath(std::string(dnd::kVaultBackupFolder) +
-                                                                          "/Health/Tags (" + dnd::todayDate() + ").md"),
-                                                       existing, &error)) {
+        if (!existing.empty() && BackupNow(vault.absolutePath(dnd::kTagIndexPath), existing, "fix", &error).empty()) {
             Toast("Couldn't back up Tags.md: " + error, ToastKind::Error);
             return false;
         }
@@ -149,11 +145,8 @@ bool fixIssue(const dnd::HealthIssue& issue) {
     const std::string fixed =
         dnd::fixNoteHealth(*text, *tpl, issue.kind == dnd::HealthKind::MissingTag ? issue.tag : "");
     if (fixed == *text) return true;
-    const std::filesystem::path rel = std::filesystem::u8path(issue.path);
-    const std::string backup = std::string(dnd::kVaultBackupFolder) + "/Health/" + rel.parent_path().u8string() + "/" +
-                               rel.stem().u8string() + " (" + dnd::todayDate() + ").md";
     std::string error;
-    if (!dnd::writeFileAtomic(vault.absolutePath(backup), *text, &error) ||
+    if (BackupNow(vault.absolutePath(issue.path), *text, "fix", &error).empty() ||
         !dnd::writeFileAtomic(vault.absolutePath(issue.path), fixed, &error)) {
         Toast("Couldn't fix " + issue.path + ": " + error, ToastKind::Error);
         return false;
@@ -255,8 +248,8 @@ void DrawVaultHealth(ToolContext& ctx) {
             for (const auto& i : s.issues)
                 if (i.fixable() && fixIssue(i)) ++done;
             vaultStore().refreshSoon();
-            Toast("Fixed " + std::to_string(done) + " note" + (done == 1 ? "" : "s") + " (backups in " +
-                      dnd::kVaultBackupFolder + "/Health)",
+            Toast("Fixed " + std::to_string(done) + " note" + (done == 1 ? "" : "s") +
+                      ". The old ones are in Settings > Backups.",
                   ToastKind::Success);
             checkAfterFix(s);
         }
