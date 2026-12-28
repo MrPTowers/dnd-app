@@ -220,6 +220,27 @@ struct Coral {
 
     // Antlers: a few stems from one foot, forking twice, with pale tips.
     void staghorn() const {
+        if (p.m_.above) { // it branches out to all sides
+            shadow(r);
+            for (int pass = 0; pass < 2; ++pass)
+                for (int i = 0; i < 7; ++i) {
+                    const float turn = 0.8976f * (static_cast<float>(i) + 0.6f * roll(30 + i)),
+                                far = r * (0.55f + 0.2f * roll(40 + i));
+                    const float more = pass ? 0 : 1.3f;
+                    const auto tint = [&](float up) {
+                        return pass ? tone(up, 0.95f + 0.25f * up) : tone(up * 0.5f, 0.55f);
+                    };
+                    const Tip mid{x, y, 2.5f + more, 1},
+                        knee{x + std::cos(turn) * far, y + std::sin(turn) * far, 2.0f + more, 1};
+                    limb(mid, knee, tint(0.5f));
+                    for (const float fork : {-0.55f, 0.5f})
+                        limb(knee,
+                             {knee.x + std::cos(turn + fork) * far * 0.7f, knee.y + std::sin(turn + fork) * far * 0.7f,
+                              1.4f + more, 1},
+                             tint(1));
+                }
+            return;
+        }
         shadow(r * 0.8f);
         const int stems = 3 + static_cast<int>(1.9f * roll(20));
         for (int pass = 0; pass < 2; ++pass) // first a darker edge below them all
@@ -245,6 +266,25 @@ struct Coral {
 
     // A sea fan: one flat leaf like a net, with ribs spreading from a short stalk.
     void fan() const {
+        if (p.m_.above) { // on its edge: a wavy line, with its lit rim
+            shadow(r * 0.8f);
+            const float turn = 6.2832f * roll(21), cs = std::cos(turn), sn = std::sin(turn);
+            for (int leaf = 0; leaf < 3; ++leaf) {
+                const float off = (static_cast<float>(leaf) - 1) * r * 0.5f;
+                const auto at = [&](float t) {
+                    const float side = off + r * 0.14f * std::sin(t * 4 + 3 * roll(50 + leaf));
+                    return Tip{x + (t * cs) * r - sn * side, y + (t * sn) * r + cs * side, 1, 1};
+                };
+                for (int pass = 0; pass < 2; ++pass)
+                    for (int i = 0; i < 7; ++i) {
+                        Tip a = at(-0.95f + 0.27f * static_cast<float>(i)),
+                            b = at(-0.68f + 0.27f * static_cast<float>(i));
+                        a.wide = b.wide = pass ? 1.5f : 2.9f;
+                        limb(a, b, pass ? tone(1, 1.1f) : tone(0.3f, 0.6f));
+                    }
+            }
+            return;
+        }
         shadow(r * 0.6f);
         const float lean = (roll(21) - 0.5f) * 0.7f, high = r * 1.9f, open = 0.85f + 0.25f * roll(22);
         limb({x, y, 2, 1}, {x + lean * 2, y - high * 0.25f, 1.6f, 1}, tone(0.1f, 0.6f));
@@ -268,28 +308,30 @@ struct Coral {
     // A brain coral: a round dome on a flat foot, winding furrows all over it.
     void brain() const {
         shadow(r);
-        const float high = r * (1.0f + 0.2f * roll(23));
-        p.shaded(c, x - r * 1.1f, y - high * 1.1f, x + r * 1.1f, y + r * 0.4f, tone(0.75f), [&](float px, float py) {
-            const float dx = (px - x) / r, up = (y - py) / (py < y ? high : r * 0.34f);
-            const float d = std::sqrt(dx * dx + up * up), in = (1 - d) * r;
-            // Ridges side by side, winding: where the noise crosses one of a few heights lies a furrow.
-            const float wind = noise(h + 1, px / 5.5f, py / 4.5f) * 3.2f + dx * 0.9f;
-            const float furrow = ramp(0.30f, 0.08f, std::abs(wind - static_cast<float>(floorOf(wind)) - 0.5f));
-            const float light = 1.16f - 0.3f * (dx * 0.6f - (py < y ? up : -up) * 0.45f + 0.1f) - 0.3f * furrow -
-                                0.2f * ramp(1.4f, 0.2f, in) + glow(px, py);
-            return std::pair{0.95f * std::clamp(in + 0.4f, 0.0f, 1.0f), light};
-        });
+        const float high = p.m_.above ? r : r * (1.0f + 0.2f * roll(23));
+        p.shaded(c, x - r * 1.1f, y - high * 1.1f, x + r * 1.1f, y + r * (p.m_.above ? 1.1f : 0.4f), tone(0.75f),
+                 [&](float px, float py) {
+                     const float dx = (px - x) / r, up = (y - py) / (py < y || p.m_.above ? high : r * 0.34f);
+                     const float d = std::sqrt(dx * dx + up * up), in = (1 - d) * r;
+                     // Ridges side by side, winding: where the noise crosses one of a few heights lies a furrow.
+                     const float wind = noise(h + 1, px / 5.5f, py / 4.5f) * 3.2f + dx * 0.9f;
+                     const float furrow = ramp(0.30f, 0.08f, std::abs(wind - static_cast<float>(floorOf(wind)) - 0.5f));
+                     const float light = 1.16f - 0.3f * (dx * 0.6f - (py < y ? up : -up) * 0.45f + 0.1f) -
+                                         0.3f * furrow - 0.2f * ramp(1.4f, 0.2f, in) + glow(px, py);
+                     return std::pair{0.95f * std::clamp(in + 0.4f, 0.0f, 1.0f), light};
+                 });
     }
 
     // Table coral: thin wide plates, one above the other, each with its shade below it.
     void table() const {
         shadow(r);
         const int plates = 1 + static_cast<int>(2.4f * roll(24));
-        limb({x, y, r * 0.5f, 1}, {x, y - r * 0.5f, r * 0.35f, 1}, tone(0, 0.6f));
+        if (!p.m_.above) limb({x, y, r * 0.5f, 1}, {x, y - r * 0.5f, r * 0.35f, 1}, tone(0, 0.6f));
         for (int i = 0; i < plates; ++i) {
             const float f = static_cast<float>(i), way = roll(25) < 0.5f ? -1.0f : 1.0f;
-            const float wide = r * (1.25f - 0.28f * f), flat = wide * 0.36f;
-            const float cx = x + (i & 1 ? way : -way) * r * 0.28f * (plates > 1), cy = y - r * (0.5f + 0.48f * f);
+            const float wide = r * (1.25f - 0.28f * f), flat = wide * (p.m_.above ? 0.86f : 0.36f);
+            const float cx = x + (i & 1 ? way : -way) * r * 0.28f * (plates > 1),
+                        cy = p.m_.above ? y + r * 0.2f * f : y - r * (0.5f + 0.48f * f);
             const std::uint32_t salt = h + 11 * static_cast<std::uint32_t>(i);
             for (int side = 0; side < 2; ++side) { // its underside, then its top
                 const float down = side ? 0 : 1.9f;
@@ -311,6 +353,18 @@ struct Coral {
 
     // Tubes standing together, each with a dark mouth.
     void tubes() const {
+        if (p.m_.above) { // their mouths, close together
+            shadow(r);
+            for (int i = 0; i < 6; ++i) {
+                const float turn = 1.2566f * (static_cast<float>(i) + 0.4f * roll(40 + i)), out = i < 5 ? r * 0.68f : 0;
+                const float tx = x + std::cos(turn) * out, ty = y + std::sin(turn) * out,
+                            wide = r * (0.30f + 0.12f * roll(46 + i));
+                p.oval(c, tx, ty, wide + 0.9f, wide + 0.9f, tone(0.2f, 0.5f), 1);
+                p.oval(c, tx, ty, wide, wide, tone(1, 1.15f), 1);
+                p.oval(c, tx + 0.2f, ty + 0.2f, wide * 0.55f, wide * 0.55f, tone(0.4f, 0.35f), 1);
+            }
+            return;
+        }
         shadow(r * 0.8f);
         const int count = 3 + static_cast<int>(2.9f * roll(26));
         for (int i = 0; i < count; ++i) { // from the back to the front
@@ -401,7 +455,14 @@ float currentAt(const Piece& p, float x, float y) { return 0.9f * (noise(p.m_.se
 // One plant: a long stem swaying up from the bottom, with broad pointed leaves streaming off it on both sides.
 struct Plant {
     float x, y, high, lean, sway, phase;
+    bool above = false;
+    float way = 0; // from above: where the current takes it
     Piece::Vec at(float t) const {
+        if (above) { // its top floats and streams off with the current
+            const float along = high * (t - 0.4f),
+                        side = sway * std::sin(phase + t * 4.5f) + lean * high * 0.2f * t * t;
+            return {x + along * std::cos(way) - side * std::sin(way), y + along * std::sin(way) + side * std::cos(way)};
+        }
         return {x + lean * high * t * t + sway * t * std::sin(phase + t * 4.5f), y - high * t * (1 - 0.16f * lean * t)};
     }
 };
@@ -423,7 +484,9 @@ void kelpLeaf(const Piece& p, Canvas& c, float x, float y, float turn, float len
 
 void kelpPlant(const Piece& p, Canvas& c, const Plant& f, const Rgb& color, float veil, float size, std::uint32_t h) {
     const Rgb deep = rgb(0x1b4d5c);
-    const auto toneAt = [&](float t) { return mix(color, deep, std::max(veil, 0.9f * (1 - ramp(0, 0.8f, t)))); };
+    const auto toneAt = [&](float t) {
+        return mix(color, deep, std::max(veil, (f.above ? 0.6f : 0.9f) * (1 - ramp(0, 0.8f, t))));
+    };
     const int leaves = std::max(4, static_cast<int>(f.high / 3.4f));
     for (int i = 1; i <= leaves; ++i) {
         const float t = static_cast<float>(i) / static_cast<float>(leaves), a = Piece::rollOf(h, 50 + i);
@@ -458,6 +521,18 @@ void kelpForestMark(const Piece& p, Canvas& c, const Mark& k) {
     if (grove < 0.0f && Piece::rollOf(k.h, 3) > 0.08f) return;
     const float current = currentAt(p, k.x, k.y) + 0.4f * (Piece::rollOf(k.h, 4) - 0.5f);
     const float tall = (20 + 14 * Piece::rollOf(k.h, 1) + 40 * std::clamp(grove, 0.0f, 0.3f)) * k.size;
+    if (p.m_.above) {
+        const float hue = noise(p.m_.seed + 333, k.x / 40, k.y / 40) * 0.65f + 0.35f * Piece::rollOf(k.h, 5);
+        const float way = 6.28f * noise(p.m_.seed + 332, k.x / 150, k.y / 150) + 0.7f * (Piece::rollOf(k.h, 4) - 0.5f);
+        const float high = tall * 0.8f, far = high * 0.62f;
+        if (std::min(offshore(p, k.x + std::cos(way) * far, k.y + std::sin(way) * far),
+                     offshore(p, k.x - std::cos(way) * far * 0.6f, k.y - std::sin(way) * far * 0.6f)) < 9)
+            return;
+        p.oval(c, k.x + 2, k.y + 3, high * 0.4f, high * 0.4f, 0x143f4c, 0.45f, true);
+        return kelpPlant(
+            p, c, {k.x, k.y, high, 0.3f, 3 + 3.5f * Piece::rollOf(k.h, 7), 6.28f * Piece::rollOf(k.h, 8), true, way},
+            mix(rgb(0x3b8a78), rgb(0x8f9a5c), hue), 0.1f + 0.42f * Piece::rollOf(k.h, 6), k.size, k.h);
+    }
     const float below = tall * (0.15f + 0.3f * Piece::rollOf(k.h, 9)); // so that a small patch has it in its middle
     const float foot = k.y + (offshore(p, k.x, k.y + below) > 12 ? below : 0.0f);
     const float room = kelpRoom(p, k.x, foot, tall, current);
@@ -532,6 +607,32 @@ void deepOceanInk(const Piece& p, Canvas& c, const Mark& k) {
 }
 
 void coralReefInk(const Piece& p, Canvas& c, const Mark& k) {
+    if (p.m_.above) {
+        const float s = k.size * (0.9f + 0.35f * Piece::rollOf(k.h, 2)), sort = Piece::rollOf(k.h, 1);
+        if (sort < 0.62f) { // a sprig to all sides, with round tips
+            for (int i = 0; i < 6; ++i) {
+                const float turn = 1.0472f * (static_cast<float>(i) + 0.5f * Piece::rollOf(k.h, 20 + i)),
+                            far = (4 + 1.5f * Piece::rollOf(k.h, 30 + i)) * s;
+                const Piece::Vec mid{std::cos(turn) * far, std::sin(turn) * far};
+                penLine(p, c, k.x, k.y, std::array{Piece::Vec{0, 0}, mid});
+                for (const float fork : {-0.5f, 0.5f}) {
+                    const Piece::Vec end{mid.x + std::cos(turn + fork) * far * 0.7f,
+                                         mid.y + std::sin(turn + fork) * far * 0.7f};
+                    penLine(p, c, k.x, k.y, std::array{mid, end});
+                    p.oval(c, k.x + end.x, k.y + end.y, 1.1f, 1.1f, kInk, 0.85f);
+                }
+            }
+        } else if (sort < 0.86f) { // a round head with furrows
+            p.oval(c, k.x, k.y, 6.2f * s + 1.2f, 6.2f * s + 1.2f, kInk, 0.9f);
+            p.oval(c, k.x, k.y, 6.2f * s, 6.2f * s, 0xcfc6a4, 1);
+            for (int i = 0; i < 3; ++i)
+                penWaves(p, c, k.x, k.y + (static_cast<float>(i) - 1) * 3.2f * s, (i == 1 ? 9.0f : 6.5f) * s, 0.9f, 2,
+                         0.6f);
+        } else {
+            penWaves(p, c, k.x, k.y, 14 * s, 1.3f, 2, 0.55f);
+        }
+        return;
+    }
     const float kind = Piece::rollOf(k.h, 1), a = Piece::rollOf(k.h, 2), s = k.size * (0.9f + 0.35f * a), x = k.x,
                 y = k.y;
     const float way = Piece::rollOf(k.h, 3) < 0.5f ? -1.0f : 1.0f;
@@ -583,6 +684,11 @@ void kelpForestInk(const Piece& p, Canvas& c, const Mark& k) {
             at[j] = {t * (1.6f + 2.6f * u) + current * high * u * u +
                          1.7f * std::min(1.0f, u * 3) * std::sin(phase + u * 9),
                      -high * u};
+            if (p.m_.above) { // floating on the current
+                const float way = 6.28f * noise(p.m_.seed + 332, k.x / 150, k.y / 150);
+                const Piece::Vec v{at[j].y + high * 0.5f, at[j].x * 1.3f};
+                at[j] = {v.x * std::cos(way) - v.y * std::sin(way), v.x * std::sin(way) + v.y * std::cos(way)};
+            }
         }
         penLine(p, c, k.x, k.y, at);
         if (a > 0.45f) p.oval(c, k.x + at[18].x, k.y + at[18].y, 1.5f, 1.4f, kInk, 0.8f);

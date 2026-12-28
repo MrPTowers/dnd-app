@@ -61,6 +61,32 @@ Rgb flowerMeadowGround(const Spot& s) {
 
 // One flower standing on (x, y): a crisp head lit from the top left over a little dark green.
 void flower(const Piece& p, Canvas& c, float x, float y, float s, Flower kind, std::uint32_t h) {
+    if (p.m_.above) { // only its head
+        const float a = Piece::rollOf(h, 1), b = Piece::rollOf(h, 2);
+        const auto petals = [&](float r, int n, std::uint32_t color, std::uint32_t dark) {
+            p.oval(c, x + 0.7f, y + 0.8f, r + 0.6f, r + 0.6f, dark, 0.8f);
+            for (int i = 0; i < n; ++i) {
+                const float turn = kHalfTurn * 2 * (static_cast<float>(i) + a) / static_cast<float>(n);
+                p.oval(c, x + std::cos(turn) * r * 0.55f, y + std::sin(turn) * r * 0.55f, r * 0.52f, r * 0.52f,
+                       shade(color, 1.05 - 0.10 * (std::cos(turn) + std::sin(turn))), 1);
+            }
+        };
+        const float r = (2.4f + 0.7f * b) * s;
+        if (kind == Flower::Lupin) {
+            petals(r * 1.1f, 7, 0x8d80b8, 0x3f4a34);
+            p.oval(c, x, y, r * 0.55f, r * 0.55f, 0xb0a4d4, 1);
+        } else if (kind == Flower::Daisy) {
+            petals(r, 6, 0xf1eedc, 0x54603a);
+            p.oval(c, x, y, r * 0.38f, r * 0.38f, 0xd9a83c, 1);
+        } else if (kind == Flower::Poppy) {
+            petals(r, 4, 0xc4503e, 0x4c2a1e);
+            p.oval(c, x, y, r * 0.30f, r * 0.30f, 0x4a2220, 0.9f);
+        } else {
+            petals(r * 0.85f, 5, 0xe4c04c, 0x5d5a2a);
+            p.oval(c, x, y, r * 0.28f, r * 0.28f, 0xf3d674, 1);
+        }
+        return;
+    }
     const float a = Piece::rollOf(h, 1), b = Piece::rollOf(h, 2), high = (3.4f + 2.4f * a) * s, hy = y - high;
     const float light = 0.94f + 0.12f * b;
     p.oval(c, x + 0.8f, y - 0.6f, 3.2f * s, 1.9f * s, 0x3a5526, 0.75f, true);
@@ -171,6 +197,14 @@ void duneGrass(const Piece& p, Canvas& c, float x, float y, float s, std::uint32
 
 // A low dune: a long soft back, its right end in shade, with grass growing along its top.
 void grassyDune(const Piece& p, Canvas& c, float x, float y, float W, float H, std::uint32_t h) {
+    if (p.m_.above) {
+        p.topDune(c, x, y, W * 0.8f, 0xf2e8cc, 0xa48b5c, h);
+        const int tufts = Piece::rollOf(h, 23) < 0.25f ? 0 : 2 + static_cast<int>(W / 9);
+        for (int i = 0; i < tufts; ++i)
+            duneGrass(p, c, x + (Piece::rollOf(h, 30 + i) - 0.65f) * W, y + (Piece::rollOf(h, 40 + i) - 0.65f) * W,
+                      0.6f + 0.5f * Piece::rollOf(h, 50 + i), hashOf(h, i, 311));
+        return;
+    }
     const float top = -0.25f + 0.5f * Piece::rollOf(h, 21), way = Piece::rollOf(h, 22) < 0.5f ? -1.0f : 1.0f;
     const auto stands = [&](float px) {
         const float s = (px - x) / W, e = std::min(1.0f, s < top ? (top - s) / (1 + top) : (s - top) / (1 - top));
@@ -206,6 +240,9 @@ void grassyDune(const Piece& p, Canvas& c, float x, float y, float W, float H, s
 
 // A palm bent by the wind: its stem leans far out and rises again, its fronds hang in arcs.
 void leaningPalm(const Piece& p, Canvas& c, const Mark& k, float lean, float high) {
+    if (p.m_.above)
+        return p.palmCrown(c, k.x + lean * 0.5f, k.y - high * 0.2f, (9.5f + high * 0.08f) * k.size,
+                           p.leafOf(k, 0x5f7a37, 0x809144, 0xa9964a), k.h);
     const float s = k.size, tx = k.x + lean, ty = k.y - high;
     const std::uint32_t leaf = p.leafOf(k, 0x5f7a37, 0x809144, 0xa9964a);
     p.dryShadow(c, k.x, k.y, 5 * s);
@@ -437,6 +474,19 @@ void bough(const Piece& p, Canvas& c, float x0, float y0, float x1, float y1, fl
 // A mangrove, standing on its roots. No two alike: a wide low roof, a tall one with a crown on each stem, one that
 // leans out and lets roots down from its bough, or a slender young one.
 void mangroveTree(const Piece& p, Canvas& c, const Mark& k, bool wet) {
+    if (p.m_.above) { // its roots reach out from under the crown
+        const float r = (8.0f + 4.0f * roll(k, 2)) * k.size;
+        const int roots = 9;
+        p.crownShadow(c, k.x, k.y, r * 1.15f);
+        for (int pass = 0; pass < 2; ++pass)
+            for (int i = 0; i < roots; ++i) {
+                const float turn = kHalfTurn * 2 * (static_cast<float>(i) + 0.7f * roll(k, 60 + i)) / roots;
+                const float len = r * (1.12f + 0.30f * roll(k, 70 + i)), bend = turn + 0.5f * (roll(k, 80 + i) - 0.5f);
+                p.line(c, k.x + std::cos(turn) * r * 0.5f, k.y + std::sin(turn) * r * 0.5f, k.x + std::cos(bend) * len,
+                       k.y + std::sin(bend) * len, pass == 0 ? 2.8f : 1.4f, pass == 0 ? 0x1f1a12 : 0x8a7a5c, 1);
+            }
+        return p.crown(c, k.x, k.y, r, p.leafOf(k, 0x36553a, 0x4f6d40, 0x7c8045), k.h);
+    }
     const float a = roll(k, 2), b = roll(k, 3), s = k.size, x = k.x, y = k.y, kind = roll(k, 14);
     const float way = b < 0.5f ? -1.0f : 1.0f;
     const std::uint32_t leaf = p.leafOf(k, 0x36553a, 0x4f6d40, 0x7c8045);
@@ -505,6 +555,11 @@ void mangroveMark(const Piece& p, Canvas& c, const Mark& k) {
         for (int i = 0; i < 4; ++i) {
             const float px = x + (static_cast<float>(i) - 1.5f) * 2.6f, py = y + 2 * (roll(k, 30 + i) - 0.5f);
             const float high = (4 + 3.5f * roll(k, 34 + i)) * k.size;
+            if (p.m_.above) {
+                p.foliage(c, px, py + 6 * (roll(k, 38 + i) - 0.5f), 2, 2, 0x5c7a42, k.h + static_cast<std::uint32_t>(i),
+                          0.3f);
+                continue;
+            }
             p.line(c, px, py, px + 0.5f, py - high, 1.2f, 0x2a2f1a, 0.9f);
             p.foliage(c, px + 0.5f, py - high, 1.7f, 1.9f, 0x5c7a42, k.h + static_cast<std::uint32_t>(i), 0.2f);
         }
@@ -512,6 +567,11 @@ void mangroveMark(const Piece& p, Canvas& c, const Mark& k) {
         for (int i = 0; i < 8; ++i) {
             const float px = x + 15 * (roll(k, 30 + i) - 0.5f), py = y + 6 * (roll(k, 40 + i) - 0.5f);
             const float high = (2.2f + 2.2f * roll(k, 50 + i)) * k.size;
+            if (p.m_.above) {
+                p.oval(c, px + 0.4f, py * 1.0f + 0.4f, 1.5f, 1.5f, 0x231c12, 0.8f);
+                p.oval(c, px, py, 0.9f, 0.9f, 0x8a7e60, 1);
+                continue;
+            }
             p.line(c, px, py, px + 0.4f, py - high, 2.2f, 0x231c12, 0.85f);
             p.line(c, px - 0.2f, py, px + 0.3f, py - high, 0.9f, 0x8a7e60, 1);
         }
@@ -559,6 +619,7 @@ Rgb saltFlatsGround(const Spot& s) {
 
 // Salt raked into a heap: a low cone, white to the light and warm gray behind.
 void saltHeap(const Piece& p, Canvas& c, float x, float y, float w, float h, std::uint32_t salt) {
+    if (p.m_.above) return p.topHeap(c, x, y, w * 1.1f, 0xefeadd, salt, 0.12f);
     const float top = x + (unitOf(salt >> 5) - 0.6f) * w * 0.35f;
     p.oval(c, x + w * 0.6f, y + 0.2f, w * 1.25f, std::max(1.8f, w * 0.3f), 0x6d6353, 0.40f, true);
     p.shaded(c, x - w - 1, y - h - 1, x + w + 1, y + 3, 0xefeadd, [&](float px, float py) {
@@ -657,6 +718,18 @@ void saltPool(const Piece& p, Canvas& c, const Pool& q, std::uint32_t h) {
 
 // Slabs of crust that have pushed each other up.
 void saltSlabs(const Piece& p, Canvas& c, const Mark& k) {
+    if (p.m_.above) {
+        const int slabs = 3 + static_cast<int>(roll(k, 20) * 1.9f);
+        for (int i = 0; i < slabs; ++i) { // broken crust, some of it over the rest
+            const float turn =
+                kHalfTurn * 2 * (static_cast<float>(i) + 0.5f * roll(k, 30 + i)) / static_cast<float>(slabs);
+            const float out = (i + 1 < slabs ? 5.5f : 0.0f) * k.size;
+            p.topStone(c, k.x + std::cos(turn) * out, k.y + std::sin(turn) * out,
+                       (3.6f + 3.4f * roll(k, 34 + i)) * k.size, i % 2 ? 0xcfc7b4 : 0xdcd5c4,
+                       k.h + static_cast<std::uint32_t>(i), {0.86f, 0, false, 0, 0x6d6353});
+        }
+        return;
+    }
     const int count = 2 + static_cast<int>(roll(k, 20) * 2.9f);
     const float s = k.size, way = roll(k, 21) < 0.5f ? -1.0f : 1.0f;
     p.oval(c, k.x + 3, k.y + 0.6f, 5.5f * static_cast<float>(count) * s, 2.6f, 0x6d6353, 0.4f, true);
@@ -724,7 +797,21 @@ void saltFlatsInk(const Piece& p, Canvas& c, const Mark& spot) {
     const bool alone = p.aloneIn(k);
     if (roll(k, 7) < 0.52f && !alone) return;
     const float u = alone ? 0.0f : roll(k, 1), v = roll(k, 2), s = k.size;
-    if (u < 0.55f) { // steep heaps, alone or two or three in a row
+    if (u < 0.55f && p.m_.above) { // heaps, their dark sides hatched
+        const int count = 1 + static_cast<int>(v * v * 2.99f);
+        for (int i = 0; i < count; ++i) {
+            const float r = (3.4f + 1.8f * roll(k, 20 + i)) * s, turn = kHalfTurn * 2 * roll(k, 24);
+            const float x = std::cos(turn + 2 * static_cast<float>(i)) * 8 * (i > 0),
+                        y = std::sin(turn + 2 * static_cast<float>(i)) * 8 * (i > 0);
+            pen.paper(x, y, r, r, 0xf3ead3);
+            pen.arc(x, y, r, r, 0, 2 * kHalfTurn, 0.85f);
+            for (int n = 0; n < 5; ++n) {
+                const float way = -0.4f + 0.55f * static_cast<float>(n), cs = std::cos(way), sn = std::sin(way);
+                pen(x + cs * r * 0.35f, y + sn * r * 0.35f, x + cs * r * 0.85f, y + sn * r * 0.85f, 0.6f);
+            }
+        }
+    } else if (u < 0.55f) { // steep heaps, alone or two or three in a row
+
         const int count = 1 + static_cast<int>(v * v * 2.99f);
         for (int i = 0; i < count; ++i) {
             const float r = (3.6f + 1.8f * roll(k, 20 + i)) * s, high = r * (1.55f + 0.3f * roll(k, 24 + i));
@@ -762,6 +849,8 @@ void saltFlatsInk(const Piece& p, Canvas& c, const Mark& spot) {
         }
         pen(-r * 0.42f, -0.9f, r * 0.12f, -0.9f, 0.5f);
         pen(-r * 0.05f, 1.3f, r * 0.40f, 1.3f, 0.5f);
+    } else if (p.m_.above) {
+        p.inkTuft(c, k.x, k.y, 3.6f, k.h, 0.75f);
     } else {
         pen(0, 0, 0.5f, -6);
         pen(0.2f, -2.5f, 3, -5.5f, 0.75f);

@@ -17,8 +17,19 @@ const PathKindInfo& pathKind(PathKind kind) {
         {"dotted-border", "Dotted border", 5.5, 5.5, 0xa03c32},
         {"sea-route", "Sea route", 3, 3, 0xf3e7c4},
         {"wall", "City wall", 8, 8, 0},
+        {"paved-street", "Paved street", 40, 40, 0},
+        {"dirt-street", "Dirt street", 32, 32, 0},
+        {"alley", "Alley", 14, 14, 0},
+        {"canal", "Canal", 44, 44, 0},
+        {"cobble-square", "Cobbled square", 1, 1, 0},
+        {"flagstone-square", "Flagstone square", 1, 1, 0},
     }};
     return kKinds[static_cast<std::size_t>(kind)];
+}
+
+bool isWay(PathKind k) {
+    return k == PathKind::MainRoad || k == PathKind::DirtRoad || k == PathKind::Trail || k == PathKind::PavedStreet ||
+           k == PathKind::DirtStreet || k == PathKind::Alley;
 }
 
 bool MapPath::operator==(const MapPath& o) const {
@@ -91,6 +102,25 @@ std::vector<PathSpot> pathCurve(const MapPoints& given, bool closed) {
     return out;
 }
 
+std::vector<PathSpot> pathLine(const MapPath& p) {
+    if (!isSquare(p.kind)) return pathCurve(p.points);
+    std::vector<PathSpot> out;
+    if (p.points.size() < 3) return out;
+    for (std::size_t i = 0; i < p.points.size(); ++i) {
+        const auto &a = p.points[i], &b = p.points[(i + 1) % p.points.size()];
+        const double len = std::hypot(b.first - a.first, b.second - a.second);
+        const int steps = std::max(1, static_cast<int>(std::ceil(len / 24)));
+        const float from = out.empty() ? 0 : out.back().along;
+        for (int k = out.empty() ? 0 : 1; k <= steps; ++k) {
+            const double t = static_cast<double>(k) / steps;
+            out.push_back({static_cast<float>(a.first + (b.first - a.first) * t),
+                           static_cast<float>(a.second + (b.second - a.second) * t),
+                           from + static_cast<float>(len * t)});
+        }
+    }
+    return out;
+}
+
 float pathHalf(const MapPath& p, float along, float whole) {
     const float t = whole > 0 ? std::clamp(along / whole, 0.0f, 1.0f) : 0;
     const auto from = static_cast<float>(p.width), to = static_cast<float>(p.widthEnd);
@@ -116,8 +146,8 @@ std::vector<Crossing> crossings(const std::vector<MapPath>& paths) {
     std::vector<Line> under, roads;
     for (std::size_t i = 0; i < paths.size(); ++i) {
         const PathKind kind = paths[i].kind;
-        const bool road = kind == PathKind::MainRoad || kind == PathKind::DirtRoad || kind == PathKind::Trail;
-        if (!road && kind != PathKind::River && kind != PathKind::Wall) continue;
+        const bool road = isWay(kind);
+        if (!road && kind != PathKind::River && kind != PathKind::Canal && kind != PathKind::Wall) continue;
         Line l{i, pathCurve(paths[i].points), {}, {}};
         for (std::size_t k = 0; k + 1 < l.at.size(); ++k) {
             if (k % kStretch == 0) l.stretch.emplace_back();
@@ -267,8 +297,7 @@ MapPoints fewerPoints(const MapPoints& drawn, double off) {
     return out;
 }
 
-NearPath nearPath(const MapPoints& points, bool closed, double x, double y) {
-    const auto line = pathCurve(points, closed);
+static NearPath nearLine(const std::vector<PathSpot>& line, const MapPoints& points, double x, double y) {
     NearPath out;
     std::size_t passed = 0; // points of the path that the curve has gone through
     for (std::size_t i = 0; i + 1 < line.size(); ++i) {
@@ -285,6 +314,39 @@ NearPath nearPath(const MapPoints& points, bool closed, double x, double y) {
                a.along + static_cast<float>(t * std::hypot(ux, uy)), passed > 0 ? passed - 1 : 0};
     }
     return out;
+}
+
+NearPath nearPath(const MapPoints& points, bool closed, double x, double y) {
+    return nearLine(pathCurve(points, closed), points, x, y);
+}
+
+NearPath nearPath(const MapPath& p, double x, double y) { return nearLine(pathLine(p), p.points, x, y); }
+
+double besidePath(const MapPath& p, double x, double y) {
+    const double dist = nearPath(p, x, y).dist;
+    if (!isSquare(p.kind)) return dist - std::max(p.width, p.widthEnd) / 2;
+    bool in = false;
+    for (std::size_t i = 0; i < p.points.size(); ++i) {
+        const auto &a = p.points[i], &b = p.points[(i + 1) % p.points.size()];
+        if ((a.second <= y) != (b.second <= y) &&
+            x < a.first + (y - a.second) / (b.second - a.second) * (b.first - a.first))
+            in = !in;
+    }
+    return in ? 0 : dist;
+}
+
+double townWidth(PathKind kind, double townUnit) {
+    double feet = 4;
+    switch (kind) {
+    case PathKind::PavedStreet: feet = 22; break;
+    case PathKind::DirtStreet: feet = 16; break;
+    case PathKind::Alley: feet = 7; break;
+    case PathKind::Canal: feet = 24; break;
+    case PathKind::River: feet = 60; break;
+    case PathKind::Wall: feet = 12; break;
+    default: break;
+    }
+    return std::clamp(feet / 1.5 * townUnit, kThinnestPath, kWidestPath);
 }
 
 bool insideRegion(const MapPoints& points, double x, double y) {

@@ -4,6 +4,7 @@
 // published picture and note. A line of JSON, then a small preview and the painted data, both compressed.
 
 #include "core/map_labels.h"
+#include "core/map_names.h"
 #include "core/map_route.h"
 #include "core/map_stamps.h"
 #include "core/world_paint.h"
@@ -34,8 +35,10 @@ struct WorldMapFile {
     std::string name;
     MapScale scale; // invalid until it's given
     MapGuide guide;
-    std::string image, note; // vault-relative, once published
-    TerrainGrid filled;      // the travel terrain the last publish filled in, to tell it from what was painted by hand
+    std::string image, note;  // vault-relative, once published
+    std::string playersImage; // the picture without what's hidden from players (#263); "" as long as nothing is
+    std::string town;         // of a city map: the note of its town
+    TerrainGrid filled;       // the travel terrain the last publish filled in, to tell it from what was painted by hand
     MapPreview preview;
     WorldPaint paint;
     std::vector<MapStamp> stamps; // (#261)
@@ -53,6 +56,9 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
 enum class MapSize { Small, Medium, Large };
 enum class MapShape { Wide, Square, Tall };
 std::pair<int, int> worldMapPixels(MapSize size, MapShape shape);
+
+// A city map (#263): how many pixels 1.5 feet are, the unit its buildings are drawn in. 0 without a scale.
+double townUnit(const MapScale& scale);
 
 // The travel terrain a painted ground counts as.
 Terrain travelTerrain(Ground ground);

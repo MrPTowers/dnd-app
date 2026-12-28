@@ -1,11 +1,13 @@
 #include "core/handout.h"
 
+#include "core/map_route.h"
 #include "core/note.h"
 #include "core/text.h"
 
 #include <nlohmann/json.hpp>
 
 #include <cctype>
+#include <filesystem>
 #include <random>
 #include <sstream>
 #include <utility>
@@ -130,14 +132,28 @@ std::string withNoteSection(const std::string& markdown, const std::string& head
     return out;
 }
 
+std::string pictureTitle(const std::string& path) {
+    std::string title = std::filesystem::u8path(path).stem().u8string();
+    const std::string mark = " (players)";
+    if (title.size() > mark.size() && title.compare(title.size() - mark.size(), mark.size(), mark) == 0)
+        title.resize(title.size() - mark.size());
+    return title;
+}
+
 std::string playerSafeText(const std::string& markdown, const std::string& title) {
     const std::string body =
         plainLinks(stripComments(withNoteSection(Note::parse(markdown).body, kDmNotesHeading, "")));
     std::istringstream in(body);
     std::string out, line;
     int blank = 0;
-    bool first = true;
+    bool first = true, block = false;
     while (std::getline(in, line)) {
+        // A map's data and what's hidden on it (#263) aren't for players.
+        if (block || trim(line).rfind("```dnd-map", 0) == 0) {
+            block = !block || trim(line).rfind("```", 0) != 0;
+            continue;
+        }
+        if (line.find(kHiddenMark) != std::string::npos) continue;
         while (!line.empty() && (line.back() == ' ' || line.back() == '\t' || line.back() == '\r')) line.pop_back();
         if (line.empty()) {
             if (!first && ++blank == 1) out += "\n";

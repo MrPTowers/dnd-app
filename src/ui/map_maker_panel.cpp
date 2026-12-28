@@ -25,11 +25,13 @@ struct Group {
     const char* name;
     std::vector<G> grounds;
 };
-const std::vector<Group>& groups() {
+const std::vector<Group>& groups(bool city) {
     static const std::vector<Group> all = {
         {"Grass and woods",
          {G::Grass, G::FlowerMeadow, G::Farmland, G::Forest, G::PineForest, G::MixedWoods, G::AutumnForest, G::Jungle}},
-        {"Hills and mountains", {G::Hills, G::Rock, G::SnowyMountains, G::Volcanic}},
+        {"Hills and mountains",
+         {G::Hills, G::Rock, G::SnowyMountains, G::Ashen, G::BurntForest, G::LavaField, G::MoltenLava,
+          G::SulfurSprings}},
         {"Dry land", {G::Steppe, G::Savanna, G::Desert, G::Badlands, G::SaltFlats, G::Wasteland}},
         {"Swamp and shore", {G::Swamp, G::Mangrove, G::Beach}},
         {"Snow and ice", {G::Tundra, G::Snow, G::Ice, G::SnowyForest}},
@@ -38,7 +40,12 @@ const std::vector<Group>& groups() {
          {G::OpenSea, G::Shallows, G::DeepOcean, G::CoralReef, G::KelpForest, G::RockyShoals, G::PackIce, G::BoilingSea,
           G::CursedSea, G::GlowingSea}},
     };
-    return all;
+    static const std::vector<Group> town = [] {
+        std::vector<Group> out = {{"City ground", {G::Cobbles, G::BeatenEarth, G::Gardens}}};
+        out.insert(out.end(), all.begin(), all.end());
+        return out;
+    }();
+    return city ? town : all;
 }
 
 // The terrains' little pictures are in one texture, eight in a row.
@@ -48,7 +55,7 @@ constexpr int kSampleW = 120, kSampleH = 80, kSampleCols = 8,
 // Three tiles in a row, each with its name.
 void drawTiles(State& s, const std::vector<G>& grounds) {
     const Palette& p = palette();
-    const Texture samples = sampleTexture(s, s.ed.map.paint.look, IsScreenshotMode());
+    const Texture samples = sampleTexture(s, s.ed.map.paint.look, s.ed.map.paint.above, IsScreenshotMode());
     const float gap = Px(ds::kSpace2), room = ImGui::GetContentRegionAvail().x;
     const float w = std::floor((room - 2 * gap) / 3), h = std::floor(w * kSampleH / kSampleW);
     const float line = ImGui::GetFontSize() * ds::kTextCaption;
@@ -100,7 +107,7 @@ void drawTerrains(State& s) {
     const std::string query = dnd::toLower(dnd::trim(s.search));
     if (!query.empty()) {
         std::vector<G> found;
-        for (const auto& group : groups())
+        for (const auto& group : groups(isCity(s)))
             for (const G g : group.grounds)
                 if (dnd::toLower(dnd::groundInfo(g).name).find(query) != std::string::npos ||
                     dnd::toLower(group.name).find(query) != std::string::npos)
@@ -112,8 +119,8 @@ void drawTerrains(State& s) {
         ImGui::PushID("recent");
         drawTiles(s, std::vector<G>(s.recent)); // a copy: choosing one changes it
         ImGui::PopID();
-        for (const auto& group : groups()) {
-            const bool first = &group == &groups().front();
+        for (const auto& group : groups(isCity(s))) {
+            const bool first = &group == &groups(isCity(s)).front();
             if (ImGui::CollapsingHeader(group.name, first ? ImGuiTreeNodeFlags_DefaultOpen : 0))
                 drawTiles(s, group.grounds);
         }
@@ -160,6 +167,14 @@ void drawSettings(State& s) {
         m.look = look ? dnd::PaintLook::Ink : dnd::PaintLook::Painted;
         restyled(e);
     }
+    if (isCity(s))
+        ui::WrapText(p.textMuted,
+                     m.above ? "This city is seen from straight above." : "This city is seen from a corner.");
+    if (isCity(s)) {
+        ui::SectionLabel("Its town");
+        if (noteChoice(s, "##town", e.map.town)) touch(e);
+        ui::Tooltip("Publish the map, and this note's place on a world map opens it");
+    }
     ui::SectionLabel("Coastline");
     int coast = static_cast<int>(m.coast);
     if (ImGui::RadioButton("Shallow glow", &coast, 0) | ImGui::RadioButton("Ripples", &coast, 1) |
@@ -184,20 +199,32 @@ void drawSettings(State& s) {
     if (border >= 0 && colorChoice(s, "##border", e.map.border.color, dnd::borderColor(border))) touch(e);
     ui::SectionLabel("Scale");
     static const char* const kUnits[] = {"mi", "km"};
-    int unit = e.map.scale.unit == "km" ? 1 : 0;
+    const bool city = isCity(s);
+    int unit = e.map.scale.unit == (city ? "m" : "km") ? 1 : 0;
     float wide = e.map.scale.valid() ? static_cast<float>(e.map.scale.unitsPerPixel * m.width) : 0;
     ImGui::TextUnformatted("The map is this wide");
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.6f);
     bool set = ui::InputFloat("##wide", &wide, 0, 0, "%.0f");
     ImGui::SameLine();
     ImGui::SetNextItemWidth(-FLT_MIN);
-    set |= ImGui::Combo("##unit", &unit, kUnits, 2);
-    if (set) {
-        e.map.scale = {std::max(0.0f, wide) / static_cast<double>(m.width), kUnits[unit]};
-        touch(e);
+    set |= ImGui::Combo("##unit", &unit, city ? kCityUnits : kUnits, 2);
+    if (set && (!city || wide > 0)) { // a city always has one
+        e.map.scale = {std::max(0.0f, wide) / static_cast<double>(m.width), city ? kCityUnits[unit] : kUnits[unit]};
+        if (city) {
+            m.townUnit = s.pathsOf = dnd::townUnit(e.map.scale);
+            for (std::size_t i = 0; i < s.nextPaths.size(); ++i)
+                s.nextPaths[i].width = s.nextPaths[i].widthEnd =
+                    dnd::townWidth(static_cast<dnd::PathKind>(i), m.townUnit);
+            restyled(e);
+        } else
+            touch(e);
     }
-    ui::WrapText(p.textMuted, wide > 0 ? "The route window uses it once you publish."
-                                       : "0 = not set. With it, the route window knows the distances.");
+    if (city)
+        ui::WrapText(p.textMuted,
+                     "New streets and buildings are as large as this scale says. What's there keeps its size.");
+    else
+        ui::WrapText(p.textMuted, wide > 0 ? "The route window uses it once you publish."
+                                           : "0 = not set. With it, the route window knows the distances.");
     ImGui::Spacing();
     char size[64];
     std::snprintf(size, sizeof(size), "%d x %d pixels", m.width, m.height);
@@ -237,16 +264,16 @@ void chooseGround(State& s, dnd::Ground ground) {
     s.recent.insert(s.recent.begin(), ground);
 }
 
-Texture sampleTexture(State& s, dnd::PaintLook look, bool wait) {
-    const std::size_t n = look == dnd::PaintLook::Ink ? 1 : 0;
+Texture sampleTexture(State& s, dnd::PaintLook look, bool above, bool wait) {
+    const std::size_t n = (look == dnd::PaintLook::Ink ? 1 : 0) + (above ? 2 : 0);
     if (s.samples[n].valid()) return s.samples[n];
     auto& drawing = s.drawing[n];
     if (!drawing.valid())
-        drawing = std::async(std::launch::async, [look] {
+        drawing = std::async(std::launch::async, [look, above] {
             std::vector<std::vector<std::uint8_t>> all;
             all.reserve(dnd::kGroundCount);
             for (int g = 0; g < dnd::kGroundCount; ++g)
-                all.push_back(dnd::groundSample(static_cast<G>(g), look, kSampleW, kSampleH));
+                all.push_back(dnd::groundSample(static_cast<G>(g), look, kSampleW, kSampleH, above));
             return all;
         });
     if (!wait && drawing.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return {};
@@ -263,6 +290,20 @@ ImVec2 sampleUv(dnd::Ground ground, bool end) {
     return {static_cast<float>(col) / kSampleCols, static_cast<float>(row) / kSampleRows};
 }
 
+void chooseTool(State& s, Tool tool) {
+    if (s.tool != tool) {
+        s.lineKind = -1;
+        letGoDraft(s.ed);
+        if (tool == Tool::Buildings || s.tool == Tool::Buildings) { // it doesn't place what the other one had chosen
+            s.stampId.clear();
+            s.scatter = false;
+        }
+    }
+    s.tool = tool;
+    s.ed.outline.clear();
+    s.ed.outlineSteps.clear();
+}
+
 void drawTools(State& s) {
     static const struct {
         Tool tool;
@@ -272,17 +313,18 @@ void drawTools(State& s) {
         {Tool::Outline, ICON_FA_DRAW_POLYGON, "Outline: draw a coast and fill it"},
         {Tool::Terrain, ICON_FA_PAINTBRUSH, "Terrain: paint forests, mountains, seas..."},
         {Tool::Paths, ICON_FA_ROUTE, "Paths: rivers, roads, borders, walls and regions"},
+        {Tool::Streets, ICON_FA_ROAD, "Streets: streets, alleys, squares and canals"},
+        {Tool::Buildings, ICON_FA_HOUSE_CHIMNEY, "Buildings: single ones, rows and whole blocks"},
         {Tool::Stamps, ICON_FA_STAMP, "Stamps: towns, mountains, trees, ships..."},
         {Tool::Labels, ICON_FA_FONT, "Labels: names on the map"},
         {Tool::Guide, ICON_FA_IMAGE, "Guide: a picture to trace over"},
         {Tool::Settings, ICON_FA_SLIDERS, "Map settings: look, coastline, blending, scale, border"},
     };
     for (const auto& t : kTools) {
-        if (ui::IconButton(t.icon, t.tip, s.tool == t.tool)) {
-            s.tool = t.tool;
-            s.ed.outline.clear();
-            s.ed.outlineSteps.clear();
-        }
+        if ((t.tool == Tool::Streets || t.tool == Tool::Buildings) && !isCity(s)) continue;
+        const char* tip =
+            t.tool == Tool::Paths && isCity(s) ? "Paths: rivers, walls, trails, borders and districts" : t.tip;
+        if (ui::IconButton(t.icon, tip, s.tool == t.tool)) chooseTool(s, t.tool);
     }
     ImGui::Spacing();
     ImGui::Separator();
@@ -328,7 +370,9 @@ void drawPanel(State& s) {
                        "moves the map.");
         drawTerrains(s);
         break;
-    case Tool::Paths: drawPathPanel(s); break;
+    case Tool::Paths:
+    case Tool::Streets: drawPathPanel(s); break;
+    case Tool::Buildings: drawBuildingPanel(s); break;
     case Tool::Stamps: drawStampPanel(s); break;
     case Tool::Labels: drawLabelPanel(s); break;
     case Tool::Guide:

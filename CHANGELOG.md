@@ -4,6 +4,14 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 2.0.0-rc.1 - 2026-12-27
 
+- **Map maker: city maps (#263).** A new map can be a city, seen from a corner or from straight above.
+  - **Streets and walls:** streets, squares, canals with bridges, stone walls with towers, and districts.
+  - **Buildings:** homes, shops, temples, palaces, harbors, mills and more. Place them one by one, in rows along a street, or fill whole blocks as a poor, common, rich, market or harbor neighborhood.
+  - **Names and numbers:** write a building's name on the map or give it a number, with a numbered list on the picture and beside the map.
+  - **Hidden from players:** a hidden place stays off the picture that players get, in handouts too.
+  - **From the world map:** a click on a town opens its city map, with a way back to the same spot.
+  - **New terrains:** ashen land in place of Volcanic (volcanoes are stamps), lava field, molten lava, burnt forest and sulfur springs.
+  - City maps are drawn by hand. Random city generation was left out.
 - **New world and new vault (#528).**
   - **New world (#441):** makes a world with its own calendar, timeline and first campaign. It can bring along the settings, characters and homebrew of the open campaign. It's on the Campaign page, in the campaign switcher and in Ctrl+K.
   - **Several worlds in one vault:** lists of notes, maps, settlements and monsters show the open campaign's world. **All worlds** above a list shows the others too.

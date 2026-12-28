@@ -528,7 +528,7 @@ dnd::PlayerView CurrentPlayerView() {
         view.handoutText = pv().text;
     } else if (!pv().handoutPath.empty()) {
         view.handoutPath = pv().handoutPath;
-        view.handoutTitle = std::filesystem::u8path(pv().handoutPath).stem().u8string();
+        view.handoutTitle = dnd::pictureTitle(pv().handoutPath);
     } else if (pv().journeyShown) {
         view.journeyShown = true;
         view.journey = pv().journey;

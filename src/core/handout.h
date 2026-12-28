@@ -12,6 +12,10 @@ namespace dnd {
 // [[Note#Part]] -> "Note", no ![[embeds]], no leading "# <title>" line, at most one blank line in a row.
 std::string playerSafeText(const std::string& markdown, const std::string& title = "");
 
+// What players read under a picture: its file's name, but without the " (players)" of a city map's second picture,
+// which would tell them there's another one (#263).
+std::string pictureTitle(const std::string& path);
+
 // True if the note has DM-only parts.
 bool hasDmComments(const std::string& markdown);
 

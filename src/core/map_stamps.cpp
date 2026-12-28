@@ -1,14 +1,19 @@
 #include "core/map_stamps.h"
 
 #include "core/map_labels.h"
+#include "core/stamp_city.h"
 #include "core/stamp_decoration.h"
+#include "core/town_rows.h"
 #include "core/world_paint_piece.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <initializer_list>
+#include <map>
+#include <mutex>
 #include <numeric>
+#include <tuple>
 #include <unordered_map>
 
 namespace dnd {
@@ -18,8 +23,9 @@ namespace {
 constexpr double kPi = 3.14159265358979;
 
 const std::vector<const std::vector<stamps::Stamp>*>& lists() {
-    static const std::vector<const std::vector<stamps::Stamp>*> all = {
-        &stamps::pieces(), &stamps::places(), &stamps::seaThings(), &stamps::nature(), &stamps::decoration()};
+    static const std::vector<const std::vector<stamps::Stamp>*> all = {&stamps::pieces(),     &stamps::places(),
+                                                                       &stamps::seaThings(),  &stamps::nature(),
+                                                                       &stamps::decoration(), &stamps::city()};
     return all;
 }
 
@@ -32,7 +38,9 @@ bool oneOf(const std::string& id, std::initializer_list<const char*> ids) {
 bool MapStamp::operator==(const MapStamp& o) const {
     return id == o.id && variant == o.variant && x == o.x && y == o.y && size == o.size && turn == o.turn &&
            flip == o.flip && color == o.color && layer == o.layer && ownColors == o.ownColors && wide == o.wide &&
-           tall == o.tall && text == o.text && font == o.font && textColor == o.textColor;
+           tall == o.tall && midX == o.midX && midY == o.midY && text == o.text && font == o.font &&
+           textColor == o.textColor && name == o.name && note == o.note && showName == o.showName &&
+           number == o.number && hidden == o.hidden && columns == o.columns && city == o.city;
 }
 
 const stamps::Stamp* findStamp(const std::string& id) {
@@ -74,10 +82,63 @@ const std::vector<StampGroup>& stampGroups() {
     return all;
 }
 
+const std::vector<StampGroup>& buildingGroups() {
+    static const auto all = [] {
+        const auto named = [](std::initializer_list<const char*> ids) {
+            std::vector<const stamps::Stamp*> out;
+            for (const char* id : ids) out.push_back(findStamp(id));
+            return out;
+        };
+        return std::vector<StampGroup>{
+            {"Homes and trade", named({"citytownhouse", "citycottage", "citymanor", "cityshop", "cityinn", "citysmithy",
+                                       "citystall", "citywarehouse", "cityguildhall", "citymill"})},
+            {"Faith and rule", named({"citytemple", "cityshrine", "citygraveyard", "citytownhall", "citykeep",
+                                      "citybarracks", "cityprison", "citylibrary", "cityschool"})},
+            {"Harbor and walls", named({"citydock", "cityshipyard", "citycrane", "citylighthouse", "citygatehouse",
+                                        "citytower", "citybridge", "citywoodbridge", "citycanal"})},
+            {"Open spaces", named({"cityfountain", "citystatue", "citywell", "citygarden", "cityfield", "cityarena",
+                                   "citypit", "citywagon", "citytree"})}};
+    }();
+    return all;
+}
+
+int usualLayer(const std::string& id) {
+    if (id == "citycanal") return kUsualLayer - 2;
+    return oneOf(id, {"citybridge", "citywoodbridge", "citygarden", "cityfield"}) ? kUsualLayer - 1 : kUsualLayer;
+}
+
+int turnStep(double turn) {
+    const int step = static_cast<int>(std::lround(std::remainder(turn, 2 * kPi) / (2 * kPi) * kTurnSteps));
+    return (step + kTurnSteps) % kTurnSteps;
+}
+
+void measureBuilding(MapStamp& s, bool above) {
+    static std::mutex mutex;
+    static std::map<std::tuple<std::string, int, bool, int>, stamps::Model::Box> known;
+    const auto* kind = findStamp(s.id);
+    if (!kind || !kind->build) return;
+    const int variant = std::clamp(s.variant, 0, kind->variants - 1), step = turnStep(s.turn);
+    stamps::Model::Box b;
+    {
+        const std::lock_guard lock(mutex);
+        const auto [it, added] = known.try_emplace({s.id, variant, above, step});
+        if (added) it->second = kind->bounds(variant, above, static_cast<float>(step * 2 * kPi / kTurnSteps));
+        b = it->second;
+    }
+    s.wide = static_cast<double>(b.x1 - b.x0), s.tall = static_cast<double>(b.y1 - b.y0);
+    s.midX = static_cast<double>(b.x0 + b.x1) / 2, s.midY = static_cast<double>(b.y0 + b.y1) / 2;
+}
+
+void fitPicture(MapStamp& s, double wide, double tall) {
+    if (s.building()) s.midX += (wide - s.wide) / 2, s.midY += (tall - s.tall) / 2; // its left and top stay
+    s.wide = wide, s.tall = tall;
+}
+
 StampHome stampHome(const std::string& id) {
     if (oneOf(id, {"ship", "warship", "rowboat", "shipwreck", "whirlpool", "storm", "drowned"})) return StampHome::Sea;
-    if (id.rfind(kOwnStamp, 0) == 0 || oneOf(id, {"lighthouse", "bridge", "pier", "port", "falls", "cliff", "compass",
-                                                  "banner", "scroll", "scalebar", "smallrock", "rocks"}))
+    if (id.rfind(kOwnStamp, 0) == 0 || (id.size() > 4 && id.rfind("city", 0) == 0) ||
+        oneOf(id, {"lighthouse", "bridge", "pier", "port", "falls", "cliff", "compass", "banner", "scroll", "scalebar",
+                   "smallrock", "rocks"}))
         return StampHome::Anywhere;
     return StampHome::Land;
 }
@@ -92,29 +153,43 @@ std::vector<std::size_t> stampOrder(const std::vector<MapStamp>& all) {
 }
 
 std::pair<double, double> toDrawing(const MapStamp& s, double x, double y) {
+    if (s.building()) return {s.wide / 2 - s.midX + (x - s.x) / s.size, s.tall / 2 - s.midY + (y - s.y) / s.size};
     const double dx = x - s.x, dy = y - s.y, c = std::cos(s.turn), n = std::sin(s.turn);
     const double u = (dx * c + dy * n) / s.size, v = (dy * c - dx * n) / s.size;
     return {s.wide / 2 + (s.flip ? -u : u), s.tall / 2 + v};
 }
 
 std::pair<double, double> toMap(const MapStamp& s, double u, double v) {
+    if (s.building()) return {s.x + (u - s.wide / 2 + s.midX) * s.size, s.y + (v - s.tall / 2 + s.midY) * s.size};
     const double a = (s.flip ? s.wide / 2 - u : u - s.wide / 2) * s.size, b = (v - s.tall / 2) * s.size;
     const double c = std::cos(s.turn), n = std::sin(s.turn);
     return {s.x + a * c - b * n, s.y + a * n + b * c};
 }
 
 StampBox stampBox(const MapStamp& s) {
+    if (s.building()) {
+        const double x = s.x + s.midX * s.size, y = s.y + s.midY * s.size, w = s.wide / 2 * s.size,
+                     h = s.tall / 2 * s.size;
+        return {x - w, y - h, x + w, y + h};
+    }
     const double c = std::fabs(std::cos(s.turn)), n = std::fabs(std::sin(s.turn));
     const double w = (s.wide * c + s.tall * n) / 2 * s.size, h = (s.wide * n + s.tall * c) / 2 * s.size;
     return {s.x - w, s.y - h, s.x + w, s.y + h};
 }
 
-StampBox stampBox(const std::vector<MapStamp>& all, const std::vector<std::size_t>& which) {
+StampBox solidBox(const MapStamp& s) {
+    StampBox b = stampBox(s);
+    if (!s.building()) return b;
+    const double in = 18 * s.size; // of the 20 that a building's picture has around it
+    return {b.x0 + in, b.y0 + in, b.x1 - in, b.y1 - in};
+}
+
+StampBox solidBox(const std::vector<MapStamp>& all, const std::vector<std::size_t>& which) {
     StampBox out;
     bool first = true;
     for (const std::size_t i : which) {
         if (i >= all.size()) continue;
-        const StampBox b = stampBox(all[i]);
+        const StampBox b = solidBox(all[i]);
         out = first ? b
                     : StampBox{std::min(out.x0, b.x0), std::min(out.y0, b.y0), std::max(out.x1, b.x1),
                                std::max(out.y1, b.y1)};
@@ -132,8 +207,8 @@ int layerPast(const std::vector<MapStamp>& all, const std::vector<std::size_t>& 
     past = now;
     for (std::size_t i = 0; i < all.size(); ++i) {
         if (std::find(which.begin(), which.end(), i) != which.end()) continue;
-        const StampBox box = stampBox(all[i]);
-        if (std::none_of(which.begin(), which.end(), [&](std::size_t w) { return stampBox(all[w]).touches(box); }))
+        const StampBox box = solidBox(all[i]);
+        if (std::none_of(which.begin(), which.end(), [&](std::size_t w) { return solidBox(all[w]).touches(box); }))
             continue;
         past = over ? std::max(past, all[i].layer + 1) : std::min(past, all[i].layer - 1);
     }
@@ -146,15 +221,19 @@ void growStamp(MapStamp& s, double by, double aroundX, double aroundY) {
     s.size = std::clamp(s.size * by, kSmallestStamp, kLargestStamp);
 }
 
-void turnStamp(MapStamp& s, double by, double aroundX, double aroundY) {
-    const double dx = s.x - aroundX, dy = s.y - aroundY, c = std::cos(by), n = std::sin(by);
-    s.x = aroundX + dx * c - dy * n;
-    s.y = aroundY + dx * n + dy * c;
+void turnStamp(MapStamp& s, double by, double aroundX, double aroundY, bool corner) {
+    const auto [dx, dy] = toGround(s.x - aroundX, s.y - aroundY, !corner);
+    const double c = std::cos(by), n = std::sin(by);
+    const auto [x, y] = toPicture(dx * c - dy * n, dx * n + dy * c, !corner);
+    s.x = aroundX + x;
+    s.y = aroundY + y;
     s.turn = std::remainder(s.turn + by, 2 * kPi);
+    if (s.building()) measureBuilding(s, !corner);
 }
 
 void flipStamp(MapStamp& s, double aroundX) {
     s.x = 2 * aroundX - s.x;
+    if (s.building()) return; // its light comes from one side
     s.turn = -s.turn;
     s.flip = !s.flip;
 }
@@ -212,7 +291,10 @@ void pathTravelTerrain(TerrainGrid& grid, const std::vector<MapPath>& paths) {
     for (const auto& [kind, terrain] : {std::pair{PathKind::River, Terrain::River},
                                         {PathKind::Trail, Terrain::Trail},
                                         {PathKind::DirtRoad, Terrain::Road},
-                                        {PathKind::MainRoad, Terrain::Road}})
+                                        {PathKind::MainRoad, Terrain::Road},
+                                        {PathKind::Canal, Terrain::River},
+                                        {PathKind::DirtStreet, Terrain::Road},
+                                        {PathKind::PavedStreet, Terrain::Road}})
         for (const MapPath& p : paths) {
             if (p.kind != kind) continue;
             for (const PathSpot& s : pathCurve(p.points)) {

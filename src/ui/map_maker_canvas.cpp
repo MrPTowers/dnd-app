@@ -339,6 +339,12 @@ void drawCanvas(State& s, const ImVec2& size) {
         e.pan.y += io.MouseDelta.y;
         ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
     }
+    if (e.goTo) { // near enough to see it well
+        e.zoom = std::clamp(std::max(e.zoom, 1 / fit), 0.5f, std::max(2.0f, 4.0f / fit));
+        e.pan = {(width / 2 - static_cast<float>(e.goTo->first)) * fit * e.zoom,
+                 (height / 2 - static_cast<float>(e.goTo->second)) * fit * e.zoom};
+        e.goTo.reset();
+    }
     const float k = fit * e.zoom;
     // Some of the map always stays in view.
     const float reachX = std::max(0.0f, (width * k + size.x) / 2 - 80),
@@ -378,17 +384,20 @@ void drawCanvas(State& s, const ImVec2& size) {
         if (s.tool == Tool::Outline) outlineWithMouse(s, v, hovered, pressed, working);
         if (s.tool == Tool::Stamps)
             stampsWithMouse(s, v, hovered && !(active && panning), pressed, working);
+        else if (s.tool == Tool::Buildings)
+            buildingsWithMouse(s, v, hovered && !(active && panning), pressed, working);
         else
             letGo(e);
+        if (s.tool != Tool::Buildings) e.rowPath = -1;
         if (s.tool == Tool::Labels)
             labelsWithMouse(s, v, hovered && !(active && panning), pressed, working);
         else
             letGoLabel(e);
-        if (s.tool == Tool::Paths)
+        if (isLines(s.tool))
             linesWithMouse(s, v, hovered && !(active && panning), pressed, working);
         else {
             letGoLine(e);
-            letGoDraft(e);
+            if (s.tool != Tool::Buildings) letGoDraft(e);
         }
     }
     dl->PopClipRect();

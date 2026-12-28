@@ -122,13 +122,22 @@ add_library(dnd_core STATIC
     src/core/map_key.cpp
     src/core/map_furniture.cpp
     src/core/map_labels.cpp
+    src/core/map_names.cpp
     src/core/map_paths.cpp
     src/core/map_stamps.cpp
+    src/core/town_rows.cpp
     src/core/stamp_decoration.cpp
     src/core/stamp_heights.cpp
     src/core/stamp_nature.cpp
     src/core/stamp_parts.cpp
     src/core/stamp_pieces.cpp
+    src/core/stamp_bridge.cpp
+    src/core/stamp_city.cpp
+    src/core/stamp_city_parts.cpp
+    src/core/stamp_city_trade.cpp
+    src/core/stamp_city_rule.cpp
+    src/core/stamp_city_harbor.cpp
+    src/core/stamp_city_open.cpp
     src/core/stamp_pictures.cpp
     src/core/stamp_places.cpp
     src/core/stamp_town_pieces.cpp
@@ -149,7 +158,11 @@ add_library(dnd_core STATIC
     src/core/world_paint_paths.cpp
     src/core/world_paint_piece.cpp
     src/core/world_paint_sea.cpp
+    src/core/world_paint_above.cpp
+    src/core/world_paint_ash.cpp
+    src/core/world_paint_above_things.cpp
     src/core/world_paint_shapes.cpp
+    src/core/world_paint_town.cpp
     src/core/world_paint_upland.cpp
     src/core/map_slab.cpp
     src/core/note_templates.cpp
@@ -294,10 +307,14 @@ if(DND_BUILD_APP)
         src/ui/encounter_rows.cpp
         src/ui/encounter_panels.cpp
         src/ui/encounter_talespire.cpp
+        src/ui/map_maker_building_panel.cpp
+        src/ui/map_maker_buildings.cpp
         src/ui/map_maker_canvas.cpp
         src/ui/map_maker_page.cpp
         src/ui/map_maker_label_panel.cpp
-        src/ui/map_maker_labels.cpp
+        src/ui/map_maker_city.cpp
+        src/ui/map_maker_names.cpp
+    src/ui/map_maker_labels.cpp
         src/ui/map_maker_panel.cpp
     src/ui/map_maker_path_panel.cpp
     src/ui/map_maker_paths.cpp
@@ -541,8 +558,10 @@ if(DND_BUILD_TESTS)
     tests/test_map_furniture.cpp
     tests/test_world_map_file.cpp
     tests/test_map_labels.cpp
+    tests/test_map_names.cpp
     tests/test_map_paths.cpp
     tests/test_map_stamps.cpp
+    tests/test_town_rows.cpp
     tests/test_stamps.cpp
     tests/test_world_paint.cpp
     tests/test_map_slab.cpp

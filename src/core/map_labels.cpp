@@ -261,7 +261,7 @@ const LabelStyle& labelStyle(const std::string& id) {
 bool MapLabel::operator==(const MapLabel& o) const {
     return text == o.text && style == o.style && font == o.font && x == o.x && y == o.y && size == o.size &&
            spacing == o.spacing && bend == o.bend && turn == o.turn && color == o.color && outline == o.outline &&
-           outlineWide == o.outlineWide && note == o.note;
+           outlineWide == o.outlineWide && note == o.note && city == o.city;
 }
 
 MapLabel newLabel(const std::string& style) {
@@ -386,6 +386,16 @@ std::vector<Letter> stampLetters(const MapStamp& s, PaintLook look, const MapSca
     return out;
 }
 
+Letter discLetter(double x, double y, double radius, std::uint32_t color) {
+    Letter n;
+    n.at.id = std::string(kLetter) + "disc:0";
+    n.at.x = x, n.at.y = y;
+    n.at.size = 2 * radius / kEm;
+    n.at.wide = n.at.tall = kEm + 2;
+    n.color = color;
+    return n;
+}
+
 LabelLine labelLine(const MapLabel& l) {
     const double arc = arcOf(l, setLabel(l)), c = std::cos(l.turn), n = std::sin(l.turn);
     const auto at = [&](double s) {
@@ -454,6 +464,19 @@ stamps::Model::Picture drawLetter(const std::string& id, int outline, int scale)
     const std::size_t from = std::string_view(kLetter).size(), colon = id.rfind(':');
     if (id.rfind(kLetter, 0) != 0 || colon < from || scale <= 0) return out;
     const std::string font = id.substr(from, colon - from);
+    if (font == "disc") { // round, as wide as a letter is high, with a pixel's room
+        out.w = out.h = (static_cast<int>(kEm) + 2) * scale;
+        out.rgba.assign(static_cast<std::size_t>(out.w) * static_cast<std::size_t>(out.h) * 4, 255);
+        const double mid = out.w / 2.0, r = kEm / 2 * scale;
+        for (int y = 0; y < out.h; ++y)
+            for (int x = 0; x < out.w; ++x)
+                out.rgba[(static_cast<std::size_t>(y) * static_cast<std::size_t>(out.w) + static_cast<std::size_t>(x)) *
+                             4 +
+                         3] =
+                    static_cast<std::uint8_t>(
+                        std::lround(std::clamp(r + 0.5 - std::hypot(x + 0.5 - mid, y + 0.5 - mid), 0.0, 1.0) * 255));
+        return out;
+    }
     const Font& f = fontOf(font);
     const int glyph = f.good ? stbtt_FindGlyphIndex(&f.info, std::atoi(id.c_str() + colon + 1)) : 0;
     if (glyph == 0) return out;
@@ -541,6 +564,7 @@ std::vector<MapPlace> labelPlaces(const std::vector<MapLabel>& labels, const std
         for (const char c : trim(l.text)) p.name += c == '\n' ? ' ' : c;
         if (p.name.empty()) continue;
         p.note = l.note;
+        p.city = l.city;
         p.at = {l.x, l.y};
         if (l.style == "city" || l.style == "town") { // the nearest town beside the name
             const StampBox box = labelBox(l);
@@ -575,6 +599,22 @@ std::vector<MapPlace> regionPlaces(const std::vector<MapRegion>& regions, const 
     return out;
 }
 
+std::vector<MapPlace> stampPlaces(const std::vector<MapStamp>& all, const std::vector<MapLabel>& labels) {
+    std::vector<MapPlace> out;
+    for (const MapStamp& s : all) {
+        if (s.note.empty() || s.building()) continue;
+        const auto same = [&](const auto& o) { return o.note == s.note; };
+        if (std::any_of(labels.begin(), labels.end(), same) || std::any_of(out.begin(), out.end(), same)) continue;
+        MapPlace p;
+        p.name = s.note;
+        p.at = {s.x, s.y};
+        p.note = s.note;
+        p.city = s.city;
+        out.push_back(std::move(p));
+    }
+    return out;
+}
+
 std::vector<MapPlace> mergeLabelPlaces(const std::vector<MapPlace>& now, const std::vector<MapPlace>& made,
                                        const std::vector<MapPlace>& fresh) {
     const auto in = [](const std::vector<MapPlace>& list, const MapPlace& p) {
@@ -582,11 +622,15 @@ std::vector<MapPlace> mergeLabelPlaces(const std::vector<MapPlace>& now, const s
     };
     std::vector<MapPlace> out;
     for (const MapPlace& p : now) {
-        if (in(made, p) == made.end()) {
+        const auto was = in(made, p);
+        if (was == made.end()) {
             out.push_back(p); // the user's own
             continue;
         }
-        if (const auto f = in(fresh, p); f != fresh.end()) out.push_back(*f);
+        if (const auto f = in(fresh, p); f != fresh.end()) {
+            out.push_back(*f);
+            if (f->city == was->city) out.back().city = p.city;
+        }
     }
     for (const MapPlace& p : fresh)
         if (in(out, p) == out.end()) out.push_back(p);

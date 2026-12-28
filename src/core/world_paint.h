@@ -30,7 +30,7 @@ enum class Ground {
     Tundra,
     Snow,
     Ice,
-    Volcanic,
+    Ashen,
     Wasteland,
     PineForest,
     MixedWoods,
@@ -55,9 +55,17 @@ enum class Ground {
     PackIce,
     CursedSea,
     GlowingSea,
-    BoilingSea
+    BoilingSea,
+    Cobbles, // for city maps (#263)
+    BeatenEarth,
+    Gardens,
+    LavaField, // the volcanic lands, with Ashen
+    MoltenLava,
+    BurntForest,
+    SulfurSprings
 };
-inline constexpr int kGroundCount = 39;
+inline constexpr int kGroundCount = 46;
+inline constexpr double kLeastTownUnit = 0.3, kMostTownUnit = 12; // of a city map
 struct GroundInfo {
     const char* key; // in the file
     const char* name;
@@ -90,6 +98,10 @@ struct WorldPaint {
         covers;                 // empty until it's painted; bare land is grass, bare water open sea
     std::vector<MapPath> paths; // (#262)
     std::vector<MapRegion> regions;
+
+    // A city map (#263): how many pixels one unit of a building's drawing is, 1.5 feet; 0 on a world map.
+    double townUnit = 0;
+    bool above = false; // its buildings and walls are seen from straight above
 };
 // All sea. Sizes are kept between 64 and 8192 pixels.
 WorldPaint newWorldPaint(int width, int height, std::uint32_t seed);
@@ -116,7 +128,7 @@ std::optional<std::pair<double, double>> seaNear(const WorldPaint& map, double x
 // What shows at a place.
 Ground groundAt(const WorldPaint& map, double x, double y);
 // A small picture of a terrain by itself, for a list of them. RGBA.
-std::vector<std::uint8_t> groundSample(Ground ground, PaintLook look, int width, int height);
+std::vector<std::uint8_t> groundSample(Ground ground, PaintLook look, int width, int height, bool above = false);
 
 // One stroke's undo: only the blocks of data it changed are kept.
 class PaintUndo {

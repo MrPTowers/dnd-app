@@ -15,12 +15,18 @@ constexpr int kFine = 2; // samples across a pixel
 // Seen at a corner, from about 35 degrees above.
 constexpr float kTurn = 0.70710678f, kSinUp = 0.5736f, kCosUp = 0.8192f;
 
+const V kLight = unit({-0.10f, 0.78f, 0.95f});      // from the left, above
+const V kLightAbove = unit({-0.62f, -0.5f, 0.98f}); // from the top left of the picture
+
 // Right, down and towards the viewer.
-V seen(V a) {
-    const float d = (a.x + a.y) * kTurn;
-    return {(a.x - a.y) * kTurn, d * kSinUp - a.z * kCosUp, d * kCosUp + a.z * kSinUp};
-}
-const V kLight = unit({-0.10f, 0.78f, 0.95f}); // from the left, above
+struct Seen {
+    bool above;
+    V operator()(V a) const {
+        if (above) return a;
+        const float d = (a.x + a.y) * kTurn;
+        return {(a.x - a.y) * kTurn, d * kSinUp - a.z * kCosUp, d * kCosUp + a.z * kSinUp};
+    }
+};
 
 struct C {
     float r, g, b;
@@ -317,8 +323,38 @@ C heated(C rock, float heat, C hot, bool parchment) {
 
 } // namespace
 
-Model::Picture Model::draw(float scale, const Finish& f) const {
-    const float k = scale * kFine, margin = 7;
+std::pair<float, float> Model::onPicture(V a, bool above) {
+    const V s = Seen{above}(a);
+    return {s.x, s.y};
+}
+
+Model Model::turned(float by) const {
+    Model out = *this;
+    const float c = std::cos(by), q = std::sin(by);
+    const auto turn = [&](V a) { return V{a.x * c - a.y * q, a.x * q + a.y * c, a.z}; };
+    for (Tri& t : out.tris_)
+        for (Corner& k : t.c) k.at = turn(k.at), k.n = turn(k.n);
+    for (Stroke& t : out.strokes_)
+        for (V& a : t.at) a = turn(a);
+    if (heat_) out.heat_ = [heat = heat_, c, q](V a) { return heat({a.x * c + a.y * q, a.y * c - a.x * q, a.z}); };
+    return out;
+}
+
+Model::Box Model::plan() const {
+    Box b{1e9f, 1e9f, -1e9f, -1e9f};
+    for (const Tri& t : tris_)
+        for (const Corner& c : t.c)
+            b = {std::min(b.x0, c.at.x), std::min(b.y0, c.at.y), std::max(b.x1, c.at.x), std::max(b.y1, c.at.y)};
+    return tris_.empty() ? Box{} : b;
+}
+
+Model::Box Model::bounds(const Finish& f) const {
+    if (f.turn != 0) {
+        Finish straight = f;
+        straight.turn = 0;
+        return turned(f.turn).bounds(straight);
+    }
+    const Seen seen{f.above};
     float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
     for (const Tri& t : tris_)
         for (const Corner& c : t.c) {
@@ -331,10 +367,25 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
                 const V q = seen(a);
                 x0 = std::min(x0, q.x), x1 = std::max(x1, q.x), y0 = std::min(y0, q.y), y1 = std::max(y1, q.y);
             }
-    x0 -= margin, y0 -= margin, x1 += margin, y1 += margin;
+    return {x0 - f.margin, y0 - f.margin, x1 + f.margin, y1 + f.margin};
+}
+
+Model::Picture Model::draw(float scale, const Finish& f) const {
+    if (f.turn != 0) { // turned first, then drawn as it is
+        Finish straight = f;
+        straight.turn = 0;
+        straight.squareTurn = f.turn;
+        return turned(f.turn).draw(scale, straight);
+    }
+    const Seen seen{f.above};
+    const V sun = f.above ? kLightAbove : kLight;
+    const float k = scale * kFine;
+    const auto [minX, minY, maxX, maxY] = bounds(f);
+    const float x0 = minX, y0 = minY, x1 = maxX, y1 = maxY; // C++17's lambdas can't take a structured binding
     Picture out;
     out.w = std::max(1, static_cast<int>(std::ceil((x1 - x0) * scale)));
     out.h = std::max(1, static_cast<int>(std::ceil((y1 - y0) * scale)));
+    out.left = x0, out.top = y0;
     const int w = out.w * kFine, h = out.h * kFine;
     const std::size_t count = static_cast<std::size_t>(w) * static_cast<std::size_t>(h);
     const auto on = [&](V a) {
@@ -382,12 +433,12 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
         }
 
     // Where the light reaches: the same model seen from the light.
-    const V lx = unit(cross({0, 0, 1}, kLight)), ly = cross(kLight, lx);
+    const V lx = unit(cross({0, 0, 1}, sun)), ly = cross(sun, lx);
     constexpr int kMap = 640;
     constexpr float kCell = 0.35f;
     std::vector<float> lit(static_cast<std::size_t>(kMap) * kMap, -1e9f);
     const auto toLight = [&](V a) {
-        return V{dot(a, lx) / kCell + kMap / 2.0f, dot(a, ly) / kCell + kMap / 2.0f, dot(a, kLight)};
+        return V{dot(a, lx) / kCell + kMap / 2.0f, dot(a, ly) / kCell + kMap / 2.0f, dot(a, sun)};
     };
     for (const Tri& t : tris_)
         fill(toLight(t.c[0].at), toLight(t.c[1].at), toLight(t.c[2].at), kMap, kMap,
@@ -564,8 +615,8 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
                     streaks(0.8f, 1.6f, 0.2f);
                     // Dry black strokes running down, mostly where the light doesn't reach.
                     const float crag = paint::fbm(salt + 44, du / 0.9f + dv * 0.1f, dv / 9);
-                    line = std::max(
-                        line, 0.62f * ease(0.63f, 0.71f, crag + 0.16f * (0.6f - std::max(0.0f, dot(d.n, kLight)))));
+                    line = std::max(line,
+                                    0.62f * ease(0.63f, 0.71f, crag + 0.16f * (0.6f - std::max(0.0f, dot(d.n, sun)))));
                     break;
                 }
                 case Stuff::Skin: {
@@ -584,7 +635,7 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
                 const float warm = paint::fbm(seed_ + 52, ux / 8, uy / 8) * 2 - 1;
                 value *= 1 + patch * 0.13f + fleck * 0.13f;
                 c = times(c, C{1 + warm * 0.12f, 1.0f, 1 - warm * 0.14f});
-                const float facing = dot(d.n, kLight), shade = shadowAt({d.x, d.y, d.z}, d.n, 0);
+                const float facing = dot(d.n, sun), shade = shadowAt({d.x, d.y, d.z}, d.n, 0);
                 float light = std::max(0.0f, facing) * (1 - 0.4f * shade);
                 light += (paint::fbm(seed_ + 53, ux / 3, uy / 3) - 0.5f) * 0.16f; // brushed on, no smooth fall-off
                 light = 0.62f * light + 0.38f * ease(0.25f, 0.62f, light);
@@ -595,8 +646,8 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
                     c = times(c, 0.8f + 0.2f * value);
                 else {
                     // Shadows lean to violet brown, lights to warm yellow.
-                    const C cool{0.93f, 0.92f, 1.0f}, sun{1.08f, 1.02f, 0.90f};
-                    c = times(times(c, mix(cool, sun, std::clamp(light * 1.2f, 0.0f, 1.0f))), bright);
+                    const C cool{0.93f, 0.92f, 1.0f}, warmth{1.08f, 1.02f, 0.90f};
+                    c = times(times(c, mix(cool, warmth, std::clamp(light * 1.2f, 0.0f, 1.0f))), bright);
                     c = mix(c, times(rgb(0xffe9bd), 1), std::max(0.0f, bright - 1.02f) * 0.5f);
                 }
                 c = mix(c, C{gray(c) * 1.04f, gray(c), gray(c) * 0.9f}, 0.24f); // earthy, never bright
@@ -608,7 +659,7 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
                         const C own = times(rgb(p.color), 0.55f + g);
                         s = mix(s, {std::min(own.r, 0.93f), std::min(own.g, 0.86f), std::min(own.b, 0.72f)}, 0.32f);
                     }
-                    c = s;
+                    c = p.stuff == Stuff::Water ? times(rgb(0xadb9a6), 0.72f + 0.42f * g) : s;
                 }
                 c = mix(c, f.parchment ? mix(dark, c, 0.3f) : times(c, 0.38f), line);
                 const float shine = glint[i] * (1 - pen[i]) * ease(0.2f, 0.6f, light) * 0.34f;
@@ -672,7 +723,7 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
                 // The spot on the ground that shows here.
                 const float sx = static_cast<float>(x * cell) / k + x0,
                             sy = (static_cast<float>(y * cell) / k + y0) / kSinUp;
-                const V spot{(sx + sy) * kTurn, (sy - sx) * kTurn, 0};
+                const V spot = f.above ? V{sx, sy * kSinUp, 0} : V{(sx + sy) * kTurn, (sy - sx) * kTurn, 0};
                 g[static_cast<std::size_t>(y) * static_cast<std::size_t>(gw) + static_cast<std::size_t>(x)] =
                     shadowAt(spot, {0, 0, 1}, 9);
             }
@@ -706,6 +757,17 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
                 const float a = std::min(0.75f, s * 0.6f * f.ground) * (1 - p[3]);
                 const C c = f.parchment ? rgb(0x5a3a22) : rgb(0x17110c);
                 p[0] += c.r * a, p[1] += c.g * a, p[2] += c.b * a, p[3] += a;
+            }
+    }
+
+    if (f.square > 0) {
+        const float c = std::cos(f.squareTurn), q = std::sin(f.squareTurn);
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+                const float sx = static_cast<float>(x) / k + x0, sy = static_cast<float>(y) / k + y0, up = sy / kSinUp;
+                const V a = f.above ? V{sx, sy, 0} : V{(sx + up) * kTurn, (up - sx) * kTurn, 0};
+                if (std::max(std::fabs(a.x * c + a.y * q), std::fabs(a.y * c - a.x * q)) <= f.square) continue;
+                std::fill_n(rgba.begin() + (static_cast<std::ptrdiff_t>(y) * w + x) * 4, 4, 0.0f);
             }
     }
 

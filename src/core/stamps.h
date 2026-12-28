@@ -19,7 +19,11 @@ struct Stamp {
     Model::Finish finish; // a model's foot and its shade on the ground
     Model::Picture (*paint)(float scale, bool parchment, std::uint32_t color, int variant) = nullptr;
 
-    Model::Picture draw(float scale, bool parchment, std::uint32_t color, int variant) const;
+    // Only models can be seen from above or turned; `turn` is around the upright, in radians (#263).
+    Model::Picture draw(float scale, bool parchment, std::uint32_t color, int variant, bool above = false,
+                        float turn = 0) const;
+    Model::Box bounds(int variant, bool above, float turn) const; // a model's picture
+    Model::Box plan(int variant) const;                           // the ground a model stands on
 };
 
 const std::vector<Stamp>& places();

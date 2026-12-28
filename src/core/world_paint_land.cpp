@@ -173,18 +173,6 @@ Rgb iceGround(const Spot& s) {
     return mix(out, wall, std::clamp(c.half + 0.6f - c.off, 0.0f, 1.0f) * there);
 }
 
-// Ash over old flows of dark rock. Toward its border it's burnt earth, which goes better with whatever is next.
-Rgb volcanicGround(const Spot& s) {
-    const std::uint32_t seed = s.seed;
-    const float x = s.x, y = s.y;
-    const float flow = fbm(seed + 27, x / 44, y / 30);
-    const Rgb ash = mix(s.base(0x4b4440, 0x625953, 0.14f), rgb(0x393331),
-                        ramp(0.50f, 0.66f, flow) * 0.8f * ramp(0.6f, 0.9f, s.amount));
-    const Rgb burnt = lit(rgb(0x6f5c43), 0.94f + 0.12f * s.broad + s.fine * 0.12f);
-    return lit(mix(burnt, ash, ramp(0.34f, 0.74f, s.amount)),
-               1 + (flow - noise(seed + 27, x / 44 + 0.14f, y / 30 + 0.14f)) * 0.18f);
-}
-
 // Dust, with the earth cracked only in a few stretches. The cracks thin out into nothing along the way.
 Rgb wastelandGround(const Spot& s) {
     const std::uint32_t seed = s.seed;
@@ -227,7 +215,6 @@ Rgb paintedGround(Ground ground, std::uint32_t seed, float x, float y, float amo
     case Ground::Tundra: return tundraGround(s);
     case Ground::Snow: return snowGround(s);
     case Ground::Ice: return iceGround(s);
-    case Ground::Volcanic: return volcanicGround(s);
     case Ground::Wasteland: return wastelandGround(s);
     default: return artOf(ground)->ground(s);
     }
@@ -242,7 +229,7 @@ Rgb inkTint(Ground ground) {
     if (const Art* art = artOf(ground)) return rgb(art->tint);
     static constexpr std::array<std::uint32_t, 17> kTints = {0xc9cf95, 0xa9b780, 0x93b07c, 0xe0c983, 0xdccb86, 0xa9ab83,
                                                              0xcfc48f, 0xbfb29a, 0xf0d79c, 0xdca67c, 0xcfcdb4, 0xf6f1e4,
-                                                             0xd5e2e2, 0xa8948a, 0xc4b196, 0xa1b282, 0xa5b481};
+                                                             0xd5e2e2, 0,        0xc4b196, 0xa1b282, 0xa5b481};
     return rgb(kTints[static_cast<std::size_t>(ground)]);
 }
 float inkTexture(Ground ground, std::uint32_t seed, float x, float y) {
@@ -285,10 +272,12 @@ void Piece::grassMark(Canvas& c, const Mark& k) const {
 }
 
 void Piece::dryShadow(Canvas& c, float x, float y, float w) const {
+    if (m_.above) return topShadow(c, x, y, w, w * 0.45f, 0x3a2a18, 0.42f);
     oval(c, x + w * 0.5f, y + 0.2f, w * 1.2f, std::max(1.6f, w * 0.3f), 0x3a2a18, 0.42f, true);
 }
 
 void Piece::dryStone(Canvas& c, float x, float y, float w, float h, std::uint32_t rock, std::uint32_t salt) const {
+    if (m_.above) return topStone(c, x, y, (w + h) * 0.5f, rock, salt, {});
     dryShadow(c, x, y, w);
     const float corner = (unitOf(salt >> 3) - 0.4f) * 0.7f;
     shaded(c, x - w - 1, y - h - 2, x + w + 1, y + 2, rock, [&](float px, float py) {
@@ -303,6 +292,7 @@ void Piece::dryStone(Canvas& c, float x, float y, float w, float h, std::uint32_
 }
 
 void Piece::dryShrub(Canvas& c, float x, float y, float r, std::uint32_t twig, std::uint32_t h) const {
+    if (m_.above) return bareCrown(c, x, y, r * 0.95f, shade(twig, 1.15), 0x3a2a18, h);
     dryShadow(c, x, y, r * 0.7f);
     const int n = 5 + static_cast<int>(h >> 9 & 3);
     for (int i = 0; i < n; ++i) {
@@ -316,6 +306,7 @@ void Piece::dryShrub(Canvas& c, float x, float y, float r, std::uint32_t twig, s
 }
 
 void Piece::dryGrass(Canvas& c, float x, float y, float r, std::uint32_t h) const {
+    if (m_.above) return topTuft(c, x, y, r * 1.15f, 0x6a5a2a, 0xdcc87e, h);
     oval(c, x + r * 0.2f, y, r * 0.95f, std::max(1.3f, r * 0.24f), 0x4a3c1a, 0.28f, true);
     const int n = 5 + static_cast<int>(h >> 11 & 3);
     const float lean = (rollOf(h, 59) - 0.5f) * r * 0.5f;
@@ -332,6 +323,7 @@ void Piece::dryGrass(Canvas& c, float x, float y, float r, std::uint32_t h) cons
 }
 
 void Piece::termiteMound(Canvas& c, float x, float y, float w, float h, std::uint32_t salt) const {
+    if (m_.above) return topHeap(c, x, y, w, 0x9c7a55, salt, 0.35f);
     dryShadow(c, x, y, w);
     const float peak = (unitOf(salt >> 4) - 0.5f) * 0.5f;
     shaded(c, x - w - 1, y - h - 2, x + w + 1, y + 2, 0x9c7a55, [&](float px, float py) {
@@ -475,6 +467,7 @@ void Piece::drawField(Canvas& c, const Field& f) const {
 }
 
 void Piece::haystack(Canvas& c, float x, float y, std::uint32_t h) const {
+    if (m_.above) return topHeap(c, x, y, 3.8f + 1.2f * rollOf(h, 1), 0xc2a252, h, 0.5f);
     const float w = 3.8f + 1.0f * rollOf(h, 1), t = w * (1.45f + 0.4f * rollOf(h, 2));
     footShadow(c, x, y, w * 1.1f);
     shaded(c, x - w - 1, y - t - 1, x + w + 1, y + 1, 0xc2a252, [&](float px, float py) {
@@ -489,6 +482,24 @@ void Piece::haystack(Canvas& c, float x, float y, std::uint32_t h) const {
 }
 
 void Piece::barn(Canvas& c, float x, float y, std::uint32_t h) const {
+    if (m_.above) { // its thatched roof, turned like the fields
+        const float half = 7.5f + 1.5f * rollOf(h, 1), deep = 5.0f;
+        const bool across = rollOf(h, 3) < 0.4f;
+        const float cs = across ? -kPlanSin : kPlanCos, sn = across ? kPlanCos : kPlanSin;
+        oval(c, x + 3, y + 3.4f, half * 1.05f, half * 0.9f, 0x1c2410, 0.55f, true);
+        const float side = -sn * 0.62f + cs * 0.70f; // which way its slopes look
+        shaded(c, x - half - 5, y - half - 5, x + half + 5, y + half + 5, rollOf(h, 2) < 0.6f ? 0x9a7443 : 0x8a5a40,
+               [&](float px, float py) {
+                   const float u = (px - x) * cs + (py - y) * sn, v = (py - y) * cs - (px - x) * sn;
+                   const float in = std::min(half - std::abs(u), deep - std::abs(v)) + (noise(h, u, v) - 0.5f) * 0.6f;
+                   float light =
+                       1.0f - (v > 0 ? 0.26f : -0.26f) * side + (noise(h + 1, u / 1.2f, v / 4) - 0.5f) * 0.24f;
+                   light -= 0.30f * std::clamp(1.0f - std::abs(v), 0.0f, 1.0f); // the ridge
+                   return std::pair{std::clamp(in + 0.5f, 0.0f, 1.0f),
+                                    kEdgeLight + (light - kEdgeLight) * ramp(0.2f, 1.2f, in)};
+               });
+        return;
+    }
     const float w = 7.5f + 1.5f * rollOf(h, 1), wall = 5.2f, roof = 6.4f, gable = 3.4f;
     oval(c, x + w * 0.6f, y + 0.5f, w * 1.3f, 3.6f, 0x1c2410, 0.5f, true);
     const float left = x - w, eave = y - wall;
@@ -611,6 +622,13 @@ void Piece::plot(Canvas& c, const Field& f) const {
 }
 
 void Piece::reeds(Canvas& c, float x, float y, float s, std::uint32_t h) const {
+    if (m_.above) {
+        topTuft(c, x, y, (4.6f + 1.8f * rollOf(h, 3)) * s, 0x2b331a, 0x8b9350, h);
+        for (int i = 0; rollOf(h, 6) >= 0.55f && i < 4; ++i) // cattails
+            oval(c, x + (rollOf(h, 20 + i) - 0.5f) * 7 * s, y + (rollOf(h, 30 + i) - 0.5f) * 7 * s, 1.0f, 1.0f,
+                 0x4a3522, 0.95f);
+        return;
+    }
     const float a = rollOf(h, 2), b = rollOf(h, 3);
     const int count = 4 + static_cast<int>(a * 6.9f);
     const float wide = (1.6f + static_cast<float>(count) * 0.55f) * s, high = (7 + 5 * b) * s;
@@ -629,6 +647,10 @@ void Piece::reeds(Canvas& c, float x, float y, float s, std::uint32_t h) const {
 
 std::pair<float, float> Piece::gnarled(Canvas& c, float x, float y, float high, float wide, bool bare,
                                        std::uint32_t h) const {
+    if (m_.above) {
+        bareCrown(c, x, y, high * 0.55f, 0x76755b, 0x1c2410, h);
+        return {x, y};
+    }
     const float way = rollOf(h, 7) < 0.5f ? -1.0f : 1.0f, bend = way * high * (0.10f + 0.12f * rollOf(h, 8));
     const float mx = x + bend, my = y - high * 0.45f, tx = x + bend * 0.3f, ty = y - high * (bare ? 0.70f : 0.85f);
     for (int pass = 0; pass < 2; ++pass) { // the dark edge, then the wood
@@ -663,6 +685,7 @@ void Piece::swampTree(Canvas& c, float x, float y, const Mark& k) const {
     const auto [tx, ty] = gnarled(c, x, y, high, (bare ? 2.4f + 0.8f * b : 2.0f + 0.5f * b) * s, bare, k.h);
     if (bare) return;
     const std::uint32_t leaf = leafOf(k, 0x52663a, 0x71803f, 0x8f8a52);
+    if (m_.above) return crown(c, x, y, r * 1.35f, leaf, k.h);
     const float way = rollOf(k.h, 13) < 0.5f ? -1.0f : 1.0f;
     // A bough of leaves, wider than high, with moss hanging from its underside.
     const auto bough = [&](float cx, float cy, float rx, float light, int salt) {
@@ -790,6 +813,8 @@ void Piece::swampMark(Canvas& c, const Mark& k) const {
 }
 
 void Piece::dune(Canvas& c, float x, float y, float W, float H, std::uint32_t h) const {
+    if (m_.above)
+        return topDune(c, x, y, W * 0.85f, packed(mix(rgb(0xead29a), rgb(0xf0dcaa), rollOf(h, 25))), 0x8a6a3e, h);
     const float top = -0.05f + 0.38f * rollOf(h, 21), peak = x + top * W;
     const float bend = 0.10f + 0.16f * rollOf(h, 22), drift = -0.42f + 0.40f * rollOf(h, 23);
     const float round = 1.35f + 0.9f * rollOf(h, 24);
@@ -830,6 +855,23 @@ void Piece::dune(Canvas& c, float x, float y, float W, float H, std::uint32_t h)
 }
 
 void Piece::cactus(Canvas& c, float x, float y, float h, std::uint32_t salt) const {
+    if (m_.above) { // ribbed columns, the arms beside the stem
+        const float turn = rollOf(salt, 41) * 6.2831853f;
+        topShadow(c, x, y, 2.6f, h * 0.35f, 0x3a2a18, 0.45f);
+        for (int i = 2; i >= 0; --i) {
+            if (i == 1 && rollOf(salt, 44) >= 0.75f) continue;
+            const float r = i ? 1.9f : 2.9f, out = i ? 4.0f : 0.0f, way = turn + (i == 2 ? 3.4f : 0.0f);
+            const float cx = x + std::cos(way) * out, cy = y + std::sin(way) * out;
+            shaded(c, cx - r - 1, cy - r - 1, cx + r + 1, cy + r + 1, 0x7d8a52, [&](float px, float py) {
+                const float dx = px - cx, dy = py - cy, d = std::sqrt(dx * dx + dy * dy), inside = r - d;
+                const float rib = std::cos(std::atan2(dy, dx) * 7) * ramp(0.3f, 1.0f, d / r);
+                const float light = 1.10f - 0.26f * (dx * 0.62f + dy * 0.7f) / r + 0.20f * rib;
+                return std::pair{std::clamp(inside + 0.7f, 0.0f, 1.0f),
+                                 kEdgeLight + (light - kEdgeLight) * ramp(-0.2f, 0.9f, inside)};
+            });
+        }
+        return;
+    }
     const float left = h * (0.32f + 0.2f * rollOf(salt, 41)), right = h * (0.40f + 0.2f * rollOf(salt, 42));
     const float arm = 2.7f + 0.8f * rollOf(salt, 43), kind = rollOf(salt, 44);
     dryShadow(c, x, y, h * 0.3f);
@@ -877,6 +919,7 @@ void Piece::desertMark(Canvas& c, const Mark& k) const {
 }
 
 void Piece::tower(Canvas& c, float x, float y, float W, float H, std::uint32_t h) const {
+    if (m_.above) return topStone(c, x, y, W * 1.15f, 0xb8805f, h, {0.62f, H * 0.4f, true, 0, 0x3a1e12});
     const float ry = W * 0.20f + 0.5f, scree = 0.26f + 0.14f * rollOf(h, 21), flare = std::min(W * 0.55f, 7.0f) + 1.5f;
     const float corner = 0.05f + 0.4f * rollOf(h, 22), tilt = (rollOf(h, 23) - 0.5f) * 0.12f;
     const std::uint32_t rock = packed(mix(rgb(0xa8785b), rgb(0xb58c6e), rollOf(h, 24)));
@@ -921,6 +964,7 @@ void Piece::tower(Canvas& c, float x, float y, float W, float H, std::uint32_t h
 }
 
 void Piece::spire(Canvas& c, float x, float y, float W, float H, std::uint32_t h) const {
+    if (m_.above) return topStone(c, x, y, W * 1.45f, 0xb8805f, h, {0.35f, H * 0.45f, false, 0, 0x3a1e12});
     const float lean = (rollOf(h, 21) - 0.5f) * 2.4f, hat = rollOf(h, 22) < 0.6f ? 0.45f : 0.0f;
     const std::uint32_t rock = packed(mix(rgb(0xa8785b), rgb(0xb58c6e), rollOf(h, 24)));
     dryShadow(c, x, y, W * 1.8f);
@@ -950,6 +994,14 @@ void Piece::badlandsMark(Canvas& c, const Mark& k) const {
         const float W = (4.5f + 4 * a) * grown, H = (13 + 9 * b) * grown;
         tower(c, x, y, W, H, k.h);
         if (rollOf(k.h, 4) < 0.35f) spire(c, x + way * (W + 7), y + 2, 2.2f * grown, H * 0.55f, k.h + 9);
+    } else if (kind < 0.54f * deep && m_.above) { // spires, in a loose bunch
+        for (int i = 0; i < 3; ++i) {
+            if (i && rollOf(k.h, 40 + i) < 0.3f) continue;
+            const float turn = 6.2831853f * (rollOf(k.h, 44) + 0.3f * static_cast<float>(i)),
+                        out = i ? 8.0f * grown : 0.0f;
+            spire(c, x + std::cos(turn) * out, y + std::sin(turn) * out, (2.0f + 1.8f * rollOf(k.h, 47 + i)) * grown,
+                  14 * grown, k.h + static_cast<std::uint32_t>(i));
+        }
     } else if (kind < 0.54f * deep) { // spires
         const float W = (2.2f + 1.2f * a) * grown, H = (11 + 8 * b) * grown;
         if (a > 0.3f) spire(c, x + way * W * 3, y - 2, W * 0.85f, H * 0.7f, k.h + 3);
@@ -973,6 +1025,7 @@ bool Piece::lies(Ground ground, float x, float y) const {
 
 void Piece::boulder(Canvas& c, float x, float y, float r, std::uint32_t rock, std::uint32_t h, float snow,
                     std::uint32_t shadow) const {
+    if (m_.above) return topStone(c, x, y, r * 1.1f, rock, h, {0.35f, 0, false, snow, shadow});
     const float tall = r * (0.72f + 0.3f * rollOf(h, 60)), my = y - tall * 0.62f;
     const float ridge = (rollOf(h, 61) - 0.35f) * r * 0.7f;
     oval(c, x + r * 0.5f, y + 0.3f, r * 1.3f, std::max(1.5f, r * 0.4f), shadow, 0.5f, true);
@@ -1001,6 +1054,8 @@ void Piece::boulder(Canvas& c, float x, float y, float r, std::uint32_t rock, st
 }
 
 void Piece::coldConifer(Canvas& c, const Mark& k, float w, float h, float bend, bool snow) const {
+    if (m_.above)
+        return coniferCrown(c, k.x, k.y, w * 1.25f, leafOf(k, 0x44604a, 0x5b7050, 0x6c7a58), k.h, snow ? 0.75f : 0.0f);
     const float x = k.x, y = k.y, tiers = std::clamp(h / 4.6f, 2.5f, 5.0f);
     oval(c, x + w * 0.55f, y + 0.4f, w * 1.25f, std::max(1.8f, w * 0.38f), snow ? kColdShadow : 0x262c20, 0.45f, true);
     trunk(c, x, y, 4, 1.5f);
@@ -1031,6 +1086,10 @@ void Piece::coldConifer(Canvas& c, const Mark& k, float w, float h, float bend, 
 }
 
 void Piece::shrub(Canvas& c, float x, float y, float w, std::uint32_t leaf, std::uint32_t h) const {
+    if (m_.above) {
+        crown(c, x + w * 1.1f, y + w * 0.5f, w * 0.6f, shade(leaf, 0.95), h + 1);
+        return crown(c, x, y, w * 0.9f, leaf, h);
+    }
     oval(c, x + w * 0.9f, y + 0.4f, w * 1.6f, 2.2f, 0x262c20, 0.45f, true);
     foliage(c, x + w * 1.45f, y - w * 0.26f, w * 0.55f, w * 0.34f, shade(leaf, 0.92), h + 2, 0.4f);
     foliage(c, x + w * 0.75f, y - w * 0.45f, w * 0.75f, w * 0.52f, shade(leaf, 0.97), h + 1, 0.35f);
@@ -1057,9 +1116,14 @@ void Piece::tundraMark(Canvas& c, const Mark& k) const {
 }
 
 void Piece::snowDrift(Canvas& c, const Mark& k) const {
+    if (m_.above) return topDune(c, k.x, k.y, 12 + 16 * rollOf(k.h, 2) * rollOf(k.h, 2), 0xfbfdff, 0x7d9dba, k.h);
+    drift(c, k, {0xf6f9fa, 0xa3bfd8, 0x58789a, 0x7d9dba});
+}
+
+void Piece::drift(Canvas& c, const Mark& k, const DriftColors& colors) const {
     const float a = rollOf(k.h, 2), b = rollOf(k.h, 3), x = k.x, y = k.y;
     const float W = 14 + 20 * a * a, H = W * (0.24f + 0.10f * b), crest = 0.05f + 0.35f * rollOf(k.h, 4);
-    oval(c, x + W * 0.45f, y - 0.2f, W * 0.95f, W * 0.17f, 0x7d9dba, 0.45f, true);
+    oval(c, x + W * 0.45f, y - 0.2f, W * 0.95f, W * 0.17f, colors.shadow, 0.45f, true);
     // How far under the drift's top a spot is, and how much of the drift is there.
     const auto at = [&](float px, float py) {
         const float s = (px - x) / W, e = s < crest ? (crest - s) / (crest + 1) : (s - crest) / (1 - crest);
@@ -1070,13 +1134,13 @@ void Piece::snowDrift(Canvas& c, const Mark& k) const {
                                     ramp(-2.5f, 3, y - py + (noise(k.h + 5, px / 6, 3) - 0.5f) * 3)};
     };
     const float x0 = x - W, x1 = x + W, y0 = y - H - 2, y1 = y + 4;
-    shape(c, x0, y0, x1, y1, 0xf6f9fa, [&](float px, float py) { return at(px, py).second; });
-    shape(c, x0, y0, x1, y1, 0xa3bfd8, [&](float px, float py) { // the lee, from the crest down toward the viewer
+    shape(c, x0, y0, x1, y1, colors.top, [&](float px, float py) { return at(px, py).second; });
+    shape(c, x0, y0, x1, y1, colors.lee, [&](float px, float py) { // the lee, from the crest down toward the viewer
         const float s = (px - x) / W, down = 1 - (y - py) / H;
         const float bend = crest - 0.28f * down + (noise(k.h + 6, py / 3, 2) - 0.5f) * 0.12f;
         return at(px, py).second * 0.85f * ramp(bend - 0.05f, bend + 0.10f, s) * ramp(1.15f, 0.1f, s);
     });
-    shape(c, x0, y0, x1, y1, 0x58789a, [&](float px, float py) { // its thin edge
+    shape(c, x0, y0, x1, y1, colors.edge, [&](float px, float py) { // its thin edge
         const auto [under, cover] = at(px, py);
         return cover * 0.8f * ramp(1.7f, 0.5f, under) * ramp(0.95f, 0.45f, std::abs(px - x) / W);
     });
@@ -1102,6 +1166,7 @@ void Piece::snowMark(Canvas& c, const Mark& k) const {
 }
 
 void Piece::iceBlock(Canvas& c, float x, float y, float w, float h, std::uint32_t id) const {
+    if (m_.above) return topStone(c, x, y, w * 1.3f, 0xb4d3e4, id, {0.45f, h * 0.3f, false, 0, kColdShadow});
     const auto roll = [&](int n) { return rollOf(id, n) - 0.5f; };
     const float mid = x + w * 0.5f * roll(1), lean = w * 0.5f * roll(2), deep = w * 0.38f;
     using P = std::pair<float, float>;
@@ -1161,97 +1226,6 @@ bool Piece::aloneIn(const Mark& k) const {
     return true;
 }
 
-void Piece::lava(Canvas& c, const Mark& k, float x, float y, float foot, float way, float width, float length) const {
-    struct Bend {
-        float x, y, width;
-    };
-    std::vector<Bend> path{{x, y, width * 0.7f}};
-    constexpr float kStep = 2.5f;
-    float left = 1; // how much of the terrain there still was at its scarcest
-    for (float gone = 0; gone < length; gone += kStep) {
-        const float turn = noise(k.h + 21, gone / 6, 4) - 0.5f;
-        const bool slope = y < foot;
-        x += kStep * (slope ? way * 0.25f + turn * 1.5f : way * 0.75f + turn * 1.1f);
-        y += kStep * (slope ? 0.95f : 0.32f + turn * 2.1f);
-        if (std::abs(x - k.x) > 42 || std::abs(y - k.y) > 42) break;
-        Weights w;
-        Weights plain;
-        weightsAt(x, y, w, plain);
-        left = std::min({left, plain[static_cast<std::size_t>(k.ground)], ramp(8, 24, coastAt(x, y))});
-        const float swell = 0.55f + 0.9f * noise(k.h + 22, gone / 5, 1);
-        const float now = width * swell * (1 - gone / length * 0.75f) * ramp(0.62f, 0.86f, left);
-        if (now < 0.45f) break;
-        path.push_back({x, y, now});
-    }
-    const auto pass = [&](std::uint32_t color, float more, float share, std::size_t end) {
-        for (std::size_t i = 1; i < end; ++i)
-            line(c, path[i - 1].x, path[i - 1].y, path[i].x, path[i].y, path[i].width * share + more, color, 1);
-    };
-    pass(0x241c1a, 1.9f, 1, path.size());
-    pass(0x9c4420, 0, 1, path.size());
-    pass(0xd67c34, -0.4f, 0.5f, path.size() * 3 / 5);
-}
-
-void Piece::volcano(Canvas& c, const Mark& k, float W, float H, float mouth, bool hot) const {
-    const float x = k.x, y = k.y, top = y - H, bowl = std::max(1.3f, mouth * 0.36f);
-    const float mid = x + (rollOf(k.h, 4) - 0.5f) * W * 0.3f;
-    const float tip = (rollOf(k.h, 5) - 0.5f) * 0.3f; // the crater's rim is higher on one side
-    const auto stands = [&](float px) {
-        const float dx = px - mid, rim = std::abs(dx) / mouth;
-        const float jag = (noise(k.h, px / 2.6f, 1) - 0.5f) * 2.6f;
-        if (rim < 1) return H + bowl * std::sqrt(1 - rim * rim) + dx * tip + jag * 0.5f;
-        const float reach = (dx < 0 ? mid - x + W : x + W - mid) - mouth;
-        const float t = std::min(1.0f, (std::abs(dx) - mouth) / reach);
-        return (H + (dx < 0 ? -mouth : mouth) * tip) * std::pow(1 - t, 1.45f) + jag * std::min(1.0f, 2.5f * (1 - t));
-    };
-    oval(c, x + W * 0.45f, y - 0.3f, W * 1.05f, W * 0.24f, 0x14100f, 0.5f, true);
-    const float slant = (rollOf(k.h, 6) - 0.2f) * W * 0.4f, turns = 1.7f + 0.9f * rollOf(k.h, 7);
-    const auto ridgeAt = [&](float py) {
-        const float down = std::clamp((py - top) / H, 0.0f, 1.0f);
-        return mid + mouth * 0.25f + slant * down + (noise(k.h + 2, py / 5, 2) - 0.5f) * 5 * std::min(1.0f, down * 3);
-    };
-    const auto side = [&](bool lit, std::uint32_t rock) {
-        shaded(c, x - W * 1.05f, top - bowl - 4, x + W * 1.05f, y + 4, rock, [&](float px, float py) {
-            const float s = std::abs(px - x) / W;
-            if (s >= 1) return std::pair{0.0f, 0.0f};
-            const float up = y - py, inside = (stands(px) - up) * 0.62f;
-            float cover = std::clamp(inside + 0.5f, 0.0f, 1.0f) *
-                          ramp(-3.0f, 3.0f, up + (noise(k.h + 5, px / 4, 3) - 0.5f) * 4) * ramp(1.0f, 0.88f, s);
-            const float across = px - ridgeAt(py);
-            if (lit) cover *= std::clamp(0.5f - across, 0.0f, 1.0f);
-            if (cover <= 0) return std::pair{0.0f, 0.0f};
-            // Gullies fan out from the crater.
-            const float down = std::clamp((py - top) / H, 0.05f, 1.0f);
-            const float fan = std::abs(across) / (mouth + (W - mouth) * down) * turns +
-                              (noise(k.h + 7, px / 8, py / 9) - 0.5f) * 0.8f;
-            const float flank = fan - std::floor(fan);
-            const float gully = ramp(0.18f, 0.03f, flank) * ramp(0.12f, 0.35f, down) * (fan > 0.9f ? 0.32f : 0);
-            const float grain = (noise(k.h + 9, px / 1.7f, py / 2.4f) - 0.5f) * 0.16f;
-            float light = (lit ? 1.18f - 0.28f * flank : 0.80f + 0.18f * flank) + grain - gully - 0.08f * down;
-            light -= 0.25f * std::clamp(1.0f - std::abs(across), 0.0f, 1.0f);
-            return std::pair{cover, kEdgeLight + (light - kEdgeLight) * ramp(0.4f, 1.6f, inside)};
-        });
-    };
-    const float warm = rollOf(k.h, 8);
-    side(false, packed(mix(rgb(0x544843), rgb(0x4f4948), warm)));
-    side(true, packed(mix(rgb(0x7f6f64), rgb(0x776e69), warm)));
-    // Into the crater: its far wall, and the glow deep in it.
-    oval(c, mid, top, mouth - 0.6f, bowl, 0x1d1615, 1);
-    if (hot) {
-        oval(c, mid, top + bowl * 0.15f, mouth * 0.72f, bowl * 0.7f, 0xb04c20, 1);
-        oval(c, mid - mouth * 0.1f, top + bowl * 0.3f, mouth * 0.42f, std::max(0.7f, bowl * 0.36f), 0xe08c3c, 1);
-    }
-}
-
-void Piece::smoke(Canvas& c, const Mark& k, float x, float y, float height) const {
-    constexpr int kPuffs = 14;
-    for (int i = 0; i < kPuffs; ++i) {
-        const float t = static_cast<float>(i) / (kPuffs - 1), r = 1.5f + 2.6f * t;
-        const float drift = t * t * height * 0.55f + (noise(k.h + 31, t * 3.2f, 6) - 0.5f) * 5 * t;
-        oval(c, x + drift, y - t * height, r, r * 0.9f, 0xa89f99, 0.55f * (1 - t * 0.85f), true);
-    }
-}
-
 void Piece::shard(Canvas& c, float x, float y, float w, float h, float lean, std::uint32_t rock,
                   std::uint32_t salt) const {
     const float tip = x + lean, cut = 0.10f + 0.16f * rollOf(salt, 1), fold = (rollOf(salt, 2) - 0.35f) * w * 0.8f;
@@ -1273,6 +1247,7 @@ void Piece::shard(Canvas& c, float x, float y, float w, float h, float lean, std
 }
 
 void Piece::shards(Canvas& c, const Mark& k, float w, float h, std::uint32_t rock) const {
+    if (m_.above) return topShards(c, k.x, k.y, w + h * 0.55f, rock, k.h);
     const float way = rollOf(k.h, 13) < 0.5f ? -1.0f : 1.0f, many = rollOf(k.h, 14), x = k.x, y = k.y;
     footShadow(c, x, y, w * 1.5f);
     if (many > 0.3f) shard(c, x + way * w * 1.15f, y - 0.8f, w * 0.75f, h * 0.68f, way * w * 0.5f, rock, k.h + 1);
@@ -1282,6 +1257,7 @@ void Piece::shards(Canvas& c, const Mark& k, float w, float h, std::uint32_t roc
 }
 
 void Piece::stump(Canvas& c, const Mark& k, float w, float h, std::uint32_t wood) const {
+    if (m_.above) return topStump(c, k.x, k.y, w * 1.15f, wood, k.h);
     const float x = k.x, y = k.y, lean = (rollOf(k.h, 15) - 0.5f) * 0.4f, high = rollOf(k.h, 16);
     footShadow(c, x, y, w * 1.6f);
     shaded(c, x - w * 2 - h * 0.3f, y - h * 1.2f - 1, x + w * 2 + h * 0.3f, y + 2, wood, [&](float px, float py) {
@@ -1296,35 +1272,10 @@ void Piece::stump(Canvas& c, const Mark& k, float w, float h, std::uint32_t wood
     });
 }
 
-void Piece::volcanicMark(Canvas& c, const Mark& k) const {
-    const float kind = rollOf(k.h, 1), a = rollOf(k.h, 2), b = rollOf(k.h, 3), s = k.size;
-    const float way = rollOf(k.h, 10) < 0.5f ? -1.0f : 1.0f;
-    const float slide = (rollOf(k.h, 4) - 0.5f) * 0.3f; // how far off its middle a volcano's crater is
-    if (kind < 0.17f && s > 0.95f) {
-        const float W = (17 + 9 * a) * s, H = (19 + 12 * b) * s, mouth = W * (0.16f + 0.07f * a);
-        const bool hot = rollOf(k.h, 11) < 0.75f;
-        volcano(c, k, W, H, mouth, hot);
-        const float mid = k.x + slide * W;
-        if (hot) lava(c, k, mid + way * mouth * 0.3f, k.y - H + mouth * 0.36f, k.y + 1, way, 2.0f, H + 26 + 18 * b);
-        smoke(c, k, mid, k.y - H - 1, 14 * s);
-    } else if ((kind < 0.42f && s > 0.85f) || aloneIn(k)) { // a vent, low and wide open
-        const float W = (8.5f + 5 * a) * s, H = (6 + 6 * b) * s, mouth = W * (0.25f + 0.08f * b);
-        const bool alone = kind >= 0.42f, hot = alone || rollOf(k.h, 11) < 0.5f;
-        volcano(c, k, W, H, mouth, hot);
-        const float mid = k.x + slide * W;
-        if (hot && !alone && b > 0.62f && s > 0.9f)
-            lava(c, k, mid + way * mouth * 0.3f, k.y - H + mouth * 0.36f, k.y + 1, way, 1.5f, H + 16 + 14 * a);
-        if (alone || !hot) smoke(c, k, mid, k.y - H - 0.5f, 9 * s);
-    } else if (s < 0.8f || fbm(m_.seed + 34, k.x / 36, k.y / 36) < 0.44f) {
-        return; // the small things stand in groups, and not out on the next terrain
-    } else if (kind < 0.80f) {
-        shards(c, k, (3.0f + 2.4f * a) * s, (6 + 8 * b) * s, a < 0.5f ? 0x655b57 : 0x6e625a);
-    } else {
-        stump(c, k, (1.8f + 0.7f * a) * s, (5 + 5 * b) * s, 0x5e4c40);
-    }
-}
-
 void Piece::deadTree(Canvas& c, const Mark& k) const {
+    if (m_.above)
+        return bareCrown(c, k.x, k.y, (8 + 5.5f * rollOf(k.h, 2)) * k.size,
+                         packed(mix(rgb(0x7a6852), rgb(0x8f816c), rollOf(k.h, 6))), 0x2c2419, k.h);
     const float a = rollOf(k.h, 2), b = rollOf(k.h, 3), s = k.size, h = (14 + 11 * a) * s,
                 thick = (2.1f + 1.0f * b) * s;
     struct Limb {
@@ -1365,6 +1316,7 @@ void Piece::deadTree(Canvas& c, const Mark& k) const {
 }
 
 void Piece::boulder(Canvas& c, float x, float y, float rx, float ry, std::uint32_t rock, std::uint32_t salt) const {
+    if (m_.above) return topStone(c, x, y, (rx + ry) * 0.5f, rock, salt, {});
     const float mid = y - ry * 0.72f, fold = (rollOf(salt, 1) - 0.3f) * 0.6f;
     shaded(c, x - rx * 1.25f - 1, mid - ry * 1.25f - 1, x + rx * 1.25f + 1, y + 2, rock, [&](float px, float py) {
         const float dx = (px - x) / rx, dy = (py - mid) / ry, d = std::sqrt(dx * dx + dy * dy) + 0.001f;
@@ -1380,6 +1332,29 @@ void Piece::boulder(Canvas& c, float x, float y, float rx, float ry, std::uint32
 }
 
 void Piece::ribs(Canvas& c, const Mark& k) const {
+    if (m_.above) { // a spine, and ribs out to both sides of it
+        const float turn = rollOf(k.h, 13) * 6.2831853f, cs = std::cos(turn), sn = std::sin(turn), s = k.size * 9;
+        topShadow(c, k.x, k.y, s * 0.8f, 2, 0x2a2014, 0.4f);
+        for (int pass = 0; pass < 2; ++pass) {
+            const float more = pass == 0 ? 1.6f : 0.0f;
+            const std::uint32_t color = pass == 0 ? 0x352b1f : 0xcbbfa2;
+            const auto bone = [&](float u0, float v0, float u1, float v1, float wide) {
+                line(c, k.x + (u0 * cs - v0 * sn) * s, k.y + (u0 * sn + v0 * cs) * s, k.x + (u1 * cs - v1 * sn) * s,
+                     k.y + (u1 * sn + v1 * cs) * s, wide + more, color, 1);
+            };
+            bone(-1.1f, 0, 1.1f, 0, 1.5f);
+            for (int i = 0; i < 6; ++i) {
+                const float u = -0.8f + 0.3f * static_cast<float>(i),
+                            len = 0.55f * std::sin(0.6f + 0.42f * static_cast<float>(i));
+                for (const float side : {-1.0f, 1.0f}) {
+                    if (rollOf(k.h, 20 + i * 2 + (side > 0)) < 0.18f) continue;
+                    bone(u, 0, u - 0.05f, side * len * 0.6f, 1.2f);
+                    bone(u - 0.05f, side * len * 0.6f, u - 0.18f, side * len, 0.9f);
+                }
+            }
+        }
+        return;
+    }
     const float s = k.size, way = rollOf(k.h, 13) < 0.5f ? -1.0f : 1.0f;
     const int many = 4 + static_cast<int>(rollOf(k.h, 14) * 2.99f);
     const float gap = 3.4f * s, start = -static_cast<float>(many - 1) / 2;
@@ -1425,6 +1400,8 @@ void Piece::wastelandMark(Canvas& c, const Mark& k) const {
         shards(c, k, (3.4f + 2 * a) * s, (4.5f + 5 * b) * s, rock);
     } else if (kind < 0.87f && s > 0.9f) {
         ribs(c, k);
+    } else if (m_.above) {
+        topTuft(c, k.x, k.y, (2.4f + 1.4f * a) * s, 0x4a3f2c, 0x7a6a4a, k.h);
     } else { // dry stalks
         for (int i = -2; i <= 2; ++i) {
             const float at = static_cast<float>(i);

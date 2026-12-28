@@ -24,7 +24,7 @@ using Line = std::vector<V>;
 // A smooth line through the points.
 Line bend(const Line& through, int steps = 8);
 
-enum class Stuff { Plain, Stone, Plaster, Tiles, Thatch, Wood, Cloth, Rock, Skin, Web, Leaf, Dark };
+enum class Stuff { Plain, Stone, Plaster, Tiles, Thatch, Wood, Cloth, Rock, Skin, Web, Leaf, Dark, Water };
 
 struct Paint {
     Stuff stuff = Stuff::Plain;
@@ -63,16 +63,29 @@ public:
     struct Picture {
         int w = 0, h = 0;
         std::vector<std::uint8_t> rgba; // not premultiplied
+        float left = 0, top = 0;        // its top left corner, in units from the model's (0, 0, 0)
     };
     struct Finish {
         bool parchment = false;
-        float melt = 0;   // the foot fades into the ground over this height
-        float ground = 1; // how strong the shade on the ground is
-        float line = 1;   // how thick the ink is
-        float deep = 0;   // in water: what lies below 0 still shows, fainter down to this depth
-        float detail = 1; // how many lines and flecks are on the surfaces: less for small, simple pieces
+        float melt = 0;     // the foot fades into the ground over this height
+        float ground = 1;   // how strong the shade on the ground is
+        float line = 1;     // how thick the ink is
+        float deep = 0;     // in water: what lies below 0 still shows, fainter down to this depth
+        float detail = 1;   // how many lines and flecks are on the surfaces: less for small, simple pieces
+        float margin = 7;   // room around the model, for its shade on the ground
+        bool above = false; // seen from straight above instead of at a corner (#263)
+        float square = 0;   // nothing outside this far from the middle, so pieces that join have open ends; 0: no limit
+        float turn = 0;     // the whole model around the upright, before it's looked at; the light stays where it is
+        float squareTurn = 0; // set while drawing: how far the square is turned
     };
     Picture draw(float scale, const Finish& f) const;
+    struct Box {
+        float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+    };
+    Box bounds(const Finish& f) const; // what `draw` would fill, in units from the model's (0, 0, 0)
+    Box plan() const;                  // the ground it stands on or over, x and y as the model's own
+    // Where a place in the model is on the picture, in units from the model's (0, 0, 0): right and down.
+    static std::pair<float, float> onPicture(V a, bool above);
 
 private:
     struct Corner {
@@ -90,6 +103,7 @@ private:
         std::uint32_t color;
     };
     V place(V a) const;
+    Model turned(float by) const;
     void tri(Corner a, Corner b, Corner c, Paint p, bool smooth);
 
     std::uint32_t seed_;

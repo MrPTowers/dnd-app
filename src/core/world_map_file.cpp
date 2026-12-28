@@ -103,6 +103,13 @@ nlohmann::json stampJson(const MapStamp& s) {
     if (!s.text.empty()) j["text"] = s.text;
     if (!s.font.empty()) j["font"] = s.font;
     if (s.textColor) j["textColor"] = *s.textColor;
+    if (!s.name.empty()) j["name"] = s.name;
+    if (!s.note.empty()) j["note"] = s.note;
+    if (!s.city.empty()) j["city"] = s.city;
+    if (s.showName) j["showName"] = true;
+    if (s.number > 0) j["number"] = s.number;
+    if (s.hidden) j["hidden"] = true;
+    if (s.columns > 1) j["columns"] = s.columns;
     return j;
 }
 
@@ -123,6 +130,13 @@ MapStamp readStamp(const nlohmann::json& j) {
     s.text = j.value("text", "");
     s.font = j.value("font", "");
     if (j.contains("textColor")) s.textColor = j.at("textColor").get<std::uint32_t>() & 0xffffff;
+    s.name = j.value("name", "");
+    s.note = j.value("note", "");
+    s.city = j.value("city", "");
+    s.showName = j.value("showName", false);
+    s.number = std::max(0, j.value("number", 0));
+    s.hidden = j.value("hidden", false);
+    s.columns = std::clamp(j.value("columns", 1), 1, kMostColumns);
     return s;
 }
 
@@ -133,6 +147,7 @@ nlohmann::json labelJson(const MapLabel& l) {
     if (l.color) j["color"] = *l.color;
     if (l.outline) j["outline"] = *l.outline;
     if (!l.note.empty()) j["note"] = l.note;
+    if (!l.city.empty()) j["city"] = l.city;
     return j;
 }
 
@@ -149,6 +164,7 @@ MapLabel readLabel(const nlohmann::json& j) {
     l.turn = j.value("turn", 0.0);
     l.outlineWide = std::clamp(j.value("outlineWide", 5), 0, kWidestOutline);
     l.note = j.value("note", "");
+    l.city = j.value("city", "");
     if (j.contains("color")) l.color = j.at("color").get<std::uint32_t>() & 0xffffff;
     if (j.contains("outline")) l.outline = j.at("outline").get<std::uint32_t>() & 0xffffff;
     return l;
@@ -232,6 +248,7 @@ std::string serializeWorldMap(const WorldMapFile& map) {
     head["coast"] = m.coast == CoastStyle::Ripples ? "ripples" : m.coast == CoastStyle::Plain ? "plain" : "glow";
     head["rough"] = m.rough;
     head["blend"] = m.blend;
+    if (m.townUnit > 0) head["city"] = {{"view", m.above ? "above" : "corner"}, {"unit", m.townUnit}};
     if (map.scale.valid()) head["scale"] = {{"perPixel", map.scale.unitsPerPixel}, {"unit", map.scale.unit}};
     if (!map.guide.image.empty())
         head["guide"] = {{"image", map.guide.image},
@@ -241,7 +258,9 @@ std::string serializeWorldMap(const WorldMapFile& map) {
                          {"opacity", map.guide.opacity},
                          {"visible", map.guide.visible}};
     if (!map.image.empty()) head["image"] = map.image;
+    if (!map.playersImage.empty()) head["playersImage"] = map.playersImage;
     if (!map.note.empty()) head["note"] = map.note;
+    if (!map.town.empty()) head["town"] = map.town;
     if (!map.filled.empty()) head["filled"] = gridJson(map.filled);
     if (!map.stamps.empty()) {
         auto& all = head["stamps"] = nlohmann::json::array();
@@ -261,7 +280,10 @@ std::string serializeWorldMap(const WorldMapFile& map) {
     }
     if (!map.placed.empty()) {
         auto& all = head["placed"] = nlohmann::json::array();
-        for (const MapPlace& p : map.placed) all.push_back({{"name", p.name}, {"note", p.note}});
+        for (const MapPlace& p : map.placed) {
+            all.push_back({{"name", p.name}, {"note", p.note}});
+            if (!p.city.empty()) all.back()["city"] = p.city;
+        }
     }
     if (map.border.style >= 0) head["border"] = {{"style", map.border.style}, {"color", map.border.color}};
     std::string raw;
@@ -305,6 +327,10 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
         map.paint.blend = std::clamp(head.value("blend", 0.75), 0.0, 1.0);
         if (const auto it = head.find("scale"); it != head.end())
             map.scale = {it->value("perPixel", 0.0), it->value("unit", "mi")};
+        if (const auto it = head.find("city"); it != head.end()) {
+            map.paint.above = it->value("view", "") == "above";
+            map.paint.townUnit = std::clamp(it->value("unit", 3.0), kLeastTownUnit, kMostTownUnit);
+        }
         if (const auto it = head.find("guide"); it != head.end()) {
             map.guide.image = it->value("image", "");
             map.guide.x = it->value("x", 0.0);
@@ -314,13 +340,19 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
             map.guide.visible = it->value("visible", true);
         }
         map.image = head.value("image", "");
+        map.playersImage = head.value("playersImage", "");
         map.note = head.value("note", "");
+        map.town = head.value("town", "");
         if (const auto it = head.find("filled"); it != head.end()) {
             map.filled.cell = it->value("cell", 0);
             map.filled.rows = it->value("rows", std::vector<std::string>{});
         }
         if (const auto it = head.find("stamps"); it != head.end() && !headOnly)
-            for (const auto& j : *it) map.stamps.push_back(readStamp(j));
+            for (const auto& j : *it) {
+                map.stamps.push_back(readStamp(j));
+                if (map.stamps.back().building()) measureBuilding(map.stamps.back(), map.paint.above);
+            }
+        tidyNumbers(map.stamps, map.paint);
         if (const auto it = head.find("labels"); it != head.end() && !headOnly)
             for (const auto& j : *it) map.labels.push_back(readLabel(j));
         if (const auto it = head.find("paths"); it != head.end() && !headOnly)
@@ -329,7 +361,10 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
         if (const auto it = head.find("regions"); it != head.end() && !headOnly)
             for (const auto& j : *it) map.paint.regions.push_back(readRegion(j));
         if (const auto it = head.find("placed"); it != head.end())
-            for (const auto& j : *it) map.placed.push_back({j.value("name", ""), {}, j.value("note", "")});
+            for (const auto& j : *it) {
+                map.placed.push_back({j.value("name", ""), {}, j.value("note", "")});
+                map.placed.back().city = j.value("city", "");
+            }
         if (const auto it = head.find("border"); it != head.end())
             map.border = {it->value("style", -1), it->value("color", map.border.color) & 0xffffff};
         const auto& shot = head.at("preview");
@@ -350,7 +385,8 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
         const std::size_t cells = map.paint.land.size();
         std::size_t at = 0;
         if (!unpackLayer(*raw, at, map.paint.land, cells)) return std::nullopt;
-        for (const std::string key : head.at("layers")) {
+        for (std::string key : head.at("layers")) {
+            if (key == "volcanic") key = "ashen"; // what it was called at first
             std::vector<std::uint8_t> cover;
             if (!unpackLayer(*raw, at, cover, cells)) return std::nullopt;
             for (int g = 0; g < kGroundCount; ++g) // one this version doesn't know is left out
@@ -370,6 +406,11 @@ std::pair<int, int> worldMapPixels(MapSize size, MapShape shape) {
     return shape == MapShape::Wide ? std::pair{side, other} : std::pair{other, side};
 }
 
+double townUnit(const MapScale& scale) {
+    if (!scale.valid()) return 0;
+    return std::clamp(1.5 / (scale.miles(1) * 5280), kLeastTownUnit, kMostTownUnit);
+}
+
 Terrain travelTerrain(Ground ground) {
     if (groundInfo(ground).sea) return Terrain::Sea;
     switch (ground) {
@@ -380,12 +421,14 @@ Terrain travelTerrain(Ground ground) {
     case Ground::AutumnForest:
     case Ground::EnchantedForest:
     case Ground::DeadForest:
+    case Ground::BurntForest:
     case Ground::GiantMushrooms: return Terrain::Forest;
     case Ground::Hills:
+    case Ground::LavaField:
     case Ground::Badlands: return Terrain::Hills;
     case Ground::Rock:
     case Ground::SnowyMountains:
-    case Ground::Volcanic: return Terrain::Mountains;
+    case Ground::MoltenLava: return Terrain::Mountains;
     case Ground::Swamp:
     case Ground::Mangrove: return Terrain::Swamp;
     case Ground::Desert:

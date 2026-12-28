@@ -93,6 +93,8 @@ TEST(world_paint_ground_at) {
     CHECK(dnd::groundAt(m, 300, 260) == Ground::Forest && dnd::groundAt(m, 500, 300) == Ground::Grass);
     CHECK(dnd::groundAt(m, 720, 80) == Ground::KelpForest && dnd::groundAt(m, -5, 9999) == Ground::OpenSea);
     CHECK(dnd::groundSample(Ground::Hills, dnd::PaintLook::Painted, 60, 40).size() == 60 * 40 * 4);
+    for (const auto look : {dnd::PaintLook::Painted, dnd::PaintLook::Ink}) // and as seen from above
+        CHECK(dnd::groundSample(Ground::Ashen, look, 120, 90, true) != dnd::groundSample(Ground::Ashen, look, 120, 90));
 }
 
 TEST(world_map_scale_in_note) {
@@ -130,10 +132,45 @@ TEST(world_paint_live_draws_what_changed) {
     CHECK(settle() == 12 && shown == dnd::drawWorldPaint(m, all));
     dnd::PaintBrush b;
     b.radius = 20;
-    live.changed(m, dnd::paintGround(m, 380, 380, Ground::Volcanic, b)); // a new layer, in a few tiles only
+    live.changed(m, dnd::paintGround(m, 380, 380, Ground::Ashen, b)); // a new layer, in a few tiles only
     live.changed(m, dnd::paintLand(m, 380, 480, 30));
     CHECK(settle() < 12 && shown == dnd::drawWorldPaint(m, all));
     m.look = dnd::PaintLook::Ink;
     live.restyle(m);
     CHECK(settle() >= 12 && shown == dnd::drawWorldPaint(m, all));
+}
+
+TEST(world_map_file_opens_volcanic_as_ashen) {
+    dnd::WorldMapFile map;
+    map.paint = dnd::newWorldPaint(400, 300, 1);
+    dnd::paintLand(map.paint, 200, 150, 140);
+    dnd::PaintBrush b;
+    b.radius = 80;
+    dnd::paintGround(map.paint, 200, 150, Ground::Ashen, b);
+    std::string bytes = dnd::serializeWorldMap(map);
+    const auto at = bytes.find("\"ashen\"");
+    CHECK(at != std::string::npos);
+    bytes.replace(at, 7, "\"volcanic\"");
+    const auto back = dnd::parseWorldMap(bytes);
+    CHECK(back && back->paint.covers == map.paint.covers && dnd::groundAt(back->paint, 200, 150) == Ground::Ashen);
+}
+
+TEST(world_map_file_keeps_a_city) {
+    dnd::WorldMapFile map;
+    map.paint = dnd::newWorldPaint(400, 300, 1);
+    map.scale = {0.5, "ft"};
+    map.paint.townUnit = dnd::townUnit(map.scale);
+    map.paint.above = true;
+    CHECK(std::abs(map.paint.townUnit - 3) < 1e-6);
+    CHECK(std::abs(dnd::townUnit({0.3048 * 0.5, "m"}) - 3) < 0.001);
+    CHECK(dnd::townUnit({}) == 0);
+    dnd::MapPath square = dnd::newPath(dnd::PathKind::CobbleSquare);
+    square.points = {{10, 10}, {60, 10}, {60, 60}};
+    map.paint.paths = {square};
+    const auto back = dnd::parseWorldMap(dnd::serializeWorldMap(map));
+    CHECK(back && back->paint.above && back->paint.townUnit == map.paint.townUnit);
+    CHECK(back && back->paint.paths == map.paint.paths);
+    map.paint.townUnit = 0; // a world map
+    const auto world = dnd::parseWorldMap(dnd::serializeWorldMap(map));
+    CHECK(world && world->paint.townUnit == 0 && !world->paint.above);
 }

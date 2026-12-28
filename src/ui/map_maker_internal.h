@@ -4,10 +4,13 @@
 // editor's frame, map_maker_canvas.cpp the map and what the mouse does on it, map_maker_panel.cpp the tools and their
 // options, map_maker_store.cpp keeps the files. The stamps (#261): map_maker_stamps.cpp on the map,
 // map_maker_stamp_panel.cpp their list and options. The labels: map_maker_labels.cpp and map_maker_label_panel.cpp.
-// Paths and regions (#262): map_maker_paths.cpp and map_maker_path_panel.cpp.
+// Paths and regions (#262), and the streets of city maps (#263): map_maker_paths.cpp and map_maker_path_panel.cpp.
+// Their buildings: map_maker_buildings.cpp and map_maker_building_panel.cpp; their names, numbers and the list of them:
+// map_maker_names.cpp. The towns of world maps and their city maps: map_maker_city.cpp.
 
 #include "core/stamp_pictures.h"
 #include "core/storage.h"
+#include "core/town_rows.h"
 #include "core/world_map_file.h"
 #include "core/world_paint_live.h"
 #include "ui/file_picker.h"
@@ -27,11 +30,13 @@
 
 namespace MyApp::mm {
 
-enum class Tool { Land, Outline, Terrain, Paths, Stamps, Labels, Guide, Settings };
+enum class Tool { Land, Outline, Terrain, Paths, Streets, Buildings, Stamps, Labels, Guide, Settings };
 
 // A map on the start screen.
 struct Listed {
     std::string rel, name, image; // the editable file, vault-relative
+    bool city = false;
+    std::string town; // the note it's the city map of (#263)
     int width = 0, height = 0;
     dnd::MapPreview preview;
     Texture texture;
@@ -65,6 +70,7 @@ struct Editor {
     // The view: map pixels a screen pixel shows is 1 / (fit * zoom).
     float zoom = 1;
     ImVec2 pan{0, 0};
+    std::optional<std::pair<double, double>> goTo; // the place on the map to show next
 
     std::vector<std::pair<double, double>> outline;
     std::vector<std::size_t> outlineSteps; // how many points it had before each click or drag
@@ -102,6 +108,8 @@ struct Editor {
     enum class LineGrab { None, Point, All, Gate } lineGrab = LineGrab::None;
     dnd::MapPoints pointsFrom, gatesFrom; // as they were when it was grabbed
     bool ringFrom = false;                // it was a closed wall
+    int rowPath = -1;                     // the street a row is being drawn out along; -1 none
+    dnd::StreetSide row;
     std::future<std::vector<dnd::BorderPart>> bordering;
     std::string borderShown; // what the border's pictures were drawn from
     std::vector<std::pair<dnd::PaintRect, Texture>> borderParts;
@@ -131,8 +139,8 @@ struct State {
     dnd::Ground ground = dnd::Ground::Forest;
     std::vector<dnd::Ground> recent = {dnd::Ground::Forest, dnd::Ground::Hills, dnd::Ground::Rock}; // always three
     std::string search;
-    Texture samples[2]; // a tile of every terrain, painted and in ink
-    std::future<std::vector<std::vector<std::uint8_t>>> drawing[2];
+    Texture samples[4]; // a tile of every terrain, painted and in ink, then both seen from above
+    std::future<std::vector<std::vector<std::uint8_t>>> drawing[4];
 
     // Stamps: what the next ones look like.
     std::shared_ptr<dnd::StampPictures> pictures;
@@ -168,6 +176,21 @@ struct State {
     dnd::MapRegion nextRegion;
     bool addGate = false; // the next click puts one on the selected wall
     Texture pathSamples[2];
+    int pathSamplesOf[2] = {-1, -1}; // drawn for a world map, or a city map and its view
+    double pathsOf = 0;              // the city scale `nextPaths` are for; 0: a world map
+
+    // Buildings of a city map (#263).
+    enum class Build { Single, Rows, Blocks, List } build = Build::Single;
+    float buildSize = 1, buildTurn = 0; // 1: as large as the map's scale says; in degrees
+    bool rowLine = false;               // rows along a line that's drawn for them, not a street
+    bool rowBoth = false, rowLeft = false;
+    dnd::BlockFill fill = dnd::BlockFill::Edge;
+    int neighborhood = 1;
+    std::vector<std::vector<std::string>> ticked; // of each neighborhood, the buildings it's made of
+    std::vector<float> gaps;                      // and the space between them, in units
+    std::uint32_t houseSeed = 1;                  // another one, another mix
+    std::vector<dnd::MapStamp> ghosts;            // what a click would place
+    std::string ghostsOf;                         // what they were worked out from
 
     bool full = false;   // the editor fills the window
     int escFrame = -1;   // when Esc was last for the editor
@@ -180,15 +203,22 @@ struct State {
     int newSize = 1, newShape = 0, newLook = 0;
     float newWide = 0;
     int newUnit = 0;
+    int newCity = 0, newAbove = 0; // a city map, and how it's seen
+    float newCityWide = 0;         // 0: as wide as is usual for its size
+    int newCityUnit = 0;
+    std::string newTown, newFor; // the note it's the city map of; the one to begin with
 
     std::string openRequest, toolRequest; // --show, by name
+    std::string openNote;                 // to open this frame, by its title
+    std::string openCity;                 // the same for another map, by its file
 };
 State& state();
 
 // Files (map_maker_store.cpp).
 void refreshList(State& s);
 bool openMap(State& s, const std::string& rel);
-bool createMap(State& s, const std::string& name, dnd::WorldPaint paint, const dnd::MapScale& scale);
+bool createMap(State& s, const std::string& name, dnd::WorldPaint paint, const dnd::MapScale& scale,
+               const std::string& town = "");
 void renameMap(State& s, const std::string& rel, const std::string& to);
 void deleteMap(State& s, const Listed& map);
 void closeMap(State& s); // saves first
@@ -200,6 +230,12 @@ void exportPicture(State& s, const std::string& file);
 void setGuide(State& s, const std::string& file); // copies the picture beside the map
 void refreshOwnStamps(State& s);                  // the pictures in the vault's Stamps folder
 void addOwnStamp(State& s, const std::string& file);
+
+// A city map (#263).
+inline bool isCity(const State& s) { return s.ed.map.paint.townUnit > 0; }
+inline bool isLines(Tool t) { return t == Tool::Paths || t == Tool::Streets; }
+inline constexpr const char* kCityUnits[] = {"ft", "m"};
+void chooseTool(State& s, Tool tool);
 
 // The painter and the picture (map_maker_canvas.cpp).
 void startPicture(Editor& e);
@@ -223,10 +259,14 @@ void drawStamps(State& s, const View& v, const ImVec2& from, const ImVec2& to); 
 void stampsWithMouse(State& s, const View& v, bool hovered, bool pressed, bool down);
 bool stampKeys(State& s); // true when it took this frame's Esc
 dnd::MapStamp newStamp(State& s, const std::string& id, int variant);
+void drawStamp(State& s, const View& v, dnd::MapStamp m, int alpha = 255);
 const StampTexture* stampTexture(State& s, const dnd::StampKey& key, bool first = false);
 void beginChange(Editor& e); // of stamps: one undo step until endChange
 void endChange(Editor& e);
 void letGo(Editor& e); // of a drag that's going on, as it is now
+std::pair<double, double> middleOf(const std::vector<dnd::MapStamp>& all, const std::vector<std::size_t>& chosen);
+bool turnsOnGround(const Editor& e); // what's chosen: buildings of a city seen at a corner
+void keepChosen(Editor& e);          // what's chosen and still there
 void forEachChosen(Editor& e, const std::function<void(dnd::MapStamp&)>& change); // as one step
 void deleteChosen(Editor& e);
 void copyChosen(State& s);
@@ -242,7 +282,30 @@ void chooseLabel(State& s, int label); // -1 for none; one left without text goe
 void deleteLabel(State& s);
 void copyLabel(State& s);
 void pasteLabel(State& s);
+// The buildings of a city map (map_maker_buildings.cpp).
+void buildingsWithMouse(State& s, const View& v, bool hovered, bool pressed, bool down);
+bool buildingKeys(State& s); // true when it took this frame's Esc
+void chooseBuild(State& s, State::Build build);
+void fillNeighborhoods(State& s); // with their usual buildings, the first time
+void drawBuildingPanel(State& s); // map_maker_building_panel.cpp
+// Names and numbers of buildings (map_maker_names.cpp).
+void nameOptions(State& s);                          // of the one that's chosen
+void numberListOptions(State& s, std::size_t which); // of the list that's on the map
+void drawNumbers(State& s);                          // all of them
+// Towns and their city maps (map_maker_city.cpp).
+// The city map of a place with this note on a world map: found by the note, or picked. True when `city` changed.
+bool cityChoice(State& s, const std::string& note, std::string& city);
+bool isTown(const dnd::MapStamp& stamp); // one of the places of a world map
+void townOptions(State& s);              // of the one that's chosen: its note and city map
 // Paths and regions (map_maker_paths.cpp).
+struct DraftStyle {
+    bool around = false, closes = false, straight = false; // an outline; a line that can be closed; sharp corners
+    double wide = 0;                                       // of the line, in map pixels
+    std::function<bool(double&, double&)> join;            // moves the next point onto something: true when it did
+    std::function<void(dnd::MapPoints)> finish;
+};
+// A new line drawn point by point or by hand; returns what's shown of it so far, with the mouse as its last point.
+dnd::MapPoints drawDraft(State& s, const View& v, bool hovered, bool pressed, bool down, const DraftStyle& style);
 void linesWithMouse(State& s, const View& v, bool hovered, bool pressed, bool down);
 void sendPaths(Editor& e); // to the painter, when they changed
 bool lineKeys(State& s);   // true when it took this frame's Esc
@@ -265,6 +328,10 @@ void asOneStep(Editor& e, const Draw& draw) {
     if (ImGui::IsItemDeactivated()) endChange(e);
 }
 void drawStampPanel(State& s); // map_maker_stamp_panel.cpp
+void drawSingleBuilding(State& s);
+// Tiles to choose the stamp to place, or to tick several for a mix.
+void drawTiles(State& s, const std::vector<std::string>& ids, std::vector<std::string>* mix);
+bool sizeSlider(float* size, const char* tip = nullptr);
 bool colorChoice(State& s, const char* id, std::uint32_t& color, std::uint32_t usual, const char* label = "Color");
 bool undoStep(State& s);
 bool redoStep(State& s);
@@ -275,7 +342,7 @@ void drawPanel(State& s);
 // The value stands beside the label, where the slider's grab never covers it. Ctrl+click still types one.
 bool slider(const char* label, const char* id, float* v, float lo, float hi, const char* format,
             ImGuiSliderFlags flags = 0);
-Texture sampleTexture(State& s, dnd::PaintLook look, bool wait);
+Texture sampleTexture(State& s, dnd::PaintLook look, bool above, bool wait);
 ImVec2 sampleUv(dnd::Ground ground, bool end);
 
 } // namespace MyApp::mm

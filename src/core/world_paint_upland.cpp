@@ -9,19 +9,6 @@ using Mark = Piece::Mark;
 
 float roll(const Mark& k, int which) { return Piece::rollOf(k.h, which); }
 
-// Like Piece::shaded, for shapes of more than one color: `look` gives how much it covers and the color there.
-template <class Look>
-void colored(const Piece& p, Canvas& c, float x0, float y0, float x1, float y1, const Look& look) {
-    const PaintRect& r = p.r_;
-    const int ax = std::max(r.x, floorOf(x0)), bx = std::min(r.x + r.w, floorOf(x1) + 1);
-    const int ay = std::max(r.y, floorOf(y0)), by = std::min(r.y + r.h, floorOf(y1) + 1);
-    for (int y = ay; y < by; ++y)
-        for (int x = ax; x < bx; ++x) {
-            const std::pair<float, Rgb> at = look(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f);
-            if (at.first > 0) c.blend(x - r.x, y - r.y, packed(at.second), at.first);
-        }
-}
-
 // The thin dark edge around a shape, `inside` pixels from its outline.
 Rgb edged(const Rgb& color, float light, float inside) {
     return lit(color, Piece::kEdgeLight + (light - Piece::kEdgeLight) * ramp(0.4f, 1.6f, inside));
@@ -148,6 +135,10 @@ void snowyConifer(const Piece& p, Canvas& c, const Mark& k, float load) {
     w *= k.size;
     h *= k.size;
     const float lop = (roll(k, 9) - 0.5f) * 0.3f, lean = (roll(k, 8) - 0.5f) * 1.8f;
+    if (p.m_.above)
+        return p.coniferCrown(
+            c, x, y, (kind > 0.44f && kind < 0.62f ? 4.6f + 1.4f * a : 6.8f + 3.2f * a * b + 1.4f * b) * k.size,
+            p.leafOf(k, 0x3b5744, 0x55704f, 0x5b7f74), k.h, load * 1.2f);
     const Rgb leaf = rgb(p.leafOf(k, 0x3b5744, 0x55704f, 0x5b7f74)), white = rgb(0xf1f5f8), blue = rgb(0xb3c4d6);
     p.oval(c, x + w * 0.55f, y + 0.4f, w * 1.25f, std::max(1.8f, w * 0.38f), load > 0.4f ? 0x3f5a74 : 0x1c2410, 0.5f,
            true);
@@ -174,8 +165,9 @@ void snowyConifer(const Piece& p, Canvas& c, const Mark& k, float load) {
 // A leafless tree: boughs going up and out, thinner each time, with a little snow along them.
 void bareTree(const Piece& p, Canvas& c, const Mark& k) {
     const float h = (15 + 6 * roll(k, 2)) * k.size, x = k.x, y = k.y, bend = (roll(k, 3) - 0.5f) * 3;
-    p.oval(c, x + 3, y + 0.4f, 7, 2, 0x3f5a74, 0.45f, true);
     const float mx = x + bend * 0.5f, my = y - h * 0.45f, tx = x + bend, ty = y - h;
+    if (p.m_.above) return p.bareCrown(c, x, y, h * 0.55f, 0x5a5652, 0x3f5a74, k.h);
+    p.oval(c, x + 3, y + 0.4f, 7, 2, 0x3f5a74, 0.45f, true);
     const auto bough = [&](float x0, float y0, float x1, float y1, float width) {
         p.line(c, x0, y0, x1, y1, width, 0x4a4744, 0.95f);
         p.line(c, x0 - 0.5f, y0 - 0.6f, x1 - 0.4f, y1 - 0.5f, width * 0.4f, 0xd9dfe2, 0.75f);
@@ -246,6 +238,7 @@ void autumnForestMark(const Piece& p, Canvas& c, const Mark& k) {
     const float a = roll(k, 2), b = roll(k, 3), x = k.x, y = k.y, s = k.size;
     const Rgb tone = turnedLeaf(p.m_.seed, x, y, (roll(k, 4) - 0.5f) * 0.14f);
     const std::uint32_t leaf = packed(lit(tone, 0.92f + 0.16f * roll(k, 6)));
+    if (p.m_.above) return p.treetop(c, k, leaf, 0.08f);
     float kind = roll(k, 1) - (s < 0.9f ? 0.30f : 0.10f);
     if (kind < 0) { // bushes stand mostly where the wood ends
         p.bush(c, x, y, (3.6f + 1.8f * a) * s, shade(leaf, 0.92), k.h);
@@ -319,6 +312,7 @@ Rgb steppeGround(const Spot& s) {
 
 // A clump of short grass, all of it leaning with the wind.
 void steppeGrass(const Piece& p, Canvas& c, float x, float y, float r, std::uint32_t h) {
+    if (p.m_.above) return p.topTuft(c, x, y, r, 0x6c6a35, 0xc4b87a, h);
     p.oval(c, x + r * 0.3f, y, r, std::max(1.2f, r * 0.24f), 0x3f3c1c, 0.28f, true);
     const int n = 5 + static_cast<int>(h >> 11 & 3);
     for (int i = 0; i < n; ++i) {
@@ -352,6 +346,17 @@ void block(const Piece& p, Canvas& c, float x, float y, float W, float H, const 
 
 // Rock breaking through the ground: a few blocks leaning together, no two of a height, with rubble at the foot.
 void outcrop(const Piece& p, Canvas& c, float x, float y, float W, std::uint32_t h) {
+    if (p.m_.above) {
+        const std::uint32_t stone = packed(mix(rgb(0x9c9684), rgb(0xa59a82), Piece::rollOf(h, 41)));
+        for (int i = 0; i < 4; ++i) { // the biggest last, over the others
+            const float turn = 6.2831853f * (static_cast<float>(i) / 3 + 0.2f * Piece::rollOf(h, 50 + i)),
+                        out = i < 3 ? W * 0.62f : 0;
+            p.topStone(c, x + std::cos(turn) * out, y + std::sin(turn) * out,
+                       W * (i < 3 ? 0.30f + 0.2f * Piece::rollOf(h, 54 + i) : 0.58f), stone,
+                       h + static_cast<std::uint32_t>(i), {0.45f, W * 0.12f, true, 0, 0x33301a});
+        }
+        return;
+    }
     const auto r = [h](int n) { return Piece::rollOf(h, n); };
     const Rgb rock = mix(rgb(0x9c9684), rgb(0xa59a82), r(41));
     const float way = r(42) < 0.5f ? -1.0f : 1.0f;

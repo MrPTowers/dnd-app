@@ -216,9 +216,6 @@ public:
     float wander(std::uint32_t salt, float x, float y) const;
     float snowBorder(float amount, float w, float x, float y) const { return coldBorder(amount, w, x, y, Ground::Ice); }
     float iceBorder(float amount, float w, float x, float y) const { return coldBorder(amount, w, x, y, Ground::Snow); }
-    float volcanicBorder(float /*amount*/, float w, float /*x*/, float /*y*/) const { // ash fades out slowly
-        return w + (0.5f - w) * 0.35f * static_cast<float>(std::clamp(m_.blend, 0.0, 1.0));
-    }
     float wastelandBorder(float /*amount*/, float w, float /*x*/, float /*y*/) const { // dust fades out slowly
         return w + (0.5f - w) * 0.35f * static_cast<float>(std::clamp(m_.blend, 0.0, 1.0));
     }
@@ -455,6 +452,10 @@ public:
 
     // A drift: a long low back of snow, its right side in blue shade and its foot lost in the snow.
     void snowDrift(Canvas& c, const Mark& k) const;
+    struct DriftColors {
+        std::uint32_t top, lee, edge, shadow;
+    };
+    void drift(Canvas& c, const Mark& k, const DriftColors& colors) const; // of snow, or of ash
 
     void snowMark(Canvas& c, const Mark& k) const;
 
@@ -492,16 +493,6 @@ public:
     // tells what the terrain is.
     bool aloneIn(const Mark& k) const;
 
-    // Lava creeping down from (x, y), a dark crust along a dull glow. `foot`: where the slope ends and it turns aside,
-    // `way`: to the left (-1) or right. It runs thinner as it goes and dries up before the terrain does.
-    void lava(Canvas& c, const Mark& k, float x, float y, float foot, float way, float width, float length) const;
-
-    // A volcano standing on (x, y): hollow sides up to an open crater, seen a little from above, its left side lit.
-    void volcano(Canvas& c, const Mark& k, float W, float H, float mouth, bool hot) const;
-
-    // A thin thread of smoke, drifting off with the wind.
-    void smoke(Canvas& c, const Mark& k, float x, float y, float height) const;
-
     // A splinter of rock on (x, y): straight sides up to a broken tip, one face to the light and one away from it.
     void shard(Canvas& c, float x, float y, float w, float h, float lean, std::uint32_t rock, std::uint32_t salt) const;
     // One to three of them, leaning apart.
@@ -509,8 +500,6 @@ public:
 
     // What fire or drought left of a tree: a short stem, splintered where it broke.
     void stump(Canvas& c, const Mark& k, float w, float h, std::uint32_t wood) const;
-
-    void volcanicMark(Canvas& c, const Mark& k) const;
 
     // A dead tree: a crooked bare stem and a few broken boughs.
     void deadTree(Canvas& c, const Mark& k) const;
@@ -522,6 +511,48 @@ public:
     void ribs(Canvas& c, const Mark& k) const;
 
     void wastelandMark(Canvas& c, const Mark& k) const;
+
+    // ---- Seen from straight above (world_paint_above.cpp): used when the map's `above` is set.
+    static bool heightOf(Ground g); // hills and mountains, drawn all together by `heights`
+    static std::pair<float, float> aboveSpacing(Ground ground, bool ink);
+    void heights(Canvas& c, const std::vector<Mark>& marks) const;
+    void crownShadow(Canvas& c, float x, float y, float r) const;
+    void crown(Canvas& c, float x, float y, float r, std::uint32_t leaf, std::uint32_t h) const;
+    void coniferCrown(Canvas& c, float x, float y, float r, std::uint32_t leaf, std::uint32_t h, float snow = 0) const;
+    void palmCrown(Canvas& c, float x, float y, float r, std::uint32_t leaf, std::uint32_t h) const;
+    void bareCrown(Canvas& c, float x, float y, float r, std::uint32_t wood, std::uint32_t shadow,
+                   std::uint32_t h) const;
+    void treetop(Canvas& c, const Mark& k, std::uint32_t leaf, float bushes) const;
+    void inkCrown(Canvas& c, float x, float y, float r, std::uint32_t paper, std::uint32_t h) const;
+    void inkConifer(Canvas& c, float x, float y, float r, std::uint32_t paper, std::uint32_t h) const;
+    // The rest of what stands on the ground (world_paint_above_things.cpp), each around its middle (x, y).
+    void topShadow(Canvas& c, float x, float y, float r, float tall, std::uint32_t color, float a) const;
+    struct Stone {
+        float flat = 0.3f;   // how much of it is a flat top, 0..1
+        float tall = 0;      // pixels its shadow falls farther
+        bool layers = false; // its sides are stepped
+        float snow = 0;      // 0..1
+        std::uint32_t shadow = 0x2a2014;
+    };
+    void topStone(Canvas& c, float x, float y, float r, std::uint32_t rock, std::uint32_t h, const Stone& of) const;
+    void topHeap(Canvas& c, float x, float y, float r, std::uint32_t color, std::uint32_t h, float straw) const;
+    void topVolcano(Canvas& c, float x, float y, float r, float mouth, std::uint32_t rock, bool hot,
+                    std::uint32_t h) const;
+    void topDune(Canvas& c, float x, float y, float W, std::uint32_t sand, std::uint32_t dark, std::uint32_t h) const;
+    void topTuft(Canvas& c, float x, float y, float r, std::uint32_t dark, std::uint32_t light, std::uint32_t h) const;
+    void topStump(Canvas& c, float x, float y, float r, std::uint32_t wood, std::uint32_t h) const;
+    void topCap(Canvas& c, float x, float y, float r, std::uint32_t color, std::uint32_t h, float peak,
+                bool spots) const;
+    void topShards(Canvas& c, float x, float y, float r, std::uint32_t rock, std::uint32_t h) const;
+    void topSmoke(Canvas& c, float x, float y, float length, float wide, std::uint32_t color, float a,
+                  std::uint32_t h) const;
+    void inkTuft(Canvas& c, float x, float y, float r, std::uint32_t h, float a = 0.85f) const;
+    void inkStone(Canvas& c, float x, float y, float r, float flat, std::uint32_t paper, std::uint32_t h) const;
+    void inkVolcano(Canvas& c, float x, float y, float r, float mouth, std::uint32_t paper, std::uint32_t h) const;
+    void inkPalm(Canvas& c, float x, float y, float r, std::uint32_t paper, std::uint32_t h) const;
+    void inkBare(Canvas& c, float x, float y, float r, std::uint32_t h) const;
+    void inkDune(Canvas& c, float x, float y, float W, std::uint32_t h) const;
+    bool aboveInk(Canvas& c, const Mark& k) const; // false when the pen drawing is the same from there
 
     void paintedMark(Canvas& c, const Mark& k) const;
 

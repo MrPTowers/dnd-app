@@ -25,6 +25,9 @@ struct Paper {
 };
 Paper scrollPaper(int variant);
 
+// The parchment behind a city map's list of numbers.
+Sheet listPanel(float wide, float tall);
+
 constexpr int kBorders = 3;
 constexpr float kBorderWide = 7; // in the sheet's units
 Sheet mapBorder(float wide, float tall, std::uint32_t color, int style);

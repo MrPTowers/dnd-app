@@ -934,6 +934,11 @@ bool SegmentedControl(const char* id, const char* const labels[], int count, int
 
     // Tight between segments, the usual gap below (a 0 here left no room before the next row).
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing, ImGui::GetStyle().ItemSpacing.y));
+    // Narrow segments give up their padding before their labels are cut off.
+    ImVec2 padding = ImGui::GetStyle().FramePadding;
+    for (int i = 0; i < count && segment > 0.0f; ++i)
+        padding.x = std::clamp((segment - ImGui::CalcTextSize(labels[i], nullptr, true).x) / 2, 2.0f, padding.x);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, padding);
     for (int i = 0; i < count; ++i) {
         // Sized to their labels, the segments go on to a new line when the row is full (zoomed in, a narrow window).
         if (i > 0) {
@@ -960,7 +965,7 @@ bool SegmentedControl(const char* id, const char* const labels[], int count, int
         ImGui::PopID();
         ImGui::PopStyleColor(4);
     }
-    ImGui::PopStyleVar();
+    ImGui::PopStyleVar(2);
     ImGui::PopID();
     return changed;
 }

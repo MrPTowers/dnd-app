@@ -28,7 +28,7 @@ const std::array<GroundInfo, kGroundCount> kGrounds = {{{"grass", "Grassland"},
                                                         {"tundra", "Tundra"},
                                                         {"snow", "Snow"},
                                                         {"ice", "Ice"},
-                                                        {"volcanic", "Volcanic"},
+                                                        {"ashen", "Ashen"},
                                                         {"wasteland", "Wasteland"},
                                                         {"pine-forest", "Pine forest"},
                                                         {"mixed-woods", "Mixed woods"},
@@ -53,7 +53,14 @@ const std::array<GroundInfo, kGroundCount> kGrounds = {{{"grass", "Grassland"},
                                                         {"pack-ice", "Pack ice", true},
                                                         {"cursed-sea", "Cursed sea", true},
                                                         {"glowing-sea", "Glowing sea", true},
-                                                        {"boiling-sea", "Boiling sea", true}}};
+                                                        {"boiling-sea", "Boiling sea", true},
+                                                        {"cobbles", "Cobbles"},
+                                                        {"beaten-earth", "Beaten earth"},
+                                                        {"gardens", "Gardens"},
+                                                        {"lava-field", "Lava field"},
+                                                        {"molten-lava", "Molten lava"},
+                                                        {"burnt-forest", "Burnt forest"},
+                                                        {"sulfur-springs", "Sulfur springs"}}};
 
 std::size_t cellAt(const WorldPaint& m, int col, int row) {
     return static_cast<std::size_t>(row) * static_cast<std::size_t>(m.cols) + static_cast<std::size_t>(col);
@@ -99,7 +106,7 @@ Ground companion(Ground ground, float first, float second) {
         {Ground::Snow, Ground::Rock},             // tundra
         {Ground::Tundra, Ground::Ice},            // snow
         {Ground::Snow, Ground::Snow},             // ice
-        {Ground::Rock, Ground::Wasteland},        // volcanic
+        {Ground::Wasteland, Ground::LavaField},   // ashen
         {Ground::Badlands, Ground::Rock},         // wasteland
         {Ground::Grass, Ground::Rock},            // pine forest
         {Ground::Grass, Ground::Hills},           // mixed woods
@@ -125,6 +132,13 @@ Ground companion(Ground ground, float first, float second) {
         {Ground::DeepOcean, Ground::OpenSea},     // cursed sea
         {Ground::DeepOcean, Ground::OpenSea},     // glowing sea
         {Ground::OpenSea, Ground::RockyShoals},   // boiling sea
+        {Ground::Grass, Ground::Grass},           // cobbles
+        {Ground::Grass, Ground::Grass},           // beaten earth
+        {Ground::Grass, Ground::Grass},           // gardens
+        {Ground::Ashen, Ground::MoltenLava},      // lava field
+        {Ground::LavaField, Ground::LavaField},   // molten lava
+        {Ground::Ashen, Ground::Wasteland},       // burnt forest
+        {Ground::Wasteland, Ground::Ashen},       // sulfur springs
     }};
     const auto& with = kWith[static_cast<std::size_t>(ground)];
     return first < 0.33f ? with.first : second < 0.22f ? with.second : ground;
@@ -234,7 +248,7 @@ std::vector<PaintRect> pathsRedraw(const WorldPaint& map, const std::vector<MapP
     // Trees make way, and those that do reach over from beside it; walls and towers stand up from their line.
     const auto path = [&](const MapPath& p) {
         const double more = std::max(p.width, p.widthEnd) * 5 + 100;
-        const auto line = pathCurve(p.points);
+        const auto line = pathLine(p);
         for (std::size_t from = 0; from + 1 < line.size(); from += 40) {
             double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
             for (std::size_t i = from; i <= std::min(from + 40, line.size() - 1); ++i) {
@@ -313,10 +327,11 @@ Ground groundAt(const WorldPaint& map, double x, double y) {
     return most;
 }
 
-std::vector<std::uint8_t> groundSample(Ground ground, PaintLook look, int width, int height) {
+std::vector<std::uint8_t> groundSample(Ground ground, PaintLook look, int width, int height, bool above) {
     constexpr int kAround = 64; // so that no border shows
     WorldPaint m = newWorldPaint(width + 2 * kAround, height + 2 * kAround, 7);
     m.look = look;
+    m.above = above;
     if (!groundInfo(ground).sea) m.land.assign(m.land.size(), 255);
     PaintBrush b;
     b.radius = m.width + m.height;

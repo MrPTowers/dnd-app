@@ -158,6 +158,9 @@ void drawChosen(State& s) {
     std::string note = l.note;
     if (noteChoice(s, "##note", note)) change([&] { l.note = note; });
     ui::Tooltip("A label with a note becomes a place on the map when you publish it");
+    if (std::string city = l.city;
+        !isCity(s) && (l.style == "city" || l.style == "town") && cityChoice(s, l.note, city))
+        change([&] { l.city = city; });
 
     ImGui::Spacing();
     const auto button = [](const char* icon, const char* tip) {

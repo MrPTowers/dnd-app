@@ -1,4 +1,5 @@
 #include "core/map_stamps.h"
+#include "core/stamp_city.h"
 #include "core/stamp_pictures.h"
 #include "core/world_map_file.h"
 #include "test_framework.h"
@@ -40,6 +41,34 @@ TEST(every_stamp_is_in_one_group) {
         }
     CHECK(ids.size() == known);
     CHECK(findStamp("nothing") == nullptr);
+    ids.clear();
+    for (const auto& g : buildingGroups())
+        for (const auto* s : g.all) ids.insert(s->id);
+    CHECK(ids.size() == stamps::city().size());
+    for (const auto& s : stamps::city()) CHECK(ids.count(s.id) == 1 && stamp(s.id, 0, 0).building());
+    CHECK(!stamp("city", 0, 0).building()); // the one for world maps
+}
+
+TEST(buildings_turn_on_the_ground_where_they_stand) {
+    for (const bool above : {false, true}) {
+        MapStamp s = stamp("citymanor", 100, 50, 2);
+        measureBuilding(s, above);
+        const MapStamp was = s;
+        const auto [u, v] = toDrawing(s, 100, 50);
+        const auto [x, y] = toMap(s, u, v);
+        CHECK(close(x, 100) && close(y, 50));
+        CHECK(solidBox(s).x0 > stampBox(s).x0 && solidBox(s).x1 > solidBox(s).x0);
+        turnStamp(s, 1, 100, 50, !above);
+        CHECK(close(s.x, 100) && close(s.y, 50) && s.wide != was.wide); // another picture, on the same place
+        turnStamp(s, -1, 100, 50, !above);
+        CHECK(std::fabs(s.wide - was.wide) < 1e-6);
+        MapStamp far = stamp("citywell", 200, 50);
+        turnStamp(far, 3.14159265358979, 100, 50, !above); // half around is straight across in both views
+        CHECK(close(far.x, 0) && close(far.y, 50));
+        const auto a = stampKey(was, PaintLook::Painted, above, {}, 2), b = stampKey(s, PaintLook::Ink, above, {}, 2);
+        CHECK(a.above == above && a.text() != b.text());
+    }
+    CHECK(turnStep(0) == 0 && turnStep(-3.14159265358979 / 2) == 90 && turnStep(6.28) == 0);
 }
 
 TEST(stamps_stand_in_order) {
@@ -206,20 +235,22 @@ TEST(stamps_are_laid_on_the_picture) {
 
 TEST(stamp_pictures_are_drawn_once_and_on_threads) {
     StampPictures pictures(2);
-    const auto key = stampKey(stamp("firtree", 0, 0), PaintLook::Painted, {}, 0.9);
+    const auto key = stampKey(stamp("firtree", 0, 0), PaintLook::Painted, false, {}, 0.9);
     CHECK(key.scale == 1);
-    CHECK(stampKey(stamp("firtree", 0, 0), PaintLook::Painted, {}, 3).scale == 4);
+    CHECK(stampKey(stamp("firtree", 0, 0), PaintLook::Painted, false, {}, 3).scale == 4);
+    CHECK(stampKey(stamp("firtree", 0, 0), PaintLook::Painted, true, {}, 1).above);  // seen from above as the map is
+    CHECK(!stampKey(stamp("compass", 0, 0), PaintLook::Painted, true, {}, 1).above); // a drawing
     CHECK(pictures.ready(key) == nullptr);
     const auto p = pictures.get(key);
     CHECK(p && p->w > 20);
     CHECK(pictures.get(key) == p);
     CHECK(pictures.ready(key) == p);
     CHECK(pictures.waiting() == 0);
-    CHECK(pictures.get(stampKey(stamp("nothing", 0, 0), PaintLook::Ink, {}, 1))->w == 0);
-    CHECK(pictures.get(stampKey(stamp("own:none.png", 0, 0), PaintLook::Ink, {}, 1))->w == 0);
+    CHECK(pictures.get(stampKey(stamp("nothing", 0, 0), PaintLook::Ink, false, {}, 1))->w == 0);
+    CHECK(pictures.get(stampKey(stamp("own:none.png", 0, 0), PaintLook::Ink, false, {}, 1))->w == 0);
     // The scale bar follows the map's scale: 120 pixels are 60 miles here, and 40 of them are 4 x 10... or 60 are 3
     // x 20.
-    const auto bar = stampKey(stamp("scalebar", 0, 0), PaintLook::Painted, {0.5, "mi"}, 1);
+    const auto bar = stampKey(stamp("scalebar", 0, 0), PaintLook::Painted, false, {0.5, "mi"}, 1);
     CHECK(bar.parts == 3 && std::fabs(bar.length - 120) < 0.01f);
     pictures.trim(0);
     CHECK(pictures.ready(key) == nullptr);

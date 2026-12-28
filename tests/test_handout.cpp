@@ -18,6 +18,11 @@ TEST(handout_player_safe) {
     CHECK(dnd::playerSafeText("# Other\ntext", "Title") == "# Other\ntext");
 }
 
+TEST(handout_picture_title) {
+    CHECK(dnd::pictureTitle("Maps/Testburg (players).png") == "Testburg");
+    CHECK(dnd::pictureTitle("Maps/Testburg.png") == "Testburg" && dnd::pictureTitle(" (players).png") == " (players)");
+}
+
 TEST(handout_library) {
     dnd::Handout all;
     all.id = "aaaa";

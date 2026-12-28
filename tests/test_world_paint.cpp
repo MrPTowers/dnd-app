@@ -234,7 +234,7 @@ TEST(world_paint_woods_stand_apart) {
                                             "tundra",
                                             "snow",
                                             "ice",
-                                            "volcanic",
+                                            "ashen",
                                             "wasteland",
                                             "pine-forest",
                                             "mixed-woods",
@@ -259,7 +259,14 @@ TEST(world_paint_woods_stand_apart) {
                                             "pack-ice",
                                             "cursed-sea",
                                             "glowing-sea",
-                                            "boiling-sea"};
+                                            "boiling-sea",
+                                            "cobbles",
+                                            "beaten-earth",
+                                            "gardens",
+                                            "lava-field",
+                                            "molten-lava",
+                                            "burnt-forest",
+                                            "sulfur-springs"};
     CHECK(order.size() == dnd::kGroundCount);
     for (std::size_t i = 0; i < order.size(); ++i) CHECK(dnd::groundInfo(static_cast<Ground>(i)).key == order[i]);
 }
@@ -308,7 +315,7 @@ TEST(world_paint_every_terrain_matches_in_pieces) {
         for (int g = 0; g < dnd::kGroundCount; ++g) {
             const bool wet = dnd::groundInfo(static_cast<Ground>(g)).sea;
             const int n = wet ? sea++ : land++;
-            dnd::paintGround(m, 80 + n % 8 * 148, (wet ? 720 : 90) + n / 8 * 130, static_cast<Ground>(g), b);
+            dnd::paintGround(m, 80 + n % 9 * 130, (wet ? 720 : 90) + n / 9 * 130, static_cast<Ground>(g), b);
         }
         const auto whole = dnd::drawWorldPaint(m, {0, 0, m.width, m.height});
         for (int y = 0; y < m.height; y += 293)

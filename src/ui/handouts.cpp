@@ -157,7 +157,7 @@ void RevealImageHandout(const std::string& absolutePath, bool now) {
         }
     dnd::Handout h;
     h.id = dnd::newHandoutId();
-    h.title = std::filesystem::u8path(absolutePath).stem().u8string();
+    h.title = dnd::pictureTitle(absolutePath);
     h.image = absolutePath;
     h.revealed = dnd::localTimeText("%Y-%m-%d %H:%M");
     list().push_back(h);
@@ -284,7 +284,7 @@ void DrawCharacterHandouts(const std::string& character) {
                 if (++shown > 200) break;
                 if (ui::FitSelectable(rel)) {
                     dnd::Handout h;
-                    h.title = std::filesystem::u8path(rel).stem().u8string();
+                    h.title = dnd::pictureTitle(rel);
                     h.image = vault.absolutePath(rel);
                     sendTo(character, h);
                     ImGui::CloseCurrentPopup();
