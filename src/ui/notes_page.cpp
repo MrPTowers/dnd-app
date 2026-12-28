@@ -19,6 +19,7 @@
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 #include "ui/window_utils.h"
+#include "ui/world_view.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
@@ -175,6 +176,7 @@ void DrawNavigator(const dnd::VaultIndex& vault) {
     NotesPageState& s = state();
     const Palette& p = palette();
     ui::SearchBox("##notes_search", s.query, "Search notes");
+    DrawAllWorldsSwitch(false);
 
     if (!dnd::trim(s.query).empty()) {
         // Searched again only when the query or the vault changes, not every frame (#463).
@@ -182,10 +184,14 @@ void DrawNavigator(const dnd::VaultIndex& vault) {
         static int lastGeneration = -1;
         static const void* lastNotes = nullptr;
         static std::vector<dnd::VaultIndex::SearchHit> hits;
-        if (s.query != lastQuery || vault.generation() != lastGeneration || vault.notes().data() != lastNotes) {
-            hits = vault.search(s.query, 60);
+        if (s.query != lastQuery || WorldViewGeneration() != lastGeneration || vault.notes().data() != lastNotes) {
+            hits = vault.search(s.query, CurrentWorldScope().several() ? 300 : 60);
+            hits.erase(std::remove_if(hits.begin(), hits.end(),
+                                      [](const dnd::VaultIndex::SearchHit& h) { return !InShownWorld(h.note->path); }),
+                       hits.end());
+            if (hits.size() > 60) hits.resize(60);
             lastQuery = s.query;
-            lastGeneration = vault.generation();
+            lastGeneration = WorldViewGeneration();
             lastNotes = vault.notes().data();
         }
         ImGui::TextColored(p.textMuted, "%zu results", hits.size());
@@ -208,14 +214,15 @@ void DrawNavigator(const dnd::VaultIndex& vault) {
     // Tag filter chips: the most common note types.
     static std::vector<std::pair<std::string, int>> topTags;
     static int builtFor = -1;
-    if (builtFor != vault.generation()) {
+    if (builtFor != WorldViewGeneration()) {
         std::map<std::string, int> counts;
         for (const auto& n : vault.notes())
-            for (const auto& t : n.tags) ++counts[t];
+            if (InShownWorld(n.path))
+                for (const auto& t : n.tags) ++counts[t];
         topTags.assign(counts.begin(), counts.end());
         std::sort(topTags.begin(), topTags.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
         if (topTags.size() > 10) topTags.resize(10);
-        builtFor = vault.generation();
+        builtFor = WorldViewGeneration();
     }
     const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
     for (std::size_t i = 0; i < topTags.size(); ++i) {
@@ -233,7 +240,8 @@ void DrawNavigator(const dnd::VaultIndex& vault) {
 
     ImGui::BeginChild("##tree");
     if (!s.tagFilter.empty()) {
-        for (const auto* n : vault.withTag(s.tagFilter)) DrawNoteRow(*n, ICON_FA_HASHTAG);
+        for (const auto* n : vault.withTag(s.tagFilter))
+            if (InShownWorld(n->path)) DrawNoteRow(*n, ICON_FA_HASHTAG);
         ImGui::EndChild();
         return;
     }
@@ -255,7 +263,8 @@ void DrawNavigator(const dnd::VaultIndex& vault) {
     }
     ImGui::PushID("all");
     if (const auto it = children.find(""); it != children.end())
-        for (const auto& top : it->second) DrawFolder(vault, top, children, top, false);
+        for (const auto& top : it->second)
+            if (InShownWorld(top)) DrawFolder(vault, top, children, top, false);
     for (const auto& note : vault.notes())
         if (note.folder.empty()) DrawNoteRow(note);
     ImGui::PopID();
@@ -333,7 +342,8 @@ void DrawCreateDialog(VaultStore& store) {
             s.createTemplate = t;
             s.templateChosen = true;
             if (!s.folderChosen && !t.empty())
-                if (const std::string f = dnd::folderForTemplate(vault, t); !f.empty()) s.createFolder = f;
+                if (const std::string f = dnd::folderForTemplate(vault, t, CurrentWorldScope()); !f.empty())
+                    s.createFolder = f;
         };
         if (ui::Selectable("Blank note", s.createTemplate.empty())) pickTemplate("");
         for (const auto* t : templates(vault))

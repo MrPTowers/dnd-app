@@ -183,7 +183,8 @@ std::vector<std::string> detectObsidianVaults() {
     return vaults;
 }
 
-std::vector<std::string> findCampaignFolders(const std::string& vaultRoot) {
+std::vector<std::string> findCampaignFolders(const std::string& vaultRoot, std::vector<std::string>* campaignsFolders) {
+    if (campaignsFolders) campaignsFolders->clear();
     std::set<std::string> found;
     std::error_code ec;
     const fs::path root = fs::u8path(vaultRoot);
@@ -196,6 +197,8 @@ std::vector<std::string> findCampaignFolders(const std::string& vaultRoot) {
             continue;
         }
         const fs::path rel = it->path().lexically_relative(root); // no file system calls (#463)
+        if (campaignsFolders && it->path().filename() == "Campaigns")
+            campaignsFolders->push_back(rel.generic_u8string());
         if (it->path().parent_path().filename() == "Campaigns") found.insert(rel.generic_u8string());
         if (fs::exists(it->path() / kDataFolder / "Campaign.md", ec)) found.insert(rel.generic_u8string());
     }

@@ -14,9 +14,11 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/vault_file.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 #include "ui/window_utils.h"
+#include "ui/world_view.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
@@ -64,6 +66,7 @@ void replan(ReorgState& s) {
     const dnd::VaultIndex& vault = vaultStore().index();
     dnd::ReorgOptions options;
     options.includedFolders.assign(s.folders.begin(), s.folders.end());
+    options.scope = CurrentWorldScope();
     options.sessionGroups = s.sessionGroups;
     options.campaignFolders = campaigns().campaignFolders;
     s.plan = s.folders.empty() ? std::vector<dnd::PlannedMove>{} : dnd::planReorganization(vault, options);
@@ -90,7 +93,7 @@ void DrawFolderPicker(ReorgState& s, const dnd::VaultIndex& vault) {
     ImGui::TextColored(p.textMuted, "Only notes inside ticked folders can move.");
     // Top-level folders, plus the world folder's sections and campaigns so they can be picked
     // separately. Root notes are DM tools and never move.
-    const std::string world = dnd::detectWorldFolder(vault);
+    const std::string world = CurrentWorldFolder();
     const auto& campaignList = campaigns().campaignFolders;
     std::map<std::string, int> counts;
     auto sectionOf = [&](const std::string& folder) {
@@ -102,7 +105,7 @@ void DrawFolderPicker(ReorgState& s, const dnd::VaultIndex& vault) {
         return folder.substr(0, second);
     };
     for (const auto& n : vault.notes()) {
-        if (n.folder.empty() || dnd::isProtectedFolder(n.folder)) continue;
+        if (n.folder.empty() || dnd::isProtectedFolder(n.folder) || !CurrentWorldScope().has(n.folder)) continue;
         ++counts[sectionOf(n.folder)];
     }
     ui::BeginPanel("##folders", ImVec2(0, ImGui::GetFontSize() * 11));

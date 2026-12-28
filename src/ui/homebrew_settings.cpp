@@ -22,6 +22,7 @@
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 #include "ui/window_utils.h"
+#include "ui/world_view.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
@@ -512,9 +513,10 @@ void AppendVaultMonsters(std::vector<dnd::Monster>& monsters) {
     s.vaultMonsters = 0;
     VaultStore& vault = vaultStore();
     if (!vault.ready()) return;
-    s.vaultGeneration = vault.index().generation();
+    s.vaultGeneration = WorldViewGeneration();
     if (!s.manifest.vaultStatblocks) return;
     for (const auto& b : dnd::findStatblocks(vault.index())) {
+        if (!InShownWorld(b.notePath)) continue;
         if (WorldHomebrewHas("monster", b.statblock.name)) continue; // the workshop's note: the JSON has it
         monsters.push_back(dnd::monsterFromStatblock(b.statblock));
         ++s.vaultMonsters;
@@ -602,7 +604,7 @@ void HomebrewTick() {
 
     // Vault statblocks follow the vault.
     VaultStore& vault = vaultStore();
-    if (s.manifest.vaultStatblocks && vault.ready() && vault.index().generation() != s.vaultGeneration &&
+    if (s.manifest.vaultStatblocks && vault.ready() && WorldViewGeneration() != s.vaultGeneration &&
         fiveTools().attempted) {
         AppendVaultMonsters(fiveTools().data.monsters);
         ++fiveTools().generation;
@@ -634,6 +636,7 @@ void DrawHomebrewSettings(ToolContext& ctx) {
     if (s.manifest.vaultStatblocks && vaultStore().ready()) {
         ImGui::SameLine();
         ImGui::TextColored(p.textMuted, "(%zu)", s.vaultMonsters);
+        DrawAllWorldsSwitch();
     }
     ImGui::Spacing();
 

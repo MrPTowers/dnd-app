@@ -29,6 +29,7 @@ struct NewCampaignState {
     std::string parent; // where it goes ("Sagar/Campaigns")
     std::string from;   // the open campaign ("" = none)
     bool copySettings = true;
+    bool sameWorld = true;
     std::vector<std::pair<std::string, bool>> characters; // the open campaign's, picked or not
 };
 NewCampaignState& st() {
@@ -37,7 +38,18 @@ NewCampaignState& st() {
 }
 } // namespace
 
-void OpenNewCampaignDialog() {
+std::vector<std::string> CampaignCharacterFiles() {
+    std::vector<std::string> out;
+    if (!campaigns().active()) return out;
+    std::error_code ec;
+    const std::filesystem::path dir = std::filesystem::u8path(campaigns().campaign->dataDir()) / "Characters";
+    for (const auto& e : std::filesystem::directory_iterator(dir, ec))
+        if (e.is_regular_file() && e.path().extension() == ".json") out.push_back(e.path().stem().u8string());
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+void OpenNewCampaignDialog(const std::string& parent) {
     NewCampaignState& s = st();
     CampaignStore& store = campaigns();
     s = {};
@@ -46,14 +58,11 @@ void OpenNewCampaignDialog() {
     // Its world: the open campaign's, else the first campaign found's.
     const std::string ref = !s.from.empty() ? s.from : store.campaignFolders.empty() ? "" : store.campaignFolders[0];
     s.parent = ref.empty() ? "Campaigns" : dnd::campaignsFolderOf(ref);
-    if (store.active()) {
-        std::error_code ec;
-        const std::filesystem::path dir = std::filesystem::u8path(store.campaign->dataDir()) / "Characters";
-        for (const auto& e : std::filesystem::directory_iterator(dir, ec))
-            if (e.is_regular_file() && e.path().extension() == ".json")
-                s.characters.emplace_back(e.path().stem().u8string(), false);
-        std::sort(s.characters.begin(), s.characters.end());
+    if (!parent.empty()) {
+        s.sameWorld = s.from.empty() || s.parent == parent;
+        s.parent = parent;
     }
+    for (auto& name : CampaignCharacterFiles()) s.characters.emplace_back(std::move(name), false);
 }
 
 void DrawNewCampaignDialog() {
@@ -118,7 +127,7 @@ void DrawNewCampaignDialog() {
         spec.copySettings = s.copySettings && !s.from.empty();
         for (const auto& [name, picked] : s.characters)
             if (picked) spec.characters.push_back(name);
-        if (!s.from.empty() && !campaigns().campaign->property("game-date").empty())
+        if (s.sameWorld && !s.from.empty() && !campaigns().campaign->property("game-date").empty())
             spec.gameDate = dnd::gameTimeToString(CampaignGameTime()); // the world's date carries on
         std::string error;
         const std::string made = dnd::createCampaign(settings().vaultPath, spec, &error);

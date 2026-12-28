@@ -21,6 +21,7 @@ struct CampaignStore {
 
     // Vault-level information (refreshed with refreshVault()).
     std::vector<std::string> campaignFolders;
+    std::vector<std::string> worlds;        // the vault's worlds, ones without campaigns too (#528)
     std::vector<dnd::VaultNoteRef> pcNotes; // from the vault index (tickVault)
     int pcNotesGeneration = -1;
     std::string pcNotesRoot;

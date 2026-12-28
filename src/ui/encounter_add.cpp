@@ -34,6 +34,7 @@
 #include "ui/undo.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
+#include "ui/world_view.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
@@ -149,12 +150,16 @@ void DrawStatblockPicker(EncounterPageState& s, ToolContext& ctx) {
     VaultStore& vault = vaultStore();
     static std::vector<dnd::VaultStatblock> blocks;
     static int builtFor = -1;
-    if (vault.ready() && builtFor != vault.index().generation()) {
+    if (vault.ready() && builtFor != WorldViewGeneration()) {
         blocks = dnd::findStatblocks(vault.index());
-        builtFor = vault.index().generation();
+        blocks.erase(std::remove_if(blocks.begin(), blocks.end(),
+                                    [](const dnd::VaultStatblock& b) { return !InShownWorld(b.notePath); }),
+                     blocks.end());
+        builtFor = WorldViewGeneration();
     }
     ImGui::TextColored(palette().textMuted, "Monsters from ```statblock notes (Fantasy Statblocks)");
     ui::SearchBox("##sb_search", s.statblockSearch, "Filter", ImGui::GetFontSize() * 18);
+    DrawAllWorldsSwitch();
     if (blocks.empty()) ImGui::TextColored(palette().textMuted, "No stat blocks found in the vault yet.");
     for (std::size_t i = 0; i < blocks.size(); ++i) {
         const auto& b = blocks[i].statblock;

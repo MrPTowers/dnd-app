@@ -15,6 +15,7 @@
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 #include "ui/window_utils.h"
+#include "ui/world_view.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
@@ -75,9 +76,12 @@ struct MapsState {
 
 void loadSettlements(MapsState& s) {
     const dnd::VaultIndex& vault = vaultStore().index();
-    if (s.settlementsFor == vault.generation()) return;
-    s.settlementsFor = vault.generation();
+    if (s.settlementsFor == WorldViewGeneration()) return;
+    s.settlementsFor = WorldViewGeneration();
     s.settlements = dnd::vaultSettlements(vault);
+    s.settlements.erase(std::remove_if(s.settlements.begin(), s.settlements.end(),
+                                       [](const dnd::SettlementInfo& i) { return !InShownWorld(i.path); }),
+                        s.settlements.end());
     s.peopleCount.clear();
     for (const auto& st : s.settlements)
         s.peopleCount[st.path] = static_cast<int>(dnd::settlementPeople(vault, st.path).size());
@@ -99,8 +103,8 @@ std::string fileName(const std::string& rel) { return std::filesystem::u8path(re
 
 void load(MapsState& s) {
     const dnd::VaultIndex& index = vaultStore().index();
-    if (s.generation == index.generation()) return;
-    s.generation = index.generation();
+    if (s.generation == WorldViewGeneration()) return;
+    s.generation = WorldViewGeneration();
     const std::string previous = s.maps.empty() ? "" : s.maps[static_cast<std::size_t>(s.choice)].rel;
     s.maps.clear();
     std::map<std::string, std::size_t> byImage;
@@ -116,6 +120,7 @@ void load(MapsState& s) {
         return s.maps.back();
     };
     for (const auto& note : index.notes()) {
+        if (!InShownWorld(note.path)) continue;
         const auto text = index.text(note.path);
         if (!text) continue;
         if (text->find("leaflet") != std::string::npos)
@@ -311,6 +316,7 @@ void DrawWorldMaps(ToolContext& ctx) {
     }
     load(s);
     if (s.maps.empty()) {
+        DrawAllWorldsSwitch(false);
         if (ui::EmptyState(ICON_FA_MAP,
                            "No maps yet. Add a Leaflet map to a note (```leaflet with image: [[Map.png]] and markers), "
                            "or mark places on a map in the route window.",
@@ -357,6 +363,7 @@ void DrawWorldMaps(ToolContext& ctx) {
     ImGui::EndDisabled();
     ui::FlowSameLine(ui::CheckboxWidth("Routes"));
     ImGui::Checkbox("Routes", &s.showRoutes);
+    DrawAllWorldsSwitch();
     ui::FlowSameLine(ImGui::GetFrameHeight());
     if (ui::IconButton(ICON_FA_EXPAND, "Fit the map")) {
         s.zoom = 1.0f;

@@ -4,6 +4,12 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 2.0.0-rc.1 - 2026-12-27
 
+- **New world and new vault (#528).**
+  - **New world (#441):** makes a world with its own calendar, timeline and first campaign. It can bring along the settings, characters and homebrew of the open campaign. It's on the Campaign page, in the campaign switcher and in Ctrl+K.
+  - **Several worlds in one vault:** lists of notes, maps, settlements and monsters show the open campaign's world. **All worlds** above a list shows the others too.
+  - **New vault (#527):** makes a whole vault from the built-in starter, from the structure of one of yours, or from a template you saved. You tick what comes along. A folder that has files already only gets what's missing.
+  - **Vault templates:** save a vault's structure as one `.dndvault` file to use again or share. Your notes don't go in it, and plugin settings only if you tick them.
+  - Calendar months can have more than one word in their names.
 - **Map maker: paths and regions (#262).** Draw rivers, roads, trails, borders, sea routes and city walls by clicking points or drawing freely, and move the points later.
   - **They join up:** rivers snap to coasts and other rivers and widen toward the sea. Roads get a bridge over a river, trails a ford, and walls a gate where a road goes through. Each can be switched off.
   - **Regions:** a rough outline becomes a colored area with a glowing edge that can follow the coast. A region with a name and a note becomes a place.

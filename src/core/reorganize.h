@@ -9,6 +9,7 @@
 // classified are marked unsure so the user can pick a folder.
 
 #include "core/vault.h"
+#include "core/worlds.h"
 
 #include <map>
 #include <string>
@@ -25,6 +26,8 @@ struct ReorgOptions {
     // Campaign folders. Everything else in the world folder is shared by all campaigns, so
     // shared notes never move into a campaign (sessions and PCs of that campaign excepted).
     std::vector<std::string> campaignFolders;
+    // With several worlds (#528): the one being tidied. Notes of the others stay where they are.
+    WorldScope scope;
 };
 
 struct PlannedMove {
@@ -48,9 +51,10 @@ std::string detectWorldFolder(const VaultIndex& vault);
 
 // Home folder for a tag: where at least 75% of its notes live (ignoring notes inside
 // `ignoredFolders`, i.e. the folders being reorganized), else a default under the world
-// folder for the kinds the app creates (shop, item, monster). "" if unknown.
+// folder for the kinds the app creates (shop, item, monster). "" if unknown. Notes of other worlds than
+// `scope`'s don't count.
 std::string homeFolderFor(const VaultIndex& vault, const std::string& tag, const std::string& world,
-                          const std::vector<std::string>& ignoredFolders = {});
+                          const std::vector<std::string>& ignoredFolders = {}, const WorldScope& scope = {});
 
 // Region subfolder of `home` that best matches the note's location/region property and the
 // notes it links to ("" if none matches). Close spellings count ("Tegenmar" ~ "Tengenmar").

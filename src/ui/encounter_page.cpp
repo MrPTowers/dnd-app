@@ -29,8 +29,10 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/vault_file.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
+#include "ui/world_view.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
@@ -53,8 +55,9 @@ namespace enc {
 // The "TaleSpire Minis" note: an existing one anywhere in the vault, else <world>/TaleSpire Minis.md.
 std::string minisNotePath() {
     const dnd::VaultIndex& index = vaultStore().index();
-    if (const dnd::VaultNote* note = index.resolve("TaleSpire Minis")) return note->path;
-    const std::string world = dnd::detectWorldFolder(index);
+    if (const dnd::VaultNote* note = dnd::worldNoteCalled(index, CurrentWorldScope(), "TaleSpire Minis"))
+        return note->path;
+    const std::string world = CurrentWorldFolder();
     return (world.empty() ? "" : world + "/") + "TaleSpire Minis.md";
 }
 
@@ -69,8 +72,8 @@ void DrawMinisPopup(const dnd::Encounter& e) {
     static Cache cache;
     if (!ImGui::BeginPopup("##minis")) return;
     const bool vault = vaultStore().ready();
-    if (vault && cache.generation != vaultStore().index().generation()) {
-        cache.generation = vaultStore().index().generation();
+    if (vault && cache.generation != WorldViewGeneration()) {
+        cache.generation = WorldViewGeneration();
         const auto text = vaultStore().index().text(minisNotePath());
         cache.minis = text ? dnd::parseMinisTable(*text) : std::map<std::string, std::string>{};
     }
