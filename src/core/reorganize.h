@@ -28,6 +28,8 @@ struct ReorgOptions {
     std::vector<std::string> campaignFolders;
     // With several worlds (#528): the one being tidied. Notes of the others stay where they are.
     WorldScope scope;
+    // Where the world's types go by its settings (folder_layout.h); the others by where their notes are.
+    std::map<std::string, std::string> folderRules;
 };
 
 struct PlannedMove {
@@ -68,16 +70,6 @@ std::vector<PlannedMove> planReorganization(const VaultIndex& vault, const Reorg
 int editDistance(const std::string& a, const std::string& b);
 
 // ---- Applying a plan ---------------------------------------------------------------------------
-
-// Rewrites links in `text` (a note that was at `oldNotePath` and is now at `newNotePath`)
-// after the moves in `moved` (old path -> new path, vault-relative):
-//  - [[Folder/Note]] / ![[Folder/Note]] path-style wikilinks to moved notes get the new path
-//    (plain [[Note]] links still resolve by name and are left alone);
-//  - markdown links to .md files (vault-relative or relative to the note) are recomputed,
-//    including relative links inside a moved note itself.
-// Returns the new text; `changes` counts rewritten links.
-std::string rewriteLinks(const std::string& text, const std::string& oldNotePath, const std::string& newNotePath,
-                         const std::map<std::string, std::string>& moved, int* changes = nullptr);
 
 struct ReorgResult {
     int moved = 0;

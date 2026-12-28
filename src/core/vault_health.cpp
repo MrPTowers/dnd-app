@@ -94,8 +94,11 @@ std::vector<HealthIssue> checkVaultHealth(const VaultIndex& vault) {
         if (const auto text = vault.text(n.path)) templates.emplace(lower(n.tags.front()), readTemplate(n, *text));
     }
     const auto typeOf = [&](const VaultNote& n) -> const TypeTemplate* {
-        for (const auto& t : n.tags)
+        const bool shop = hasTag(n, "shop"); // has parts of its own, not a building's
+        for (const auto& t : n.tags) {
+            if (shop && lower(t) == "building") continue;
             if (const auto it = templates.find(lower(t)); it != templates.end()) return &it->second;
+        }
         return nullptr;
     };
 
@@ -129,7 +132,7 @@ std::vector<HealthIssue> checkVaultHealth(const VaultIndex& vault) {
         const TypeTemplate* type = typeOf(n);
         if (!type)
             if (const auto it = folderType.find(n.folder); it != folderType.end()) {
-                if (!folderIndex(n)) {
+                if (!folderIndex(n) && !hasTag(n, it->second->tag)) {
                     HealthIssue issue{HealthKind::MissingTag, n.path, it->second->path, {}, {}, it->second->tag};
                     issue.missing = missingParts(*it->second, *text);
                     out.push_back(std::move(issue));
@@ -148,6 +151,14 @@ std::vector<HealthIssue> checkVaultHealth(const VaultIndex& vault) {
                 dot != std::string::npos && dot + 5 >= target.size() && lower(target.substr(dot)) != ".md";
             if (file ? vault.resolveAttachment(target, n.path).empty() : vault.resolve(target, n.path) == nullptr)
                 if (std::find(broken.begin(), broken.end(), target) == broken.end()) broken.push_back(target);
+        }
+        // Places on its maps. A route's stops are named in its text too.
+        for (const auto& l : n.blockLinks) {
+            if (l.place == LinkPlace::Route) continue;
+            const bool found = l.kind == LinkKind::Note ? vault.follow(l, n.path) != nullptr
+                                                        : !vault.resolveAttachment(l.target, n.path).empty() ||
+                                                              vault.mapFile(l.target) != nullptr;
+            if (!found && std::find(broken.begin(), broken.end(), l.target) == broken.end()) broken.push_back(l.target);
         }
         if (!broken.empty()) out.push_back({HealthKind::BrokenLink, n.path, "", std::move(broken), {}, ""});
 

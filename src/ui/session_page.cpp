@@ -29,15 +29,13 @@ namespace MyApp {
 
 namespace {
 
-constexpr const char* kPinsProperty = "session-pins";
-
 std::vector<dnd::SessionPin> loadPins() {
-    return campaigns().active() ? dnd::parsePins(campaigns().campaign->property(kPinsProperty))
+    return campaigns().active() ? dnd::parsePins(campaigns().campaign->property(dnd::kSessionPinsKey))
                                 : std::vector<dnd::SessionPin>{};
 }
 
 void savePins(const std::vector<dnd::SessionPin>& pins) {
-    if (campaigns().active()) campaigns().campaign->setProperty(kPinsProperty, dnd::serializePins(pins));
+    if (campaigns().active()) campaigns().campaign->setProperty(dnd::kSessionPinsKey, dnd::serializePins(pins));
 }
 
 // The campaign's Session Prep note: inside the campaign folder, else anywhere in the vault.

@@ -29,6 +29,7 @@ struct SessionPin {
     std::string value; // path or reference key
     bool operator==(const SessionPin& o) const { return kind == o.kind && value == o.value; }
 };
+inline constexpr const char* kSessionPinsKey = "session-pins"; // in Campaign.md
 std::vector<SessionPin> parsePins(const std::string& text);
 std::string serializePins(const std::vector<SessionPin>& pins);
 

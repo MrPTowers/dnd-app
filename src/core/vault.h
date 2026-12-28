@@ -5,6 +5,7 @@
 // search; and incremental refresh so changes made in Obsidian (or synced by Obsidian Sync)
 // show up without restarting.
 
+#include "core/link_text.h"
 #include "core/note.h"
 #include "core/storage.h"
 #include "core/worlds.h"
@@ -37,6 +38,15 @@ struct VaultNote {
     int propertyTags = 0;          // how many of `tags` came from the tags property (#526)
     std::vector<std::string> aliases;
     std::vector<WikiLink> links;
+    std::vector<FileLink> blockLinks; // of its dnd-map, dnd-route and leaflet blocks
+    std::string id;                   // its permanent ID (link_text.h), "" while it has none
+    FileStamp stamp;
+};
+
+// A map maker's file and what it links to.
+struct VaultMapFile {
+    std::string path;
+    std::vector<FileLink> links;
     FileStamp stamp;
 };
 
@@ -71,10 +81,21 @@ public:
     // title (or alias) matches, preferring the one closest to `fromPath`. Case-insensitive.
     const VaultNote* resolve(const std::string& target, const std::string& fromPath = "") const;
 
+    // The note with this ID. When several have it (a note copied outside the app), the one with this title or path.
+    const VaultNote* withId(const std::string& id, const std::string& name = "") const;
+    // The note a link leads to: by its ID when it has one, and by its name.
+    const VaultNote* follow(const FileLink& link, const std::string& fromPath = "") const;
+    // How a link names this note: its title, or its path (without .md) when another has the same title.
+    std::string linkName(const VaultNote& note) const;
+
     // Non-note files (images, PDFs) for ![[image.png]] embeds: relative path or "".
     std::string resolveAttachment(const std::string& target, const std::string& fromPath = "") const;
 
-    // Notes that link to `path`.
+    // This index as it will be once these files have moved (old path -> new path), without touching any: to see where
+    // links would lead then.
+    VaultIndex afterMoving(const std::map<std::string, std::string>& moved) const;
+
+    // Notes that link to `path`, in their text or as a place on a map.
     std::vector<const VaultNote*> backlinks(const std::string& path) const;
 
     // Notes with a tag (exact, or a parent of a nested tag: "dnd" matches "dnd/session").
@@ -93,6 +114,9 @@ public:
 
     // Relative paths of every non-note file (images, PDFs...).
     const std::vector<std::string>& attachments() const { return attachments_; }
+    // The map maker's files, by path.
+    const std::vector<VaultMapFile>& mapFiles() const { return mapFiles_; }
+    const VaultMapFile* mapFile(const std::string& path) const; // case ignored
 
 private:
     void reindex(); // rebuilds the lookups below after notes_ changed
@@ -101,7 +125,7 @@ private:
     std::vector<VaultNote> notes_;
     // Lookups into notes_ (#463): by path, and by lower-case title and alias (indices in notes_ order).
     std::unordered_map<std::string, std::size_t> byPath_;
-    std::unordered_map<std::string, std::vector<std::size_t>> byTitle_, byAlias_;
+    std::unordered_map<std::string, std::vector<std::size_t>> byTitle_, byAlias_, byId_;
     // Who links to each note (indices in notes_), built on first use after a change (#463).
     mutable std::vector<std::vector<std::size_t>> backlinks_;
     mutable bool backlinksBuilt_ = false;
@@ -113,6 +137,7 @@ private:
     std::map<std::string, std::shared_ptr<const NoteText>> texts_;
     std::vector<std::string> lowerPaths_, lowerTitles_; // by notes_ index, for resolve()
     std::vector<std::string> attachments_;              // relative paths of non-markdown files
+    std::vector<VaultMapFile> mapFiles_;
     int generation_ = 0;
 };
 

@@ -4,12 +4,14 @@
 #include "ui/map_maker_internal.h"
 
 #include "core/campaign.h"
+#include "core/note_links.h"
 #include "core/text.h"
 #include "ui/campaign_store.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
 #include "ui/undo.h"
 #include "ui/vault_store.h"
+#include "ui/world_view.h"
 
 #include <algorithm>
 #include <chrono>
@@ -25,44 +27,63 @@ constexpr double kSaveAfter = 3.0; // seconds without a change
 
 std::string absolute(const std::string& rel) { return vaultStore().index().absolutePath(rel); }
 bool exists(const std::string& rel) { return dnd::fileStamp(absolute(rel)).exists; }
-std::string inFolder(const State& s, const std::string& file) {
-    return s.folder.empty() ? file : s.folder + "/" + file;
+std::string inFolder(const std::string& folder, const std::string& file) {
+    return folder.empty() ? file : folder + "/" + file;
+}
+std::string folderOf(const std::string& rel) {
+    const auto slash = rel.rfind('/');
+    return slash == std::string::npos ? "" : rel.substr(0, slash);
 }
 
 // A name no file with one of these endings has yet: "Sagar", "Sagar 2"...
-std::string freeName(const State& s, const std::string& wanted, const std::vector<std::string>& endings) {
+std::string freeName(const std::string& folder, const std::string& wanted, const std::vector<std::string>& endings) {
     std::string base = dnd::safeNoteName(dnd::trim(wanted));
     if (base.empty()) base = "World map";
     for (int n = 1;; ++n) {
         std::string name = base;
         if (n > 1) name.append(" ").append(std::to_string(n));
-        if (std::none_of(endings.begin(), endings.end(),
-                         [&](const std::string& end) { return exists(inFolder(s, std::string(name).append(end))); }))
+        if (std::none_of(endings.begin(), endings.end(), [&](const std::string& end) {
+                return exists(inFolder(folder, std::string(name).append(end)));
+            }))
             return name;
     }
 }
 
-std::vector<Listed> readList(const std::string& folder, const std::string& rel) {
+Listed readListed(const std::string& rel, const std::string& file) {
+    const auto bytes = dnd::readFile(file);
+    auto map = bytes ? dnd::parseWorldMap(*bytes, true) : std::nullopt;
+    Listed l;
+    l.rel = rel;
+    l.name = fs::u8path(rel).stem().u8string(); // the file's name: it may have been renamed outside the app
+    if (map) {
+        l.image = map->image;
+        l.city = map->paint.townUnit > 0;
+        l.town = map->town;
+        l.width = map->paint.width;
+        l.height = map->paint.height;
+        l.preview = std::move(map->preview);
+    }
+    return l;
+}
+
+// The maps in the folder and inside it, and the world's `others`.
+std::vector<Listed> readList(const std::string& root, const std::string& folder, std::set<std::string> others) {
     std::vector<Listed> out;
     std::error_code ec;
-    for (fs::directory_iterator it(fs::u8path(folder), ec), end; !ec && it != end; it.increment(ec)) {
-        if (it->path().extension().u8string() != dnd::kWorldMapExtension) continue;
-        const auto bytes = dnd::readFile(it->path().u8string());
-        auto map = bytes ? dnd::parseWorldMap(*bytes, true) : std::nullopt;
-        const std::string file = it->path().filename().u8string();
-        Listed l;
-        if (!rel.empty()) l.rel.append(rel).append("/");
-        l.rel += file;
-        l.name = it->path().stem().u8string(); // the file's name: it may have been renamed outside the app
-        if (map) {
-            l.image = map->image;
-            l.city = map->paint.townUnit > 0;
-            l.town = map->town;
-            l.width = map->paint.width;
-            l.height = map->paint.height;
-            l.preview = std::move(map->preview);
+    const fs::path top = fs::u8path(folder.empty() ? root : root + "/" + folder);
+    for (fs::recursive_directory_iterator it(top, ec), end; !ec && it != end; it.increment(ec)) {
+        if (it->path().filename().u8string().front() == '.') { // Obsidian's and the backups
+            it.disable_recursion_pending();
+            continue;
         }
-        out.push_back(std::move(l));
+        if (it->path().extension().u8string() != dnd::kWorldMapExtension) continue;
+        const std::string rel = inFolder(folder, it->path().lexically_relative(top).generic_u8string());
+        out.push_back(readListed(rel, it->path().u8string()));
+        others.erase(rel);
+    }
+    for (const auto& rel : others) {
+        const std::string file = inFolder(root, rel);
+        if (fs::exists(fs::u8path(file), ec)) out.push_back(readListed(rel, file));
     }
     std::sort(out.begin(), out.end(),
               [](const Listed& a, const Listed& b) { return dnd::toLower(a.name) < dnd::toLower(b.name); });
@@ -111,8 +132,9 @@ void finishSave(State& s) {
         return;
     }
     if (result == dnd::SaveResult::Conflict) { // changed on another computer meanwhile: keep both
-        const std::string name = freeName(s, e.map.name + " (this computer)", {dnd::kWorldMapExtension});
-        e.rel = inFolder(s, name + dnd::kWorldMapExtension);
+        const std::string folder = folderOf(e.rel);
+        const std::string name = freeName(folder, e.map.name + " (this computer)", {dnd::kWorldMapExtension});
+        e.rel = inFolder(folder, name + dnd::kWorldMapExtension);
         e.path = absolute(e.rel);
         e.map.name = name;
         e.stamp = {};
@@ -139,6 +161,8 @@ bool writeNote(Editor& e) {
     const auto text = dnd::readFile(index.absolutePath(e.map.note));
     const auto old = text ? dnd::findMapBlock(*text) : std::nullopt;
     dnd::MapPlaces places = old ? *old : dnd::MapPlaces{};
+    dnd::followNotes(index, places, e.map.note);
+    dnd::followNotes(index, e.map, e.map.note);
     places.map = e.map.image;
     places.players = e.map.playersImage;
     places.town = e.map.town;
@@ -159,10 +183,10 @@ bool writeNote(Editor& e) {
     now.erase(std::remove_if(now.begin(), now.end(), byNumber), now.end());
     now = dnd::mergeLabelPlaces(now, e.map.placed, linked);
     now.insert(now.end(), numbers.begin(), numbers.end());
+    for (const auto& [name, id] : e.map.noteIds) places.noteIds[name] = id;
     // They're written on the map.
     if (!old && (!e.map.labels.empty() || !numbers.empty())) places.hideNames = true;
-    const std::string note =
-        old ? dnd::setNumberedList(dnd::setMapBlock(*text, places), now) : dnd::mapNoteText(places);
+    const std::string note = old ? dnd::updateMapNote(*text, places) : dnd::mapNoteText(places);
     if (!SaveOrToast(index.absolutePath(e.map.note), note, "the map's note")) return false;
     e.map.placed = linked;
     return true;
@@ -214,7 +238,7 @@ void finishPublish(State& s) {
     Toast("Published " + e.map.name +
               (e.map.playersImage.empty() ? ": the picture and its note are in "
                                           : ": your picture, the players' and the note are in ") +
-              (s.folder.empty() ? "the vault" : s.folder),
+              (folderOf(e.map.image).empty() ? "the vault" : folderOf(e.map.image)),
           ToastKind::Success);
 }
 
@@ -250,7 +274,8 @@ void refreshList(State& s) {
     if (const double now = ImGui::GetTime(); now - s.checkedAt > 1) {
         s.checkedAt = now;
         std::error_code ec;
-        const auto time = fs::last_write_time(fs::u8path(absolute(s.folder)), ec).time_since_epoch().count();
+        std::int64_t time = fs::last_write_time(fs::u8path(absolute(s.folder)), ec).time_since_epoch().count();
+        for (const auto& m : vaultStore().index().mapFiles()) time = time * 31 + m.stamp.modified;
         if (!ec && time != s.folderTime) {
             s.folderTime = time;
             s.listDirty = true;
@@ -258,7 +283,10 @@ void refreshList(State& s) {
     }
     if (s.listing.valid() || !s.listDirty) return;
     s.listDirty = false;
-    s.listing = std::async(std::launch::async, readList, absolute(s.folder), s.folder);
+    std::set<std::string> others;
+    for (const auto& m : vaultStore().index().mapFiles())
+        if (InShownWorld(m.path)) others.insert(m.path);
+    s.listing = std::async(std::launch::async, readList, vaultStore().index().root(), s.folder, std::move(others));
 }
 
 bool openMap(State& s, const std::string& rel) {
@@ -279,6 +307,7 @@ bool openMap(State& s, const std::string& rel) {
     e.map = std::move(*map);
     e.map.name = fs::u8path(rel).stem().u8string();
     e.stamp = dnd::fileStamp(absolute(rel));
+    if (vaultStore().ready()) dnd::followNotes(vaultStore().index(), e.map, e.map.note.empty() ? rel : e.map.note);
     if (const double unit = e.map.paint.townUnit; unit != s.pathsOf) { // its streets are as wide as its scale says
         s.pathsOf = unit;
         for (std::size_t i = 0; i < s.nextPaths.size(); ++i) {
@@ -297,19 +326,21 @@ bool openMap(State& s, const std::string& rel) {
 bool createMap(State& s, const std::string& name, dnd::WorldPaint paint, const dnd::MapScale& scale,
                const std::string& town) {
     dnd::WorldMapFile map;
-    map.name = freeName(s, name, {dnd::kWorldMapExtension});
+    const std::string folder = LayoutFolder(map.paint.townUnit > 0 ? "city-map" : "map");
+    map.name = freeName(folder, name, {dnd::kWorldMapExtension});
     map.paint = std::move(paint);
     map.scale = scale;
     map.town = town;
-    const std::string rel = inFolder(s, map.name + dnd::kWorldMapExtension);
+    const std::string rel = inFolder(folder, map.name + dnd::kWorldMapExtension);
     if (!SaveOrToast(absolute(rel), dnd::serializeWorldMap(map), "the map")) return false;
     s.listDirty = true;
     return openMap(s, rel);
 }
 
 void renameMap(State& s, const std::string& rel, const std::string& to) {
-    const std::string name = freeName(s, to, {dnd::kWorldMapExtension});
-    const std::string target = inFolder(s, name + dnd::kWorldMapExtension);
+    const std::string folder = folderOf(rel);
+    const std::string name = freeName(folder, to, {dnd::kWorldMapExtension});
+    const std::string target = inFolder(folder, name + dnd::kWorldMapExtension);
     std::error_code ec;
     fs::rename(fs::u8path(absolute(rel)), fs::u8path(absolute(target)), ec);
     if (ec) Toast("Couldn't rename the map: " + ec.message(), ToastKind::Error);
@@ -383,9 +414,10 @@ void publish(State& s) {
     if (e.publishing.valid()) return;
     const dnd::VaultIndex& index = vaultStore().index();
     if (e.map.image.empty()) {
-        const std::string name = freeName(s, e.map.name, {".png", ".md"});
-        e.map.image = inFolder(s, name + ".png");
-        e.map.note = inFolder(s, name + ".md");
+        const std::string folder = folderOf(e.rel);
+        const std::string name = freeName(folder, e.map.name, {".png", ".md"});
+        e.map.image = inFolder(folder, name + ".png");
+        e.map.note = inFolder(folder, name + ".md");
     }
     // The note may have been moved, or made by the route window: the one with this map's block.
     const auto text = dnd::readFile(index.absolutePath(e.map.note));
@@ -399,7 +431,7 @@ void publish(State& s) {
         if (!found.empty())
             e.map.note = found;
         else if (text) // some other note stands there now
-            e.map.note = inFolder(s, freeName(s, e.map.name, {".md"}) + ".md");
+            e.map.note = inFolder(folderOf(e.rel), freeName(folderOf(e.rel), e.map.name, {".md"}) + ".md");
     }
     // Once there's a picture for players it's kept up to date, also when nothing is hidden any more.
     if (e.map.playersImage.empty() && dnd::anyHidden(e.map.stamps))
@@ -423,9 +455,9 @@ void setGuide(State& s, const std::string& file) {
         return;
     }
     const std::string ending = dnd::toLower(fs::u8path(file).extension().u8string());
-    const std::string name = freeName(s, e.map.name + " guide", {ending}) + ending;
+    const std::string name = freeName(folderOf(e.rel), e.map.name + " guide", {ending}) + ending;
     std::error_code ec;
-    fs::copy_file(fs::u8path(file), fs::u8path(absolute(inFolder(s, name))), ec);
+    fs::copy_file(fs::u8path(file), fs::u8path(absolute(inFolder(folderOf(e.rel), name))), ec);
     if (ec) {
         Toast("Couldn't copy the picture into the vault: " + ec.message(), ToastKind::Error);
         return;

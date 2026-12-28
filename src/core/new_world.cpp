@@ -1,5 +1,8 @@
 #include "core/new_world.h"
 
+#include "core/folder_layout.h"
+#include "core/world_settings.h"
+
 #include "core/new_campaign.h"
 #include "core/reorganize.h" // isProtectedFolder
 #include "core/storage.h"
@@ -47,14 +50,19 @@ bool createWorld(const std::string& vaultRoot, const NewWorld& spec, std::string
     const fs::path dir = root / fs::u8path(spec.name);
     std::error_code ec;
     if (fs::exists(dir, ec)) return fail(error, "There's already a folder called \"" + spec.name + "\"");
-    std::vector<std::string> folders = {
-        "Characters/NPCs", "World Lore/Creatures", "World Lore/Items", "World Lore/Shops", "Places", "Maps"};
+    std::vector<std::string> folders = nestedLayoutFolders();
     if (spec.folders) folders = *spec.folders;
     folders.emplace_back("Campaigns");
     for (const auto& sub : folders) {
         fs::create_directories(dir / fs::u8path(sub), ec);
         if (ec) return fail(error, "Couldn't make " + (dir / fs::u8path(sub)).u8string() + ": " + ec.message());
     }
+    WorldSettings settings;
+    settings.noteIds = true;
+    if (!spec.folders) settings.folders = nestedLayoutRules(); // a template's folders are another world's layout
+    if (!writeFileAtomic((root / fs::u8path(worldSettingsPath(spec.name))).u8string(), serializeWorldSettings(settings),
+                         error))
+        return false;
     const auto note = [&](const std::string& kind) { return (dir / fs::u8path(spec.name + kind + ".md")).u8string(); };
     const std::string calendar = !spec.calendarNote.empty() ? spec.calendarNote
                                  : spec.withCalendar        ? newCalendarNote(spec.name, spec.calendar)

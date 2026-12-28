@@ -7,6 +7,7 @@
 #include "core/tag_index.h"
 #include "core/vault_health.h"
 #include "ui/fonts.h"
+#include "ui/note_ids.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
@@ -18,14 +19,19 @@
 
 #include <cstdlib>
 #include <filesystem>
+#include <map>
 
 namespace MyApp {
 
 namespace {
 struct HealthState {
     std::vector<dnd::HealthIssue> issues;
+    std::map<std::string, std::string> renamed;                // links to notes that were renamed, put right
+    std::map<std::string, std::vector<std::string>> sharedIds; // several notes with one ID
     bool checked = false;
     int checkedGeneration = -1;
+    int fixedGeneration = -1; // the vault's when something was fixed: checked again once it's been read
+    double fixedAt = 0.0;
 };
 
 HealthState& state() {
@@ -36,8 +42,86 @@ HealthState& state() {
 void runCheck(HealthState& s) {
     const dnd::VaultIndex& vault = vaultStore().index();
     s.issues = dnd::checkVaultHealth(vault);
+    s.renamed = dnd::renamedLinks(vault, KnownVaultNotes());
+    s.sharedIds = dnd::sharedNoteIds(vault, KnownVaultNotes());
     s.checked = true;
     s.checkedGeneration = vault.generation();
+}
+
+void checkAfterFix(HealthState& s) {
+    s.checked = false;
+    s.checkedGeneration = -2;
+    s.fixedGeneration = vaultStore().index().generation();
+    s.fixedAt = ImGui::GetTime();
+}
+
+void fixRenamed(HealthState& s) {
+    MapMakerClose(); // its file may be one of them
+    const dnd::VaultIndex& vault = vaultStore().index();
+    const auto fresh = dnd::renamedLinks(vault, KnownVaultNotes());
+    int done = 0;
+    std::string failed, why;
+    for (const auto& [path, text] : fresh) {
+        const std::string file = vault.absolutePath(path);
+        const auto old = dnd::readFile(file);
+        if (!old) continue;
+        std::string error;
+        if (!dnd::writeFileAtomic(vault.absolutePath(std::string(dnd::kVaultBackupFolder) + "/Renamed (" +
+                                                     dnd::todayDate() + ")/" + path),
+                                  *old, &error) ||
+            !dnd::writeFileAtomic(file, text, &error)) {
+            failed = path;
+            why = error;
+            break;
+        }
+        ++done;
+    }
+    vaultStore().refreshSoon();
+    if (!failed.empty())
+        Toast("Couldn't update " + failed + ": " + why, ToastKind::Error);
+    else
+        Toast("Updated the links in " + std::to_string(done) + " file" + (done == 1 ? "" : "s") + " (backups in " +
+                  dnd::kVaultBackupFolder + ")",
+              ToastKind::Success);
+    checkAfterFix(s);
+}
+
+void drawNoteIds(HealthState& s, bool open) {
+    const Palette& p = palette();
+    if (!s.renamed.empty()) {
+        const std::string header = "Links to renamed notes (" + std::to_string(s.renamed.size()) + ")";
+        if (open) ImGui::SetNextItemOpen(true, ImGuiCond_Once);
+        if (ImGui::CollapsingHeader(header.c_str())) {
+            ui::WrapText(p.textMuted, "These still use the name a note had before you renamed or moved it outside the "
+                                      "app. Updating keeps a backup of each file.");
+            for (const auto& [path, text] : s.renamed) ui::FitText(path);
+            if (ui::Button(ICON_FA_LINK "  Update the links")) {
+                fixRenamed(s);
+                return;
+            }
+        }
+    }
+    if (s.sharedIds.empty()) return;
+    const std::string header = "Notes with the same ID (" + std::to_string(s.sharedIds.size()) + ")";
+    if (open) ImGui::SetNextItemOpen(true, ImGuiCond_Once);
+    if (!ImGui::CollapsingHeader(header.c_str())) return;
+    ui::WrapText(p.textMuted, "One is a copy of the other. Pick the one your maps mean; the rest get a new ID.");
+    std::string id, keep;
+    for (const auto& [shared, paths] : s.sharedIds) {
+        ImGui::PushID(shared.c_str());
+        for (const auto& path : paths) {
+            ImGui::PushID(path.c_str());
+            if (ui::Button("This one")) id = shared, keep = path;
+            ImGui::SameLine();
+            ui::FitText(path);
+            ImGui::PopID();
+        }
+        ImGui::PopID();
+        ImGui::Spacing();
+    }
+    if (id.empty()) return;
+    KeepNoteId(id, keep);
+    s.sharedIds.erase(id);
 }
 
 // Backs the note up in the hidden backups folder, then writes the fix. False (with a toast) on failure.
@@ -156,7 +240,7 @@ void DrawVaultHealth(ToolContext& ctx) {
         return;
     }
     static const bool autoRun = std::getenv("DND_HEALTH_CHECK") != nullptr; // screenshots
-    if (autoRun && !s.checked) runCheck(s);
+    if (autoRun && !s.checked && s.checkedGeneration == -1) runCheck(s);
 
     if (ui::PrimaryButton(s.checked ? ICON_FA_ROTATE "  Check again" : ICON_FA_STETHOSCOPE "  Check vault"))
         runCheck(s);
@@ -174,13 +258,20 @@ void DrawVaultHealth(ToolContext& ctx) {
             Toast("Fixed " + std::to_string(done) + " note" + (done == 1 ? "" : "s") + " (backups in " +
                       dnd::kVaultBackupFolder + "/Health)",
                   ToastKind::Success);
-            s.checked = false; // re-run once the vault has the new text
-            s.checkedGeneration = -2;
+            checkAfterFix(s);
         }
         ui::Tooltip("Adds missing properties, empty sections and tags; each note is backed up first. Links and "
                     "same-name notes are only listed.");
     }
-    if (!s.checked && s.checkedGeneration == -2 && !vaultStore().busy()) runCheck(s);
+    if (!WorldHasNoteIds()) {
+        const char* label = ICON_FA_TAG "  Give notes an ID...";
+        ui::FlowSameLine(ui::ButtonWidth(label));
+        if (ui::Button(label)) OpenNoteIdsWindow();
+        ui::Tooltip("So that your maps still find a note after you rename or move it");
+    }
+    const bool read =
+        vaultStore().index().generation() != s.fixedGeneration || ImGui::GetTime() - s.fixedAt > 10.0; // no change
+    if (!s.checked && s.checkedGeneration == -2 && !vaultStore().busy() && read) runCheck(s);
     if (!s.checked) {
         ui::WrapText(p.textMuted,
                      "Finds typed notes that don't match their template, notes missing their folder's tag, broken "
@@ -188,13 +279,14 @@ void DrawVaultHealth(ToolContext& ctx) {
                      "offered, and every note is backed up first.");
         return;
     }
-    if (s.issues.empty()) {
+    if (s.issues.empty() && s.renamed.empty() && s.sharedIds.empty()) {
         ImGui::TextColored(p.success, ICON_FA_CIRCLE_CHECK "  Nothing to fix.");
         return;
     }
     if (s.checkedGeneration != vaultStore().index().generation())
         ui::WrapText(p.textMuted, "The vault changed since this check.");
 
+    drawNoteIds(s, autoRun);
     for (int k = 0; k < dnd::kHealthKindCount; ++k) {
         const auto kind = static_cast<dnd::HealthKind>(k);
         int n = 0;

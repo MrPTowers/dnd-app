@@ -93,3 +93,17 @@ TEST(vault_health_fix) {
     CHECK((dnd::Note::parse(untagged).tags() == std::vector<std::string>{"settlement"}));
     CHECK(untagged.find("Text only") != std::string::npos);
 }
+
+TEST(vault_health_shops_as_buildings) {
+    const std::string root = "test_vault_health_shops";
+    fs::remove_all(root);
+    write(root, "Templates/Template, Building.md", "---\ntags:\n  - building\nowner:\n---\n## Rooms\n");
+    const std::string building = "---\ntags:\n  - building\nowner:\n---\n## Rooms\n";
+    for (const char* name : {"Inn", "Mill", "Hall"})
+        write(root, std::string("Port/Buildings/") + name + ".md", building);
+    write(root, "Port/Buildings/Smithy.md", "---\ntags:\n  - shop\n  - building\n---\n## Stock\n");
+    dnd::VaultIndex vault;
+    CHECK(vault.open(root));
+    for (const auto& i : dnd::checkVaultHealth(vault)) CHECK(i.path != "Port/Buildings/Smithy.md");
+    fs::remove_all(root);
+}

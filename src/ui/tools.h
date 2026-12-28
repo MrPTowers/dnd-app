@@ -126,6 +126,8 @@ void SelectRelationsNote(const std::string& title); // the NPC graph's side pane
 // Back / forward navigation: the note open on the Notes page ("" = none) and showing one
 // without switching pages.
 std::string CurrentNotePath();
+// Files of the vault went elsewhere (old path -> new path): the Notes page follows the ones it has shown.
+void NoteFilesMoved(const std::map<std::string, std::string>& moved);
 void ShowNotePath(const std::string& path);
 // Same for the Reference page's entry, as an opaque key; ReferenceKeyName gives its name.
 std::string CurrentReferenceKey();
@@ -196,7 +198,19 @@ void DrawReferencePage(ToolContext& ctx);
 void DrawTablesPage(ToolContext& ctx);
 void DemoTables(ToolContext& ctx);
 void DrawWorldPage(ToolContext& ctx);
-void DrawWorldMaps(ToolContext& ctx);   // Maps tab of the World page (world_maps.cpp)
+void DrawWorldMaps(ToolContext& ctx); // Maps tab of the World page (world_maps.cpp)
+// Where a note is on the vault's maps, for the Notes page.
+struct NoteOnMap {
+    std::string map;        // the map as it's called: "Atlas"
+    std::string picture;    // its image; "" for a world map whose published picture doesn't have the note
+    std::string place = {}; // what it's called there; "" when it's the town of this city map
+    int pin = -1;           // the marker
+    int number = 0;         // of a building
+    bool hidden = false;    // from players
+};
+const std::vector<NoteOnMap>& NoteOnMaps(const std::string& notePath);
+void ShowOnMap(ToolContext& ctx, const NoteOnMap& at);
+bool TakeWorldMapsRequest();            // the World page opens its Maps tab
 void DrawSessionTimer();                // the World page's session timer (also on the Session page)
 void DrawSessionPage(ToolContext& ctx); // tonight's session dashboard (session_page.cpp)
 // Pins for the Session page, kept in the open campaign (no-ops without one).
@@ -331,6 +345,7 @@ void RequestMapsOpen(const std::string& name, const std::string& tool = "");
 void DrawMapMaker(ToolContext& ctx);
 void MapMakerTick();     // once a frame: saves the open map
 void MapMakerSave();     // now, when the app closes
+void MapMakerClose();    // saved and closed: files are about to move
 bool MapMakerFills();    // the editor takes the whole window
 bool MapMakerUndo();     // Ctrl+Z while the editor shows; false when it doesn't
 bool MapMakerTookEsc();  // this frame's Esc was for the editor

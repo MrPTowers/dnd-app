@@ -9,6 +9,7 @@
 #include "ui/tools.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
+#include "ui/world_settings.h"
 
 #include <IconsFontAwesome6.h>
 #include <misc/cpp/imgui_stdlib.h>
@@ -62,7 +63,13 @@ void drawNewDialog(State& s) {
                                                 ImGuiInputTextFlags_EnterReturnsTrue);
     if (city) {
         ui::SectionLabel("Its town (optional)");
-        if (noteChoice(s, "##town", s.newTown) && dnd::trim(s.newName).empty()) s.newName = s.newTown;
+        NotePickerOptions fits;
+        fits.types = {"settlement"};
+        fits.name = s.newName;
+        if (NotePicker("##town", s.newTown, s.newTown.empty() ? nullptr : vaultStore().index().resolve(s.newTown),
+                       fits) &&
+            dnd::trim(s.newName).empty())
+            s.newName = s.newTown.substr(s.newTown.rfind('/') + 1);
         ui::Tooltip("This note's place on a world map then opens the city map, once it's published");
     }
     choice("Size", &s.newSize, {"Small", "Medium", "Large"});
@@ -302,7 +309,7 @@ void drawEditor(State& s, ToolContext& ctx) {
     drawPanel(s);
     ImGui::EndChild();
     if (const std::string title = std::exchange(s.openNote, ""); !title.empty()) {
-        if (const auto* note = vaultStore().index().resolve(title, e.map.note)) {
+        if (const auto* note = noteCalled(s, title)) {
             s.full = false;
             OpenNoteInBrowser(ctx, note->path);
         } else
@@ -366,7 +373,10 @@ void DrawMapMaker(ToolContext& ctx) {
         ui::EmptyState(ICON_FA_EARTH_AMERICAS, "Connect your vault to make world maps in it.");
         return;
     }
-    if (const std::string folder = LayoutFolder("map"); folder != s.folder && !s.ed.open()) {
+    std::string folder = LayoutFolder("map");
+    if (const auto& rules = CurrentWorldSettings().folders; rules.count("map") && rules.at("map") == dnd::kNestedLayout)
+        folder = folder.substr(0, folder.rfind('/')); // of the world's and the cities'
+    if (folder != s.folder && !s.ed.open()) {
         s.folder = folder;
         s.listDirty = true;
     }
@@ -428,6 +438,8 @@ void MapMakerTick() {
 }
 
 void MapMakerSave() { mm::saveNow(mm::state()); }
+
+void MapMakerClose() { mm::closeMap(mm::state()); }
 
 bool MapMakerFills() { return mm::state().full && mm::state().ed.open(); }
 

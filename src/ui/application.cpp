@@ -5,6 +5,7 @@
 #include "ui/application_internal.h"
 #include "ui/cloud_sync.h"
 #include "ui/internet_share.h"
+#include "ui/note_ids.h"
 #include "ui/shortcuts.h"
 #include "ui/symbiote.h"
 
@@ -686,6 +687,7 @@ void Configure(const LaunchOptions& options, float dpiScale) {
     }
     if (options.show == "new-campaign") OpenNewCampaignDialog();
     if (options.show == "new-world") OpenNewWorldDialog();
+    if (options.show == "note-ids") OpenNoteIdsWindow();
     if (options.show == "new-vault") OpenNewVaultDialog();
     if (options.show == "save-vault-template") OpenSaveVaultTemplateDialog();
     if (options.show == "timeline-today") RequestWorldTimeline("", true);
@@ -776,6 +778,7 @@ void RenderUI() {
     commands = BuildCommands(app, ctx);
     DrawCommandPalette(commands, [&ctx](const std::string& query) { return PaletteLookups(ctx, query); });
     DrawNewWorldDialog(ctx);
+    DrawNoteIdsWindow();
     DrawVaultDialogs();
     DrawShortcutSheet();
     DrawSessionAppendDialog();
@@ -808,6 +811,7 @@ void RenderUI() {
     }
     DrawProblemReportWindow();
     KeepTagIndexCounts();
+    NoteIdsTick();
     DrawToasts();
     MapMakerTick();
     AutosaveTick();

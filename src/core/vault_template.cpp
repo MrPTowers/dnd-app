@@ -141,8 +141,9 @@ std::string calendarText(const std::string& title, const Calendar& c) {
     return c.weekdays.empty() ? out : calendarNoteWithWeekdays(out, c.weekdays);
 }
 
-const char* const kPlaceTags[] = {"landmass", "region",  "nation", "settlement", "city",
-                                  "town",     "village", "place",  "location",   "landmark"};
+const char* const kPlaceTags[] = {"landmass", "region",   "nation",         "settlement", "city",
+                                  "town",     "village",  "place",          "location",   "landmark",
+                                  "district", "building", "natural-feature"};
 
 // Unticks folders named after the vault's places: "Characters/NPCs/Tegenmar" beside a Tegenmar note tagged #region.
 void untickPlaces(std::vector<TemplateFolder>& folders, const VaultIndex& vault) {

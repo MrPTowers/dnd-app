@@ -5,6 +5,7 @@
 #include "core/handout.h"
 #include "core/markdown_table.h"
 #include "core/note.h"
+#include "core/note_picker.h"
 #include "core/settlements.h"
 #include "core/statblock.h"
 #include "core/text.h"
@@ -12,6 +13,8 @@
 #include "ui/campaign_store.h"
 #include "ui/fonts.h"
 #include "ui/markdown_view.h"
+#include "ui/note_move.h"
+#include "ui/note_picker.h"
 #include "ui/shortcuts.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
@@ -19,6 +22,7 @@
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 #include "ui/window_utils.h"
+#include "ui/world_settings.h"
 #include "ui/world_view.h"
 
 #include <IconsFontAwesome6.h>
@@ -47,7 +51,7 @@ struct NotesPageState {
     std::string tagFilter;
     // "Create note" dialog
     bool openCreate = false;
-    std::string createName, createFolder, createTemplate;
+    std::string createName, createFolder, createTemplate, createIn;
     bool folderChosen = false, templateChosen = false; // picked by hand: the other no longer follows it (#451)
     // Editing
     bool editing = false;
@@ -56,6 +60,7 @@ struct NotesPageState {
     std::string editOriginal; // text when editing started (to detect unsaved changes)
     dnd::FileStamp editStamp; // file stamp when editing started (to detect outside changes)
     // Text just saved, shown until the background index catches up.
+    std::string movedTo; // the open note's new path, until the vault is read again
     std::string savedPath, savedText;
     dnd::FileStamp savedStamp;
     // Table of contents (#362): where the note's headings were drawn last frame, the note's scroll, a jump.
@@ -309,6 +314,7 @@ void DrawCreateDialog(VaultStore& store) {
         ImGui::OpenPopup("Create note");
         s.openCreate = false;
         s.folderChosen = s.templateChosen = false;
+        s.createIn.clear();
         if (s.createTemplate.empty()) s.createTemplate = dnd::templateForFolder(vault, s.createFolder);
     }
     const ImGuiViewport* vp = ImGui::GetMainViewport();
@@ -351,13 +357,33 @@ void DrawCreateDialog(VaultStore& store) {
         ImGui::EndCombo();
     }
     const std::string name = dnd::safeNoteName(s.createName);
+    const auto* t = vault.find(s.createTemplate);
+    const std::string type = t ? dnd::FolderLayout::typeOf(*t) : "";
+    const auto around = dnd::typesAround(type);
+    const auto in = [&]() -> const dnd::VaultNote* {
+        return around.empty() || s.createIn.empty() ? nullptr : vault.resolve(s.createIn);
+    };
+    if (!around.empty()) { // a building's town, a town's nation
+        NotePickerOptions of;
+        of.types = around;
+        of.none = "Not known";
+        of.make = false;
+        of.width = w;
+        NotePicker("##in", s.createIn, in(), of);
+        ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
+        ImGui::TextUnformatted("In");
+    }
+    if (t && s.templateChosen && !s.folderChosen) // by the world's layout
+        if (const auto place = CurrentFolderLayout().placeForNew(type, name, in())) s.createFolder = place->folder;
     const std::string rel = (s.createFolder.empty() ? "" : s.createFolder + "/") + name + ".md";
     const bool exists = vault.find(rel) != nullptr;
     if (exists) ImGui::TextColored(palette().warning, "A note with that name already exists there.");
     if (ui::DialogButtons("Create", !(dnd::trim(s.createName).empty() || exists))) {
         std::string text = "# " + name + "\n";
         if (!s.createTemplate.empty())
-            if (const auto tpl = vault.text(s.createTemplate)) text = dnd::applyTemplate(*tpl, name, dnd::todayDate());
+            if (const auto tpl = vault.text(s.createTemplate))
+                text = dnd::putNoteIn(vault, CurrentFolderLayout(), type,
+                                      dnd::applyTemplate(*tpl, name, dnd::todayDate()), in());
         if (CreateVaultNote(rel, text)) openPath(rel);
         ImGui::CloseCurrentPopup();
     }
@@ -444,6 +470,39 @@ void DrawHandoutPopup(const std::string& path, const std::string& title, const s
     ImGui::EndPopup();
 }
 
+// The maps a note is on: a click shows it there.
+void DrawOnMaps(ToolContext& ctx, const std::string& path) {
+    const std::vector<NoteOnMap> maps = NoteOnMaps(path); // a copy: a click can change it
+    if (maps.empty()) return;
+    ImGui::Spacing();
+    ImGui::Separator();
+    ui::SectionLabel(("On maps (" + std::to_string(maps.size()) + ")").c_str());
+    for (std::size_t i = 0; i < maps.size(); ++i) {
+        const NoteOnMap& at = maps[i];
+        std::string label = at.map, more;
+        const char* tip = "Show it on the map";
+        if (at.picture.empty()) {
+            more = "not published there yet";
+            tip = "Open it in the map maker";
+        } else if (at.pin < 0) {
+            more = "its city map";
+            tip = "Open the map";
+        } else {
+            if (at.number > 0) more = "number " + std::to_string(at.number);
+            if (!at.place.empty() && at.place != std::filesystem::u8path(path).stem().u8string())
+                more += (more.empty() ? "as " : ", as ") + at.place;
+            if (at.hidden) more += more.empty() ? "hidden from players" : ", hidden from players";
+        }
+        if (!more.empty()) label += "  -  " + more;
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::TextColored(palette().textMuted, "%s", at.hidden ? ICON_FA_EYE_SLASH : ICON_FA_MAP_LOCATION_DOT);
+        ImGui::SameLine();
+        if (ui::FitSelectable(label)) ShowOnMap(ctx, at);
+        ui::Tooltip(tip);
+        ImGui::PopID();
+    }
+}
+
 void DrawNoteView(ToolContext& ctx, VaultStore& store) {
     NotesPageState& s = state();
     const dnd::VaultIndex& vault = store.index();
@@ -451,10 +510,15 @@ void DrawNoteView(ToolContext& ctx, VaultStore& store) {
     const std::string path = currentPath();
     const dnd::VaultNote* note = vault.find(path);
     if (!note) {
+        if (!path.empty() && path == s.movedTo) {
+            ui::EmptyState(ICON_FA_HOURGLASS_HALF, "Reading the vault...");
+            return;
+        }
         ui::EmptyState(ICON_FA_BOOK_OPEN, path.empty() ? "Pick a note on the left, or search the vault."
                                                        : "That note was moved or deleted.");
         return;
     }
+    s.movedTo.clear();
     std::string text = vault.text(path).value_or("");
     // Just saved: show our text until the background index has re-read the file.
     if (s.savedPath == path && note->stamp != s.savedStamp) text = s.savedText;
@@ -473,7 +537,7 @@ void DrawNoteView(ToolContext& ctx, VaultStore& store) {
         const float tools = ui::RightAlignedWidth("note_tools");
         ScopedFont font(fonts().heading, 1.5f);
         ui::FitText(note->title, ImGui::GetContentRegionAvail().x -
-                                     (tools > 0 ? tools : ImGui::GetFrameHeight() * 5 + 8.0f) -
+                                     (tools > 0 ? tools : ImGui::GetFrameHeight() * 6 + 10.0f) -
                                      ImGui::GetStyle().ItemSpacing.x);
     }
     ImGui::SameLine();
@@ -499,6 +563,8 @@ void DrawNoteView(ToolContext& ctx, VaultStore& store) {
             s.editStamp = dnd::fileStamp(vault.absolutePath(path));
         }
     }
+    ImGui::SameLine(0, 2);
+    if (ui::IconButton(ICON_FA_FILE_EXPORT, "Rename or move this note")) leaveEditor([path] { OpenNoteMove(path); });
     ImGui::SameLine(0, 2);
     if (ui::IconButton(ICON_FA_LINK, "Copy [[link]]")) {
         ImGui::SetClipboardText(("[[" + note->title + "]]").c_str());
@@ -567,9 +633,13 @@ void DrawNoteView(ToolContext& ctx, VaultStore& store) {
     };
     RenderMarkdown(parsed.body, md);
 
-    // A settlement's people (#452): the NPCs whose location links it.
-    if (std::any_of(note->tags.begin(), note->tags.end(),
-                    [](const std::string& t) { return dnd::equalsIgnoreCase(t, "settlement"); })) {
+    DrawOnMaps(ctx, note->path);
+
+    // The people of a settlement (#452) or another place: the NPCs whose location links it.
+    if (std::any_of(note->tags.begin(), note->tags.end(), [](const std::string& t) {
+            return dnd::equalsIgnoreCase(t, "settlement") || dnd::equalsIgnoreCase(t, "building") ||
+                   dnd::equalsIgnoreCase(t, "district") || dnd::equalsIgnoreCase(t, "landmark");
+        })) {
         static std::string peopleFor;
         static int peopleGen = -1;
         static std::vector<const dnd::VaultNote*> people;
@@ -657,9 +727,17 @@ void DrawNotesPage(ToolContext& ctx) {
     DrawNoteView(ctx, store);
     ImGui::EndChild();
     DrawCreateDialog(store);
+    DrawNoteMove();
 }
 
 std::string CurrentNotePath() { return currentPath(); }
+
+void NoteFilesMoved(const std::map<std::string, std::string>& moved) {
+    NotesPageState& s = state();
+    for (std::string& path : s.history)
+        if (const auto it = moved.find(path); it != moved.end()) path = it->second;
+    s.movedTo = currentPath();
+}
 
 void ShowNotePath(const std::string& path) { openPath(path); }
 

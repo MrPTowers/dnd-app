@@ -4,6 +4,14 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 2.0.0-rc.1 - 2026-12-27
 
+- **Links that last, and tidy folders (#535).**
+  - **Permanent IDs:** the app offers to give each note of a world a `dnd-id` property. With it, maps still find a note after you rename or move it in Obsidian. Every note is copied to a backup first, and later notes get theirs by themselves.
+  - **Rename and move a note** on the Notes page. Every link to it is updated, on maps too, and it can be undone.
+  - **On maps:** a note lists the maps it's on, and a click opens the map at that spot.
+  - **Folders by type:** new worlds nest places by landmass and town, and keep NPCs by landmass. In an older world nothing moves until you say so: **Reorganize vault...** shows every move first, and can undo them all.
+  - **New note types:** building, district, landmark and natural feature, each with a template.
+  - **One note picker** for the map maker, routes and the World page, with likely notes first and **New note...**.
+  - **Vault health** also checks links on maps, and lists links to renamed notes with a button that updates them.
 - **Map maker: city maps (#263).** A new map can be a city, seen from a corner or from straight above.
   - **Streets and walls:** streets, squares, canals with bridges, stone walls with towers, and districts.
   - **Buildings:** homes, shops, temples, palaces, harbors, mills and more. Place them one by one, in rows along a street, or fill whole blocks as a poor, common, rich, market or harbor neighborhood.

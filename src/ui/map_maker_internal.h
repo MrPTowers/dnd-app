@@ -14,6 +14,7 @@
 #include "core/world_map_file.h"
 #include "core/world_paint_live.h"
 #include "ui/file_picker.h"
+#include "ui/note_picker.h"
 #include "ui/textures.h"
 
 #include <imgui.h>
@@ -27,6 +28,10 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+namespace dnd {
+struct VaultNote;
+}
 
 namespace MyApp::mm {
 
@@ -168,7 +173,6 @@ struct State {
     // Labels.
     std::string labelStyle; // the one clicks place, "" for none
     std::optional<dnd::MapLabel> copiedLabel;
-    std::vector<std::string> noteTitles; // for linking a label to a note
 
     // Paths and regions.
     int lineKind = -1; // what clicks draw: a PathKind, the number after them for a region, or -1
@@ -313,9 +317,12 @@ void letGoLine(Editor& e);
 void letGoDraft(Editor& e);
 void chooseLine(State& s, int line); // -1 for none
 void chooseRegion(State& s, int region);
-void deleteLine(State& s, bool whole); // or only the point or gate that's selected
-void drawPathPanel(State& s);          // map_maker_path_panel.cpp
-bool noteChoice(State& s, const char* id, std::string& note);
+void deleteLine(State& s, bool whole);                                     // or only the point or gate that's selected
+void drawPathPanel(State& s);                                              // map_maker_path_panel.cpp
+const dnd::VaultNote* noteCalled(const State& s, const std::string& name); // that the open map links to
+// What a spot on the open map is in, for a new note about it; nullptr when the map doesn't say.
+const dnd::VaultNote* noteAround(const State& s, double x, double y, const dnd::MapRegion* self = nullptr);
+bool noteChoice(State& s, const char* id, std::string& note, NotePickerOptions options);
 void drawLabelPanel(State& s); // map_maker_label_panel.cpp
 bool fontChoice(State& s, const char* id, std::string& font);
 // Sliders over what's selected: one step to undo, from grabbing the slider to letting it go.

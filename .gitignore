@@ -61,3 +61,5 @@ vcpkg_installed/
 # Scratch folders tests create when run from the repo root
 /test_*/
 /test_*.txt
+/test_*.zip
+/test_*.dndvault

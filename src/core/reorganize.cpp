@@ -1,7 +1,10 @@
 #include "core/reorganize.h"
+
 #include "core/clock.h"
+#include "core/folder_layout.h"
 
 #include "core/note.h"
+#include "core/note_links.h"
 #include "core/storage.h"
 #include "core/text.h"
 
@@ -211,6 +214,7 @@ std::vector<PlannedMove> planReorganization(const VaultIndex& vault, const Reorg
             it = homes.emplace(tag, homeFolderFor(vault, tag, world, options.includedFolders, options.scope)).first;
         return it->second;
     };
+    FolderLayout layout(vault, options.scope, world, options.folderRules);
     std::set<std::string> taken; // target paths already planned
     for (const auto& n : vault.notes()) taken.insert(toLower(n.path));
 
@@ -262,6 +266,12 @@ std::vector<PlannedMove> planReorganization(const VaultIndex& vault, const Reorg
                 move.unsure = true;
                 move.reason = group.empty() ? "session note without a group" : "unknown session group " + group;
             }
+        } else if (const auto place = layout.placeOf(note)) {
+            move.kind = FolderLayout::typeOf(note);
+            // Deeper inside is fine, but for a town's own folder, which is by name.
+            if (note.folder == place->folder || inFolder(note.folder, place->folder)) continue;
+            targetFolder = place->folder;
+            move.reason = "#" + move.kind + (place->reason.empty() ? "" : ", " + place->reason);
         } else {
             // The tag with the most specific home folder decides.
             std::string bestTag, bestHome;
@@ -364,74 +374,18 @@ std::string folderPart(const std::string& path) {
     return slash == std::string::npos ? "" : path.substr(0, slash);
 }
 
-// "a/b/../c/./d" -> "a/c/d"
-std::string normalizePath(const std::string& path) {
-    std::vector<std::string> out;
-    for (const auto& part : components(path)) {
-        if (part.empty() || part == ".") continue;
-        if (part == "..") {
-            if (!out.empty()) out.pop_back();
-            continue;
-        }
-        out.push_back(part);
-    }
-    std::string joined;
-    for (const auto& part : out) joined += (joined.empty() ? "" : "/") + part;
-    return joined;
-}
-
-// Relative path from folder `from` to vault path `to`.
-std::string relativePath(const std::string& from, const std::string& to) {
-    const auto a = from.empty() ? std::vector<std::string>{} : components(from);
-    const auto b = components(to);
-    std::size_t common = 0;
-    while (common < a.size() && common + 1 < b.size() && a[common] == b[common]) ++common;
-    std::string rel;
-    for (std::size_t i = common; i < a.size(); ++i) rel += "../";
-    for (std::size_t i = common; i < b.size(); ++i) rel += b[i] + (i + 1 < b.size() ? "/" : "");
-    return rel;
-}
-
-std::string urlDecode(const std::string& s) {
-    std::string out;
-    for (std::size_t i = 0; i < s.size(); ++i) {
-        if (s[i] == '%' && i + 2 < s.size()) {
-            const int v = std::stoi(s.substr(i + 1, 2), nullptr, 16);
-            out += static_cast<char>(v);
-            i += 2;
-        } else {
-            out += s[i];
-        }
-    }
-    return out;
-}
-
-std::string urlEncodeSpaces(const std::string& s) {
-    std::string out;
-    for (char c : s) out += c == ' ' ? std::string("%20") : std::string(1, c);
-    return out;
-}
-
-const std::string* lookupMoved(const std::map<std::string, std::string>& moved, const std::string& path) {
-    for (const auto& [from, to] : moved)
-        if (equalsIgnoreCase(from, path)) return &to;
-    return nullptr;
-}
-
-bool hasExtension(const std::string& name) {
-    const auto dot = name.rfind('.');
-    return dot != std::string::npos && name.find('/', dot) == std::string::npos && dot + 1 < name.size();
-}
-
-std::string stripMd(const std::string& path) {
-    return path.size() > 3 && toLower(path.substr(path.size() - 3)) == ".md" ? path.substr(0, path.size() - 3) : path;
-}
-
 json stampJson(const FileStamp& st) { return {{"size", st.size}, {"modified", st.modified}}; }
 
 bool sameStamp(const json& j, const FileStamp& st) {
     return st.exists && j.value("size", std::uintmax_t{0}) == st.size &&
            j.value("modified", decltype(st.modified){}) == st.modified;
+}
+
+// Whether another file is there: not the same one, where case doesn't count ("port.md" becoming "Port.md").
+bool taken(const fs::path& root, const std::string& from, const std::string& to) {
+    std::error_code ec;
+    const fs::path there = root / fs::u8path(to);
+    return fs::exists(there, ec) && !(equalsIgnoreCase(from, to) && fs::equivalent(root / fs::u8path(from), there, ec));
 }
 
 bool moveFile(const fs::path& from, const fs::path& to, std::string& error) {
@@ -448,90 +402,6 @@ bool moveFile(const fs::path& from, const fs::path& to, std::string& error) {
 }
 
 } // namespace
-
-std::string rewriteLinks(const std::string& text, const std::string& oldNotePath, const std::string& newNotePath,
-                         const std::map<std::string, std::string>& moved, int* changes) {
-    const std::string oldFolder = folderPart(oldNotePath), newFolder = folderPart(newNotePath);
-    const bool noteMoved = oldNotePath != newNotePath;
-    std::string out;
-    out.reserve(text.size());
-    int count = 0;
-    bool fence = false;
-    std::size_t lineStart = 0;
-    while (lineStart < text.size()) {
-        const auto nl = text.find('\n', lineStart);
-        std::string line = text.substr(lineStart, nl == std::string::npos ? std::string::npos : nl - lineStart + 1);
-        lineStart = nl == std::string::npos ? text.size() : nl + 1;
-        if (trim(line).rfind("```", 0) == 0) fence = !fence;
-        if (fence || trim(line).rfind("```", 0) == 0) {
-            out += line;
-            continue;
-        }
-        std::string result;
-        std::size_t i = 0;
-        while (i < line.size()) {
-            // [[target#heading|alias]] with a path-style target
-            if (line.compare(i, 2, "[[") == 0) {
-                const auto close = line.find("]]", i + 2);
-                if (close != std::string::npos) {
-                    const std::string inner = line.substr(i + 2, close - i - 2);
-                    const auto cut = inner.find_first_of("#|");
-                    const std::string target = inner.substr(0, cut);
-                    const std::string rest = cut == std::string::npos ? "" : inner.substr(cut);
-                    if (target.find('/') != std::string::npos) {
-                        const std::string path = hasExtension(target) ? target : target + ".md";
-                        if (const std::string* to = lookupMoved(moved, normalizePath(path))) {
-                            const std::string replaced = hasExtension(target) ? *to : stripMd(*to);
-                            result += concat({"[[", replaced, rest, "]]"});
-                            ++count;
-                            i = close + 2;
-                            continue;
-                        }
-                    }
-                    result += line.substr(i, close + 2 - i);
-                    i = close + 2;
-                    continue;
-                }
-            }
-            // [text](url) markdown links to local files
-            if (line[i] == ']' && i + 1 < line.size() && line[i + 1] == '(') {
-                const auto close = line.find(')', i + 2);
-                if (close != std::string::npos) {
-                    const std::string url = line.substr(i + 2, close - i - 2);
-                    const bool external = url.find("://") != std::string::npos || url.rfind("mailto:", 0) == 0 ||
-                                          url.empty() || url[0] == '#';
-                    if (!external) {
-                        const auto hashPos = url.find('#');
-                        const std::string anchor = hashPos == std::string::npos ? "" : url.substr(hashPos);
-                        const std::string raw = url.substr(0, hashPos);
-                        const bool encoded = raw.find("%20") != std::string::npos;
-                        const std::string decoded = urlDecode(raw);
-                        const bool absolute = !decoded.empty() && decoded[0] == '/';
-                        const std::string resolved =
-                            normalizePath(absolute ? decoded.substr(1)
-                                                   : (oldFolder.empty() ? decoded : concat({oldFolder, "/", decoded})));
-                        const std::string* to = lookupMoved(moved, resolved);
-                        if (to || (noteMoved && !absolute)) {
-                            const std::string target = to ? *to : resolved;
-                            std::string fresh = absolute ? "/" + target : relativePath(newFolder, target);
-                            if (encoded) fresh = urlEncodeSpaces(fresh);
-                            if (fresh + anchor != url) {
-                                result += concat({"](", fresh, anchor, ")"});
-                                ++count;
-                                i = close + 1;
-                                continue;
-                            }
-                        }
-                    }
-                }
-            }
-            result += line[i++];
-        }
-        out += result;
-    }
-    if (changes) *changes = count;
-    return out;
-}
 
 bool isObsidianRunning() {
 #if defined(_WIN32)
@@ -569,7 +439,7 @@ ReorgResult applyReorganization(const VaultIndex& vault, const std::vector<Plann
     const fs::path root = fs::u8path(vault.root());
     std::map<std::string, std::string> moved; // notes and attachments: old -> new
     for (const auto& m : moves)
-        if (!m.to.empty() && m.to != m.from && !fs::exists(root / fs::u8path(m.to))) moved[m.from] = m.to;
+        if (!m.to.empty() && m.to != m.from && !taken(root, m.from, m.to)) moved[m.from] = m.to;
     if (moved.empty()) return result;
 
     // Attachments next to a moved note, used only by moved notes, move along.
@@ -595,21 +465,35 @@ ReorgResult applyReorganization(const VaultIndex& vault, const std::vector<Plann
             if (!fs::exists(root / fs::u8path(target))) attachments[attachment] = target;
         }
     }
+    // The map maker's file of a moved map note, with its pictures, when they're beside it.
+    for (const VaultMapFile& m : vault.mapFiles()) {
+        const auto own = std::find_if(m.links.begin(), m.links.end(),
+                                      [](const FileLink& l) { return l.kind == LinkKind::NotePath; });
+        const auto to = own == m.links.end() ? moved.end() : moved.find(own->target);
+        const std::string folder = folderPart(m.path);
+        if (to == moved.end() || folderPart(to->first) != folder || folderPart(to->second) == folder) continue;
+        const auto along = [&](const std::string& file) {
+            const std::string name = file.substr(file.rfind('/') + 1), into = folderPart(to->second);
+            const std::string target = into.empty() ? name : concat({into, "/", name});
+            if (folderPart(file) == folder && !attachments.count(file) && fs::exists(root / fs::u8path(file)) &&
+                !fs::exists(root / fs::u8path(target)))
+                attachments[file] = target;
+        };
+        along(m.path);
+        for (const FileLink& l : m.links) {
+            if (l.kind == LinkKind::Beside) along(folder.empty() ? l.target : concat({folder, "/", l.target}));
+            if (l.kind == LinkKind::OwnFile) along(l.target);
+        }
+    }
     for (const auto& [a, t] : attachments) moved[a] = t;
 
-    // New text for every note whose links change.
-    std::map<std::string, std::string> newTexts; // final path -> text
-    for (const auto& n : vault.notes()) {
-        const auto text = vault.text(n.path);
-        if (!text) continue;
-        const auto it = moved.find(n.path);
-        const std::string finalPath = it == moved.end() ? n.path : it->second;
-        int changes = 0;
-        std::string updated = rewriteLinks(*text, n.path, finalPath, moved, &changes);
-        if (changes > 0) {
-            newTexts[finalPath] = std::move(updated);
-            result.linksRewritten += changes;
-        }
+    // New content for every file whose links change, by its final path.
+    std::map<std::string, std::string> newTexts;
+    RelinkedFiles relinked = relinkVault(vault, moved);
+    result.linksRewritten = relinked.links;
+    for (auto& [path, content] : relinked.contents) {
+        const auto it = moved.find(path);
+        newTexts[it == moved.end() ? path : it->second] = std::move(content);
     }
 
     // Backup of everything that moves or changes, before touching the vault.
@@ -700,7 +584,7 @@ ReorgResult undoReorganization(const std::string& vaultRoot, const std::string& 
             result.errors.push_back(to + " is gone; skipped.");
             continue;
         }
-        if (fs::exists(root / fs::u8path(from))) {
+        if (taken(root, to, from)) {
             result.errors.push_back(concat({from, " exists again; left ", to, " where it is."}));
             continue;
         }

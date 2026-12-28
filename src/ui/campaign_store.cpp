@@ -13,6 +13,7 @@
 #include "ui/vault_file.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
+#include "ui/world_settings.h"
 #include "ui/world_view.h"
 
 #include <imgui.h>
@@ -355,8 +356,13 @@ bool SetSessionGroup(const std::string& group) {
     return true;
 }
 
-std::string LayoutFolder(const std::string& kind) {
+std::string LayoutFolder(const std::string& kind, const std::string& at) {
     const CampaignStore& store = campaigns();
+    if (vaultStore().ready())
+        if (const auto place = CurrentFolderLayout().placeForNew(
+                kind == "monster" ? "creature" : kind, "", at.empty() ? nullptr : vaultStore().index().resolve(at)))
+            return place->folder;
+    if (kind == "city-map") return LayoutFolder("map");
     if (store.active())
         if (std::string custom = dnd::trim(store.campaign->property("folder-" + kind)); !custom.empty()) {
             while (!custom.empty() && custom.back() == '/') custom.pop_back();
@@ -386,6 +392,8 @@ std::string LayoutFolder(const std::string& kind) {
     if (kind == "route") return base + "Routes";
     if (kind == "map") return base + "Maps";
     if (kind == "slab") return base + "Slabs";
+    if (const auto* type = dnd::layoutType(kind)) // nothing of its type yet
+        return base + (std::string(type->shown).find('<') == std::string::npos ? type->shown : "Places");
     return base + "Reference"; // rules, spells, conditions... saved from the Reference page
 }
 

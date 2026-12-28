@@ -9,6 +9,7 @@
 #include "core/fivetools.h" // readTextFile
 #include "core/map_route.h"
 #include "core/note.h"
+#include "core/note_links.h"
 #include "core/rng.h"
 #include "core/storage.h"
 #include "core/text.h"
@@ -292,6 +293,7 @@ void loadRoutes(MapRouteState& s) {
         if (text->find("```dnd-map") != std::string::npos)
             if (auto places = dnd::findMapBlock(*text); places && places->map == s.key) {
                 s.places = std::move(*places);
+                dnd::followNotes(index, s.places, note.path);
                 s.placesNote = note.path;
             }
         if (text->find("```dnd-route") == std::string::npos) continue;
@@ -362,7 +364,12 @@ void savePlaces(MapRouteState& s) {
               dnd::safeNoteName(std::filesystem::u8path(s.key).stem().u8string()) + ".md";
     }
     s.places.map = s.key;
-    if (!SaveOrToast(index.absolutePath(rel), dnd::mapNoteText(s.places), "the places")) {
+    dnd::followNotes(index, s.places, rel);
+    // In the note there is, what the user wrote stays.
+    const auto now = s.placesNote.empty() ? std::nullopt : dnd::readFile(index.absolutePath(rel));
+    const bool update = now && dnd::findMapBlock(*now);
+    if (!SaveOrToast(index.absolutePath(rel), update ? dnd::updateMapNote(*now, s.places) : dnd::mapNoteText(s.places),
+                     "the places")) {
         return;
     }
     if (s.placesNote.empty()) Toast("Places and terrain are kept in " + rel, ToastKind::Success);

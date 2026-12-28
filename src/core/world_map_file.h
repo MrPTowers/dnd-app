@@ -38,6 +38,7 @@ struct WorldMapFile {
     std::string image, note;  // vault-relative, once published
     std::string playersImage; // the picture without what's hidden from players (#263); "" as long as nothing is
     std::string town;         // of a city map: the note of its town
+    NoteIds noteIds;          // of the notes its labels, stamps and regions link to, by the name they have there
     TerrainGrid filled;       // the travel terrain the last publish filled in, to tell it from what was painted by hand
     MapPreview preview;
     WorldPaint paint;
@@ -46,6 +47,9 @@ struct WorldMapFile {
     std::vector<MapLabel> labels;
     std::vector<MapPlace> placed; // what the linked labels made in the note when it was last published
 };
+
+// The names of the notes it links to, each once.
+std::vector<std::string> linkedNotes(const WorldMapFile& map);
 
 std::string serializeWorldMap(const WorldMapFile& map);
 // nullopt for anything damaged or cut short. With `headOnly`, `paint` has its size and settings but no data: quick, for

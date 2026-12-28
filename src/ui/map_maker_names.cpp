@@ -103,7 +103,11 @@ void nameOptions(State& s) {
     textField(e, which, &dnd::MapStamp::name, "##name", kind ? kind->name.c_str() : "Building");
     const dnd::MapStamp& m = e.map.stamps[which];
     std::string note = m.note;
-    if (noteChoice(s, "##buildingnote", note)) forEachChosen(e, [&](dnd::MapStamp& c) { c.note = note; });
+    NotePickerOptions fits;
+    fits.types = {"building", "shop", "landmark"};
+    fits.name = m.name;
+    fits.in = [&s, &m] { return noteAround(s, m.x, m.y); };
+    if (noteChoice(s, "##buildingnote", note, fits)) forEachChosen(e, [&](dnd::MapStamp& c) { c.note = note; });
     ui::Tooltip("With a name or a number it becomes a place on the map when you publish it");
     bool shown = m.showName, number = m.number > 0, hidden = m.hidden;
     if (ui::CheckboxWrapped("Write its name on the map", &shown))

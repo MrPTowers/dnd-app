@@ -197,7 +197,6 @@ void chooseLabel(State& s, int label) {
         if (label > e.label) --label;
     }
     e.label = label;
-    s.noteTitles.clear();
 }
 
 void deleteLabel(State& s) {

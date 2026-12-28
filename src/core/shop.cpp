@@ -390,7 +390,9 @@ int haggle(int markupPercent, int rollTotal, int dc) {
 std::string shopNoteText(const Shop& shop, int markupPercent, const std::string& owner,
                          const std::vector<std::string>& ownerLines) {
     Note note = Note::parse("");
-    note.setList("tags", {"shop", "dnd-toolbox/shop"});
+    std::vector<std::string> tags = {"shop", "dnd-toolbox/shop"};
+    if (!shop.place.empty()) tags.insert(tags.begin() + 1, "building"); // one of the town's
+    note.setList("tags", tags);
     note.set("type", kShopKindNames[static_cast<std::size_t>(shop.kind)]);
     note.set("settlement", kSettlementNames[static_cast<std::size_t>(shop.settlement)]);
     if (!shop.place.empty()) note.set("location", "[[" + shop.place + "]]");

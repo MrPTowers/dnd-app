@@ -18,6 +18,7 @@
 #include "ui/toast.h"
 #include "ui/tools.h"
 #include "ui/undo.h"
+#include "ui/vault_file.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 
@@ -681,6 +682,7 @@ void DrawTemplates(ToolContext& ctx) {
             rows.push_back({&n, type, false, false});
             continue;
         }
+        if (has("shop")) continue; // tagged building too, but not that type's template
         for (const auto& tag : n.tags)
             if (const auto* byTag = dnd::noteTemplateType(tag)) {
                 rows.push_back({&n, byTag, false, owned.count(byTag->type) > 0});
@@ -736,6 +738,29 @@ void DrawTemplates(ToolContext& ctx) {
         ImGui::PopID();
     }
     if (rows.empty()) ui::WrapText(p.textMuted, "No note templates (typed notes in Templates/) found.");
+    // The app's types this vault has no template for.
+    std::vector<const dnd::NoteTemplateType*> missing;
+    for (const auto& type : dnd::noteTemplateTypes())
+        if (std::none_of(rows.begin(), rows.end(), [&type](const Row& r) { return r.type == &type; }))
+            missing.push_back(&type);
+    if (!missing.empty()) {
+        ImGui::Spacing();
+        ui::FitTextColored(p.textMuted, "Add a template you don't have:");
+        const dnd::NoteTemplateType* add = nullptr;
+        for (const auto* type : missing) {
+            const std::string label = std::string(ICON_FA_PLUS "  ") + type->type;
+            if (type != missing.front()) ui::FlowSameLine(ui::ButtonWidth(label.c_str()));
+            if (ui::Button(label.c_str())) add = type;
+        }
+        if (add) {
+            const std::string rel =
+                (rows.empty() ? "Templates" : rows.front().note->folder) + "/Template, " + add->type + ".md";
+            if (dnd::fileStamp(vault.absolutePath(rel)).exists)
+                Toast(rel + " already exists", ToastKind::Warning);
+            else
+                CreateVaultNote(rel, dnd::improveNoteTemplate(*add, ""));
+        }
+    }
 
     TemplatePreview& t = templatePreview();
     if (t.open) {

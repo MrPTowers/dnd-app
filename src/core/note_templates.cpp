@@ -94,6 +94,42 @@ std::vector<NoteTemplateType> makeTypes() {
                   sec("Rumors & hooks", 2, {"Rumors", "Rumours", "Hooks"})},
                  listBlanks,
                  {}});
+    t.push_back({"Building",
+                 {"building"},
+                 {{"type", ""}, {"settlement", ""}, {"district", ""}, {"owner", ""}, {"status", ""}},
+                 quick({"Owner", "Known for", "Mood"}),
+                 "[!summary]",
+                 {sec("Description"), sec("Rooms"), sec("People"), sec("History"),
+                  sec("Rumors & hooks", 2, {"Rumors", "Rumours", "Hooks"})},
+                 listBlanks,
+                 {}});
+    t.push_back({"District",
+                 {"district"},
+                 {{"settlement", ""}, {"type", ""}, {"ruler", ""}, {"status", ""}},
+                 quick({"Ruler", "Known for", "Mood"}),
+                 "[!summary]",
+                 {sec("Description"), sec("Places"), sec("People"), sec("History"),
+                  sec("Rumors & hooks", 2, {"Rumors", "Rumours", "Hooks"})},
+                 listBlanks,
+                 {}});
+    t.push_back({"Landmark",
+                 {"landmark"},
+                 {{"type", ""}, {"region", ""}, {"nation", ""}, {"landmass", ""}, {"status", ""}},
+                 quick({"Danger", "Known for", "Who's there"}),
+                 "[!summary]",
+                 {sec("Description"), sec("Map"), sec("Inhabitants"), sec("Treasure"), sec("History"),
+                  sec("Secrets & hooks", 2, {"Secrets"})},
+                 listBlanks,
+                 {}});
+    t.push_back({"Natural feature",
+                 {"natural-feature"},
+                 {{"type", ""}, {"region", ""}, {"landmass", ""}},
+                 quick({"Terrain", "Danger", "Known for"}),
+                 "[!summary]",
+                 {sec("Description"), sec("Flora"), sec("Fauna"), sec("Landmarks"), sec("Encounters"),
+                  sec("Secrets & hooks", 2, {"Secrets"})},
+                 listBlanks,
+                 {}});
     t.push_back(
         {"Creature",
          {"creature"},
@@ -403,6 +439,12 @@ std::vector<std::pair<std::string, std::string>> clearPropertyFills(const VaultI
     };
     if ((type.type == "Region" || type.type == "Nation") && wants("landmass")) add("landmass", ancestor("landmass"));
     if (type.type == "Settlement" && wants("nation")) add("nation", ancestor("nation"));
+    if ((type.type == "Building" || type.type == "District") && wants("settlement"))
+        add("settlement", ancestor("settlement"));
+    if (type.type == "Building" && wants("district")) add("district", ancestor("district"));
+    if (type.type == "Landmark" || type.type == "Natural feature")
+        for (const char* place : {"region", "nation", "landmass"})
+            if (wants(place)) add(place, ancestor(place));
     if (type.type == "Group" && wants("nation")) add("nation", linked("Locations", "nation"));
     if (type.type == "Technology" && wants("field")) add("field", linked("", "field"));
     // A session note named by its date whose date is empty or left as template text ("{{date}}").

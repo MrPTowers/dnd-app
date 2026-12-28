@@ -116,30 +116,6 @@ TEST(reorganize_plan) {
     CHECK(dnd::campaignFolderOf("W/Campaigns/Alpha/PCs/Hero.md", {"W/Campaigns/Alpha"}) == "W/Campaigns/Alpha");
 }
 
-TEST(reorganize_rewrite_links) {
-    const std::map<std::string, std::string> moved = {{"Unsorted/Sailor.md", "W/NPCs/Sailor.md"},
-                                                      {"Unsorted/map.png", "W/NPCs/map.png"}};
-    int changes = 0;
-    // Another note pointing at the moved one.
-    std::string text = "See [[Unsorted/Sailor|the sailor]], [[Sailor]] and [[Unsorted/Sailor#Past]].\n"
-                       "Also [link](Unsorted/Sailor.md) and [abs](/Unsorted/Sailor.md#x) and [web](https://a.b/c.md).\n"
-                       "```\n[[Unsorted/Sailor]]\n```\n";
-    std::string out = dnd::rewriteLinks(text, "Index.md", "Index.md", moved, &changes);
-    CHECK(out.find("[[W/NPCs/Sailor|the sailor]]") != std::string::npos);
-    CHECK(out.find("[[Sailor]]") != std::string::npos); // plain links still work by name
-    CHECK(out.find("[[W/NPCs/Sailor#Past]]") != std::string::npos);
-    CHECK(out.find("[link](W/NPCs/Sailor.md)") != std::string::npos);
-    CHECK(out.find("[abs](/W/NPCs/Sailor.md#x)") != std::string::npos);
-    CHECK(out.find("https://a.b/c.md") != std::string::npos);
-    CHECK(out.find("```\n[[Unsorted/Sailor]]\n```") != std::string::npos); // code untouched
-    CHECK(changes == 4);
-    // The moved note's own relative links are recomputed.
-    text = "Home: [port](../W/Places/Port%20Town.md) ![[Unsorted/map.png]]\n";
-    out = dnd::rewriteLinks(text, "Unsorted/Sailor.md", "W/NPCs/Sailor.md", moved, &changes);
-    CHECK(out.find("[port](../Places/Port%20Town.md)") != std::string::npos);
-    CHECK(out.find("![[W/NPCs/map.png]]") != std::string::npos);
-}
-
 TEST(reorganize_apply_and_undo) {
     const fs::path root = "test_reorganize_apply";
     fs::remove_all(root);
