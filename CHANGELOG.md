@@ -4,6 +4,12 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 2.0.0-rc.1 - 2026-12-27
 
+- **Map maker: stamps and labels (#261).**
+  - **Stamps:** mountains, volcanoes, trees, towns, castles, ruins, ships, storms and simple pieces to build ranges, forests and towns from, plus compass roses, banners, scrolls and scale bars. Scatter a mix, or place them one at a time. Turn, resize and layer them, several at once too. Your own PNG pictures work as stamps.
+  - **Labels:** names that bend along the land, with ready-made styles for regions, cities, seas, rivers and titles, twelve fonts and an outline. Banners and scrolls carry text of their own.
+  - **Linked to your notes:** give a label a note, and it becomes a place on the published map.
+  - **Border:** three kinds in Map settings, or none.
+  - **Travel:** the ground under mountain and tree stamps counts as mountains and forest.
 - **Map maker: land, sea and terrain (#260).** **Maps > World maps** has a map maker for worlds and regions that you paint yourself. **New map** asks for a size, a look (*Painted* or *Ink on parchment*) and, if you like, a scale. The look can be changed later.
   - **Land:** drag to raise land from the sea, hold Shift to turn it back, or draw a coast with *Outline*.
   - **Terrain:** forests, deserts, hills, mountains, swamps, farmland, enchanted and cursed lands, and seas of several kinds. Neighboring terrains fade into each other, as strongly as you like.

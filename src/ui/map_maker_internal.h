@@ -2,8 +2,10 @@
 
 // The map maker (#260): the Maps page's World maps tab. map_maker_page.cpp draws the start screen, the dialogs and the
 // editor's frame, map_maker_canvas.cpp the map and what the mouse does on it, map_maker_panel.cpp the tools and their
-// options, map_maker_store.cpp keeps the files.
+// options, map_maker_store.cpp keeps the files. The stamps (#261): map_maker_stamps.cpp on the map,
+// map_maker_stamp_panel.cpp their list and options. The labels: map_maker_labels.cpp and map_maker_label_panel.cpp.
 
+#include "core/stamp_pictures.h"
 #include "core/storage.h"
 #include "core/world_map_file.h"
 #include "core/world_paint_live.h"
@@ -12,15 +14,18 @@
 
 #include <imgui.h>
 
+#include <functional>
 #include <future>
+#include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace MyApp::mm {
 
-enum class Tool { Land, Outline, Terrain, Guide, Settings };
+enum class Tool { Land, Outline, Terrain, Stamps, Labels, Guide, Settings };
 
 // A map on the start screen.
 struct Listed {
@@ -44,7 +49,7 @@ struct Editor {
     dnd::MapPreview mini; // the picture at 1/2^miniLevel, for the start screen
     int miniLevel = 4;
 
-    dnd::PaintUndo undo;
+    dnd::MapUndo undo;
     bool stroke = false; // a stroke is being painted (undo.begin was called)
     double lastX = 0, lastY = 0;
 
@@ -67,7 +72,32 @@ struct Editor {
     double grabX = 0, grabY = 0;
     dnd::MapGuide guideFrom;
 
+    // Stamps.
+    std::vector<std::size_t> chosen;   // the selected ones, in map.stamps
+    std::vector<dnd::MapStamp> before; // the stamps as they were when a drag or a slider began
+    std::vector<dnd::MapLabel> beforeLabels;
+    bool changing = false; // one of those is going on
+    enum class Grab { None, Move, Size, Turn, Box, Scatter } grab = Grab::None;
+    double fromX = 0, fromY = 0;     // where the mouse went down
+    double aroundX = 0, aroundY = 0; // what stays while resizing, or the middle of a turn
+    bool toggled = false;            // that click took a stamp out of the selection
+    int label = -1;                  // the selected one, in map.labels
+    enum class LabelGrab { None, Move, From, To, Bend, Size } labelGrab = LabelGrab::None;
+    dnd::MapLabel labelFrom;   // as it was when it was grabbed
+    double offX = 0, offY = 0; // from the mouse to the handle's place on the label
+    bool typeLabel = false;    // its text takes the keyboard
+    std::future<std::vector<dnd::BorderPart>> bordering;
+    std::string borderShown; // what the border's pictures were drawn from
+    std::vector<std::pair<dnd::PaintRect, Texture>> borderParts;
+
     bool open() const { return !rel.empty(); }
+};
+
+// A picture that's on the graphics card.
+struct StampTexture {
+    Texture texture;
+    double wide = 0, tall = 0; // in units
+    int used = 0;              // the last frame it was drawn
 };
 
 struct State {
@@ -87,6 +117,34 @@ struct State {
     std::string search;
     Texture samples[2]; // a tile of every terrain, painted and in ink
     std::future<std::vector<std::vector<std::uint8_t>>> drawing[2];
+
+    // Stamps: what the next ones look like.
+    std::shared_ptr<dnd::StampPictures> pictures;
+    std::map<std::string, StampTexture> stampTextures;
+    std::size_t stampBytes = 0;
+    bool scatter = false;
+    std::string stampId;   // the one clicks place, "" for none: clicks select
+    int stampVariant = -1; // -1: another one each time
+    int nextVariant = 0;
+    std::vector<std::string> stampMix;                // what the scatter brush scatters
+    std::map<std::string, std::uint32_t> stampColors; // where it's not the usual one
+    float stampSize = 1, stampTurn = 0;
+    bool stampFlip = false;
+    int stampLayer = dnd::kUsualLayer;
+    dnd::ScatterBrush scatterBrush;
+    std::uint32_t scatterSeed = 1;
+    std::string stampSearch;
+    std::vector<dnd::MapStamp> copied;
+    std::vector<std::string> ownStamps; // the ids of the user's pictures
+    std::int64_t ownTime = 0;
+    double ownChecked = -10;
+    FilePicker stampPicker;
+    std::optional<std::uint32_t> newColor; // being chosen; used once the mouse is let go
+
+    // Labels.
+    std::string labelStyle; // the one clicks place, "" for none
+    std::optional<dnd::MapLabel> copiedLabel;
+    std::vector<std::string> noteTitles; // for linking a label to a note
 
     bool full = false;   // the editor fills the window
     int escFrame = -1;   // when Esc was last for the editor
@@ -117,18 +175,72 @@ void saveNow(State& s); // and wait for it, and for a map being published
 void publish(State& s);
 void exportPicture(State& s, const std::string& file);
 void setGuide(State& s, const std::string& file); // copies the picture beside the map
+void refreshOwnStamps(State& s);                  // the pictures in the vault's Stamps folder
+void addOwnStamp(State& s, const std::string& file);
 
 // The painter and the picture (map_maker_canvas.cpp).
 void startPicture(Editor& e);
 void changed(Editor& e, const dnd::PaintRect& rect);
 void restyled(Editor& e);
 void drawCanvas(State& s, const ImVec2& size);
+
+// Where the map lies on the screen.
+struct View {
+    ImVec2 min; // its corner
+    float k;    // screen pixels for one of the map's
+    ImVec2 at(double x, double y) const {
+        return {min.x + static_cast<float>(x) * k, min.y + static_cast<float>(y) * k};
+    }
+    double x(float sx) const { return (sx - min.x) / k; }
+    double y(float sy) const { return (sy - min.y) / k; }
+};
+
+// The stamps (map_maker_stamps.cpp).
+void drawStamps(State& s, const View& v, const ImVec2& from, const ImVec2& to); // and the border
+void stampsWithMouse(State& s, const View& v, bool hovered, bool pressed, bool down);
+bool stampKeys(State& s); // true when it took this frame's Esc
+dnd::MapStamp newStamp(State& s, const std::string& id, int variant);
+const StampTexture* stampTexture(State& s, const dnd::StampKey& key, bool first = false);
+void beginChange(Editor& e); // of stamps: one undo step until endChange
+void endChange(Editor& e);
+void letGo(Editor& e); // of a drag that's going on, as it is now
+void forEachChosen(Editor& e, const std::function<void(dnd::MapStamp&)>& change); // as one step
+void deleteChosen(Editor& e);
+void copyChosen(State& s);
+void pasteStamps(State& s, double dx, double dy); // that far from where they were copied
+void freeStampPictures(State& s);                 // of the open map's border
+void measure(State& s, dnd::MapStamp& stamp);     // its drawing's size
+void drawLetters(State& s, const View& v, const std::vector<dnd::Letter>& letters, int alpha = 255);
+void drawLabels(State& s, const View& v); // map_maker_labels.cpp
+void labelsWithMouse(State& s, const View& v, bool hovered, bool pressed, bool down);
+bool labelKeys(State& s); // true when it took this frame's Esc
+void letGoLabel(Editor& e);
+void chooseLabel(State& s, int label); // -1 for none; one left without text goes away
+void deleteLabel(State& s);
+void copyLabel(State& s);
+void pasteLabel(State& s);
+void drawLabelPanel(State& s); // map_maker_label_panel.cpp
+bool fontChoice(State& s, const char* id, std::string& font);
+// Sliders over what's selected: one step to undo, from grabbing the slider to letting it go.
+template <class Draw>
+void asOneStep(Editor& e, const Draw& draw) {
+    ImGui::BeginGroup();
+    draw();
+    ImGui::EndGroup();
+    if (ImGui::IsItemActivated()) beginChange(e);
+    if (ImGui::IsItemDeactivated()) endChange(e);
+}
+void drawStampPanel(State& s); // map_maker_stamp_panel.cpp
+bool colorChoice(State& s, const char* id, std::uint32_t& color, std::uint32_t usual, const char* label = "Color");
 bool undoStep(State& s);
 bool redoStep(State& s);
 
 void chooseGround(State& s, dnd::Ground ground); // and lists it under Recent
 void drawTools(State& s);                        // map_maker_panel.cpp
 void drawPanel(State& s);
+// The value stands beside the label, where the slider's grab never covers it. Ctrl+click still types one.
+bool slider(const char* label, const char* id, float* v, float lo, float hi, const char* format,
+            ImGuiSliderFlags flags = 0);
 Texture sampleTexture(State& s, dnd::PaintLook look, bool wait);
 ImVec2 sampleUv(dnd::Ground ground, bool end);
 
