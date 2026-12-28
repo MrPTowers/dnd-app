@@ -151,6 +151,8 @@ MapStamp newNumberList(const std::vector<MapStamp>& all, const WorldPaint& map) 
     return s;
 }
 
+double numberDisc(double townUnit) { return std::clamp(townUnit * 6.5, 10.0, 60.0); }
+
 std::vector<Letter> nameLetters(const MapStamp& s, double townUnit, PaintLook look) {
     std::vector<Letter> out;
     if (!s.building() || (!s.showName && s.number <= 0)) return out;
@@ -164,7 +166,7 @@ std::vector<Letter> nameLetters(const MapStamp& s, double townUnit, PaintLook lo
         l.x = box.midX(), l.y = box.y1 + l.size * 0.45;
         out = labelLetters(l, look);
     }
-    if (s.number > 0) disc(out, s.number, box.midX(), box.midY(), std::clamp(unit * 6.5, 10.0, 60.0));
+    if (s.number > 0) disc(out, s.number, box.midX(), box.midY(), numberDisc(unit));
     return out;
 }
 
@@ -218,20 +220,33 @@ std::vector<MapStamp> forPlayers(std::vector<MapStamp> all, const WorldPaint& ma
 
 std::vector<MapPlace> buildingPlaces(const std::vector<MapStamp>& all) {
     std::vector<MapPlace> out;
+    // A building that's there for its battle map alone and has no name takes the battle map's.
+    const auto battleName = [&](const MapStamp& s) {
+        const std::string file = s.battles.front().substr(s.battles.front().rfind('/') + 1);
+        const std::string base = file.substr(0, file.rfind('.'));
+        std::string name = base;
+        const auto taken = [&](const MapPlace& p) { return p.name == name; };
+        for (int n = 2; std::any_of(out.begin(), out.end(), taken); ++n)
+            name = std::string(base).append(" ").append(std::to_string(n));
+        return name;
+    };
     const auto add = [&](const MapStamp& s) {
         const StampBox box = solidBox(s);
         MapPlace p;
-        p.name = buildingName(s);
+        const bool battleOnly = s.number <= 0 && (s.note.empty() || trim(s.name).empty());
+        p.name = battleOnly && trim(s.name).empty() ? battleName(s) : buildingName(s);
         std::replace(p.name.begin(), p.name.end(), '|', '/'); // it parts the block's fields
         p.at = {box.midX(), box.midY()};
         p.note = s.note;
         p.number = s.number;
-        p.hidden = s.hidden;
+        p.hidden = s.hidden || battleOnly;
+        p.battles = s.battles;
         out.push_back(std::move(p));
     };
     for (const std::size_t i : numbered(all)) add(all[i]);
     for (const MapStamp& s : all)
-        if (s.number <= 0 && !s.note.empty() && !trim(s.name).empty()) add(s);
+        if (s.number <= 0 && ((!s.note.empty() && !trim(s.name).empty()) || (s.building() && !s.battles.empty())))
+            add(s);
     return out;
 }
 

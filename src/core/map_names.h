@@ -34,13 +34,15 @@ MapStamp newNumberList(const std::vector<MapStamp>& all, const WorldPaint& map);
 
 // What's written by a building and on it. `townUnit`: of the map (world_map_file.h).
 std::vector<Letter> nameLetters(const MapStamp& s, double townUnit, PaintLook look);
+double numberDisc(double townUnit); // half as wide as a number's disc on the picture
 std::vector<Letter> listLetters(const MapStamp& list, const std::vector<MapStamp>& all, PaintLook look);
 
 bool anyHidden(const std::vector<MapStamp>& all);
 std::vector<MapStamp> forPlayers(std::vector<MapStamp> all,
                                  const WorldPaint& map); // without the hidden names and numbers
 
-// The places that they make on the published map: the numbered ones, and those with a name and a note.
+// The places that they make on the published map: the numbered ones, those with a name and a note, and those
+// with a battle map, which players don't get to see in the note.
 std::vector<MapPlace> buildingPlaces(const std::vector<MapStamp>& all);
 
 } // namespace dnd

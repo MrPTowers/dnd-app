@@ -303,6 +303,22 @@ void Model::ink(const Line& along, float width, float taper, std::uint32_t color
 
 namespace {
 
+// How brightly something shines at night, and in which color. Of the windows always the same ones are lit.
+float shines(const Paint& p, std::uint32_t seed, int part, float windows) {
+    if (p.stuff == Stuff::Dark && (p.color == kPane || p.color == 0x3a2a1c))
+        return paint::unitOf(paint::hashOf(seed + 80, part, 9)) < windows ? 1.0f : 0.0f;
+    return p.glow;
+}
+C lightOf(const Paint& p) { return rgb(p.glow > 0 ? p.color : 0xffc866); }
+// What stays green in winter is darker than other leaves.
+bool evergreen(const Paint& p) { return (p.color >> 16 & 255) < 0x48; }
+std::uint32_t colorIn(const Paint& p, Weather weather, std::uint32_t salt) {
+    if (p.stuff != Stuff::Leaf || evergreen(p)) return p.color;
+    if (weather == Weather::Winter) return 0x6e5d4a; // bare twigs
+    static constexpr std::uint32_t kTurned[] = {0xb8602a, 0xcf9630, 0xa8452a, 0xd2ad3e, 0x9a7a32};
+    return weather == Weather::Autumn ? kTurned[salt % 5] : p.color;
+}
+
 // Rock with heat in it: lit by what glows nearby, then deep red, the main color, and nearly white.
 C heated(C rock, float heat, C hot, bool parchment) {
     if (parchment) {
@@ -322,6 +338,26 @@ C heated(C rock, float heat, C hot, bool parchment) {
 }
 
 } // namespace
+
+std::vector<Model::Door> Model::doors() const {
+    std::vector<Door> out;
+    for (std::size_t from = 0; from < tris_.size();) {
+        std::size_t to = from;
+        V mid{0, 0, 0};
+        float top = -1e9f;
+        for (; to < tris_.size() && tris_[to].part == tris_[from].part; ++to)
+            for (const Corner& c : tris_[to].c) mid = mid + c.at, top = std::max(top, c.at.z);
+        const Tri& t = tris_[from];
+        const V n{t.c[0].n.x, t.c[0].n.y, 0};
+        if (t.paint.stuff == Stuff::Wood && t.paint.color == kDoorWood && std::hypot(n.x, n.y) > 0.5f) {
+            mid = mid * (1 / static_cast<float>(3 * (to - from)));
+            const V away = unit(n) * (n.x * mid.x + n.y * mid.y < 0 ? -1.0f : 1.0f);
+            out.push_back({{mid.x, mid.y, top}, away});
+        }
+        from = to;
+    }
+    return out;
+}
 
 std::pair<float, float> Model::onPicture(V a, bool above) {
     const V s = Seen{above}(a);
@@ -444,6 +480,27 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
         fill(toLight(t.c[0].at), toLight(t.c[1].at), toLight(t.c[2].at), kMap, kMap,
              [&](std::size_t at, float, float, float, float depth) { lit[at] = std::max(lit[at], depth); });
     // `reach`: how far behind something its shadow still falls.
+    // What lies open to the sky, for snow: how high the model is over each spot.
+    std::vector<float> top;
+    if (f.weather == Weather::Winter && f.light == Finish::Light::No) {
+        top.assign(static_cast<std::size_t>(kMap) * kMap, -1e9f);
+        const auto down = [&](V a) { return V{a.x / kCell + kMap / 2.0f, a.y / kCell + kMap / 2.0f, a.z}; };
+        for (const Tri& t : tris_)
+            fill(down(t.c[0].at), down(t.c[1].at), down(t.c[2].at), kMap, kMap,
+                 [&](std::size_t at, float, float, float, float z) { top[at] = std::max(top[at], z); });
+    }
+    const auto openSky = [&](V a) {
+        int open = 0;
+        for (int j = -2; j <= 2; ++j)
+            for (int i = -2; i <= 2; ++i) {
+                const int x = static_cast<int>(a.x / kCell + kMap / 2.0f) + i * 2,
+                          y = static_cast<int>(a.y / kCell + kMap / 2.0f) + j * 2;
+                if (x < 0 || y < 0 || x >= kMap || y >= kMap ||
+                    top[static_cast<std::size_t>(y) * kMap + static_cast<std::size_t>(x)] < a.z + 2.5f)
+                    ++open;
+            }
+        return ease(0.35f, 0.8f, static_cast<float>(open) / 25);
+    };
     const auto shadowAt = [&](V a, V n, float reach) {
         const V s = toLight(a + n * 0.5f);
         float sum = 0;
@@ -538,7 +595,7 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
 
     // Corners and gaps gather darkness.
     std::vector<float> gap(count, 0.0f);
-    for (int y = 0; y < h; ++y)
+    for (int y = 0; y < h && f.light == Finish::Light::No; ++y)
         for (int x = 0; x < w; ++x) {
             const std::size_t i =
                 static_cast<std::size_t>(y) * static_cast<std::size_t>(w) + static_cast<std::size_t>(x);
@@ -560,8 +617,56 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
 
     // Paint.
     std::vector<float> rgba(count * 4, 0.0f);
+    if (f.light == Finish::Light::Shining)
+        for (std::size_t i = 0; i < count; ++i) {
+            const Dot& d = dots[i];
+            if (d.tri < 0) continue;
+            const Tri& t = tris_[static_cast<std::size_t>(d.tri)];
+            float on = shines(t.paint, seed_, t.part, f.windows) * (1.0f - 0.7f * pen[i]);
+            C c = lightOf(t.paint);
+            if (const float heat = heat_ ? ease(0.42f, 0.7f, heat_({d.x, d.y, d.z})) : 0.0f; heat > on)
+                on = heat, c = rgb(hot_);
+            rgba[i * 4] = c.r * on, rgba[i * 4 + 1] = c.g * on, rgba[i * 4 + 2] = c.b * on, rgba[i * 4 + 3] = 1;
+        }
+    if (f.light == Finish::Light::Falling) {
+        for (std::size_t i = 0; i < count; ++i)
+            if (dots[i].tri >= 0) rgba[i * 4 + 3] = 1; // it hides the light behind it
+        for (std::size_t from = 0; from < tris_.size();) {
+            std::size_t to = from;
+            V mid{0, 0, 0};
+            for (; to < tris_.size() && tris_[to].part == tris_[from].part; ++to)
+                for (const Corner& c : tris_[to].c) mid = mid + c.at;
+            const Tri& t = tris_[from];
+            const bool free = t.paint.glow > 0; // on all sides, not a window
+            if (const float bright = shines(t.paint, seed_, t.part, f.windows); bright > 0) {
+                mid = mid * (1 / static_cast<float>(3 * (to - from)));
+                // Before the wall that a window is in, away from the middle of the house.
+                const V n = t.c[0].n;
+                const float side = dot(n, mid - V{0, 0, mid.z}) < 0 ? -3.4f : 3.4f;
+                const V p = on(free ? V{mid.x, mid.y, 0} : V{mid.x + n.x * side, mid.y + n.y * side, 0});
+                const float r = (free ? 7.0f : 6.4f) * k,
+                            strong = bright * (free      ? 0.8f
+                                               : f.above ? 0.42f
+                                                         : 0.6f),
+                            flat = f.above ? 1 : kSinUp;
+                const C c = lightOf(t.paint);
+                for (int y = std::max(0, static_cast<int>(p.y - r)); y < std::min(h, static_cast<int>(p.y + r)); ++y)
+                    for (int x = std::max(0, static_cast<int>(p.x - r)); x < std::min(w, static_cast<int>(p.x + r));
+                         ++x) {
+                        const std::size_t i =
+                            static_cast<std::size_t>(y) * static_cast<std::size_t>(w) + static_cast<std::size_t>(x);
+                        if (dots[i].tri >= 0 && dots[i].z > 1.5f) continue;
+                        const float far = std::hypot(static_cast<float>(x) - p.x, (static_cast<float>(y) - p.y) / flat),
+                                    a = strong * (1 - ease(0, r, far));
+                        const float all[4] = {c.r * a, c.g * a, c.b * a, a};
+                        for (std::size_t q = 0; q < 4; ++q) rgba[i * 4 + q] = std::max(rgba[i * 4 + q], all[q]);
+                    }
+            }
+            from = to;
+        }
+    }
     const C dark = f.parchment ? rgb(0x4a2a17) : rgb(0x23160f);
-    for (int y = 0; y < h; ++y)
+    for (int y = 0; y < h && f.light == Finish::Light::No; ++y)
         for (int x = 0; x < w; ++x) {
             const std::size_t i =
                 static_cast<std::size_t>(y) * static_cast<std::size_t>(w) + static_cast<std::size_t>(x);
@@ -575,7 +680,7 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
                             dv = p.stuff == Stuff::Rock ? (d.x + d.y) * 0.4f - d.z : d.v;
                 const std::uint32_t salt =
                     seed_ + static_cast<std::uint32_t>(tris_[static_cast<std::size_t>(d.tri)].part) * 131;
-                c = rgb(p.color);
+                c = rgb(f.weather == Weather::Plain ? p.color : colorIn(p, f.weather, salt / 131));
                 float value = 1, line = 0; // how light this spot is, and lines drawn on the surface
                 const auto rows = [&](float tall, float wide, float each, float lines, float skip) {
                     const float vv = dv / tall + (paint::noise(salt + 40, du / 4, dv / 4) - 0.5f) * 0.5f,
@@ -655,9 +760,12 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
                     const float g = std::clamp(std::pow(gray(c), 0.8f) * 1.25f, 0.0f, 1.0f);
                     C s = g < 0.5f ? mix(rgb(0x4b2c19), rgb(0xa08a72), g * 2)
                                    : mix(rgb(0xa08a72), rgb(0xecd9ae), g * 2 - 1);
-                    if (p.main) {
-                        const C own = times(rgb(p.color), 0.55f + g);
-                        s = mix(s, {std::min(own.r, 0.93f), std::min(own.g, 0.86f), std::min(own.b, 0.72f)}, 0.32f);
+                    const bool seasonal = f.weather == Weather::Autumn || f.weather == Weather::Winter;
+                    if (p.main || (seasonal && p.stuff == Stuff::Leaf)) {
+                        const bool turned = seasonal && p.stuff == Stuff::Leaf && !evergreen(p);
+                        const C own = times(rgb(turned ? colorIn(p, f.weather, salt / 131) : p.color), 0.55f + g);
+                        s = mix(s, {std::min(own.r, 0.93f), std::min(own.g, 0.86f), std::min(own.b, 0.72f)},
+                                turned ? 0.7f : 0.32f);
                     }
                     c = p.stuff == Stuff::Water ? times(rgb(0xadb9a6), 0.72f + 0.42f * g) : s;
                 }
@@ -668,6 +776,23 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
                             C{std::min(1.0f, c.r * 1.6f + 0.1f), std::min(1.0f, c.g * 1.55f + 0.09f),
                               std::min(1.0f, c.b * 1.4f + 0.06f)},
                             shine);
+                if (f.weather == Weather::Winter && p.stuff != Stuff::Dark) {
+                    const float lies = (paint::fbm(seed_ + 70, ux / 2.4f, uy / 2.4f) - 0.5f) * 0.55f;
+                    const float s = ease(0.36f, 0.56f, d.n.z + lies) * openSky({d.x, d.y, d.z});
+                    const float lift = std::clamp(light * 1.2f, 0.0f, 1.0f) * (1 - deep * 0.6f);
+                    const C white =
+                        f.parchment ? mix(rgb(0xc3cccb), rgb(0xf9f5e8), lift) : mix(rgb(0x9db2ce), rgb(0xf8fafb), lift);
+                    c = mix(c, white, s * 0.96f);
+                }
+                if (f.weather == Weather::Rain && p.stuff != Stuff::Dark) { // wet: the sky shows in what faces it
+                    const float run = paint::fbm(seed_ + 71, du / 0.7f, dv / 6);
+                    c = mix(times(c, 0.86f), rgb(f.parchment ? 0xe6e2d0 : 0xb9c6d0),
+                            ease(0.45f, 0.9f, d.n.z) * ease(0.5f, 0.66f, run) * 0.42f);
+                }
+                if (p.glow > 0) { // its own light: pale in the middle, its color toward the edge
+                    const float core = std::max(0.0f, seen(d.n).z);
+                    c = mix(mix(c, rgb(p.color), 0.85f), rgb(0xffffff), 0.45f * core * core);
+                }
                 const float heat = heat_ ? heat_({d.x, d.y, d.z}) : 0.0f;
                 if (heat > 0) c = heated(c, heat, rgb(hot_), f.parchment);
                 const C inked = mix(dark, times(c, 0.45f), 0.3f);
@@ -715,7 +840,7 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
         }
 
     // Shade on the ground around the foot: soft, and longer away from the light.
-    if (f.ground > 0) {
+    if (f.ground > 0 && f.light == Finish::Light::No) {
         const int cell = std::max(1, static_cast<int>(k * 0.5f)), gw = w / cell + 1, gh = h / cell + 1;
         std::vector<float> g(static_cast<std::size_t>(gw) * static_cast<std::size_t>(gh), 0.0f);
         for (int y = 0; y < gh; ++y)

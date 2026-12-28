@@ -4,6 +4,13 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 2.0.0-rc.1 - 2026-12-27
 
+- **City maps: lights, seasons and districts (#264).**
+  - **Walking times:** a route on a city map shows feet or meters, and minutes on foot.
+  - **A building's battle map:** link an inn to its floor plan, then open it or send it to an encounter from the World page. Only you see that it's there, and each campaign has its own.
+  - **District maps:** make a larger map of a part of the city, with its streets, buildings and names. The two open from each other.
+  - **Scale from the town:** a new city map takes its width from the town's size, and offers to change when the town does.
+  - **Street lights:** lamps, torches, fire baskets, lanterns or magical lights, along the streets or one by one. Existing maps have none until you pick some.
+  - **Other looks:** publish a city map at night, in winter, in autumn and in the rain as well, and switch between them on the World page. A large map in all looks takes a few minutes.
 - **First-run guide and help (#228).**
   - **Setup:** the first start walks you through a vault and world, the rules data, a campaign with characters, and the player pages. Every step can be skipped, and **Home** keeps what's left under *Finish setting up*. If you have a vault connected already, it doesn't come up by itself: use **Open the setup** in Settings.
   - **Player pages:** choose your own network, with a QR code, or anywhere, with the Cloudflare account explained in small steps.

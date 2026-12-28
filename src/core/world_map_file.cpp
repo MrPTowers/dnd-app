@@ -1,4 +1,5 @@
 #include "core/world_map_file.h"
+#include "core/city_scale.h"
 
 #include <nlohmann/json.hpp>
 
@@ -106,10 +107,12 @@ nlohmann::json stampJson(const MapStamp& s) {
     if (!s.name.empty()) j["name"] = s.name;
     if (!s.note.empty()) j["note"] = s.note;
     if (!s.city.empty()) j["city"] = s.city;
+    if (!s.battles.empty()) j["battles"] = s.battles;
     if (s.showName) j["showName"] = true;
     if (s.number > 0) j["number"] = s.number;
     if (s.hidden) j["hidden"] = true;
     if (s.columns > 1) j["columns"] = s.columns;
+    if (s.windows != MapStamp::Windows::AsMap) j["windows"] = s.windows == MapStamp::Windows::Lit ? "lit" : "dark";
     return j;
 }
 
@@ -133,10 +136,15 @@ MapStamp readStamp(const nlohmann::json& j) {
     s.name = j.value("name", "");
     s.note = j.value("note", "");
     s.city = j.value("city", "");
+    s.battles = j.value("battles", std::vector<std::string>{});
     s.showName = j.value("showName", false);
     s.number = std::max(0, j.value("number", 0));
     s.hidden = j.value("hidden", false);
     s.columns = std::clamp(j.value("columns", 1), 1, kMostColumns);
+    const std::string windows = j.value("windows", "");
+    s.windows = windows == "lit"    ? MapStamp::Windows::Lit
+                : windows == "dark" ? MapStamp::Windows::Dark
+                                    : MapStamp::Windows::AsMap;
     return s;
 }
 
@@ -185,12 +193,27 @@ MapPoints readPoints(const nlohmann::json& j) {
     return out;
 }
 
+nlohmann::json lightsJson(const LightChoice& c) {
+    nlohmann::json j = {{"kinds", c.kinds}};
+    if (c.color) j["color"] = *c.color;
+    return j;
+}
+LightChoice readLights(const nlohmann::json& j) {
+    LightChoice c;
+    for (const std::string& id : j.value("kinds", std::vector<std::string>{}))
+        if (id == kDoorLanterns || isLight(id)) c.kinds.push_back(id);
+    if (j.contains("color")) c.color = j.at("color").get<std::uint32_t>() & 0xffffff;
+    return c;
+}
+
 nlohmann::json pathJson(const MapPath& p) {
     nlohmann::json j = {{"kind", pathKind(p.kind).key}, {"points", pointsJson(p.points)}, {"width", p.width}};
     if (p.kind == PathKind::River) j["widthEnd"] = p.widthEnd;
     if (p.color) j["color"] = p.color;
     if (!p.plain.empty()) j["plain"] = pointsJson(p.plain);
     if (!p.gates.empty()) j["gates"] = pointsJson(p.gates);
+    if (p.lights) j["lights"] = lightsJson(*p.lights);
+    if (!p.dark.empty()) j["dark"] = pointsJson(p.dark);
     return j;
 }
 std::optional<MapPath> readPath(const nlohmann::json& j) {
@@ -206,6 +229,8 @@ std::optional<MapPath> readPath(const nlohmann::json& j) {
         p.color = j.value("color", p.color) & 0xffffff;
         if (j.contains("plain")) p.plain = readPoints(j.at("plain"));
         if (j.contains("gates") && kind == PathKind::Wall) p.gates = readPoints(j.at("gates"));
+        if (j.contains("lights")) p.lights = readLights(j.at("lights"));
+        if (j.contains("dark")) p.dark = readPoints(j.at("dark"));
         return p;
     }
     return std::nullopt; // one this version doesn't know
@@ -243,6 +268,7 @@ std::vector<std::string> linkedNotes(const WorldMapFile& map) {
         if (!name.empty()) out.push_back(name);
     };
     add(map.town);
+    for (const auto& p : map.parts) add(p.note);
     for (const auto& s : map.stamps) add(s.note);
     for (const auto& l : map.labels) add(l.note);
     for (const auto& g : map.paint.regions) add(g.note);
@@ -275,7 +301,24 @@ std::string serializeWorldMap(const WorldMapFile& map) {
     if (!map.image.empty()) head["image"] = map.image;
     if (!map.playersImage.empty()) head["playersImage"] = map.playersImage;
     if (!map.note.empty()) head["note"] = map.note;
+    if (!(map.lights == CityLights{})) {
+        head["lights"] = lightsJson(map.lights.streets);
+        head["lights"]["windows"] = map.lights.windows;
+    }
+    for (const LookPicture& l : map.looks) {
+        nlohmann::json j = {{"look", l.look}};
+        if (!l.image.empty()) j["image"] = l.image;
+        if (!l.players.empty()) j["players"] = l.players;
+        head["looks"].push_back(std::move(j));
+    }
     if (!map.town.empty()) head["town"] = map.town;
+    if (!map.partOf.empty()) head["partOf"] = map.partOf;
+    for (const MapPart& p : map.parts) {
+        nlohmann::json j = {{"x", p.x}, {"y", p.y}, {"w", p.w}, {"h", p.h}, {"map", p.map}};
+        if (!p.note.empty()) j["note"] = p.note;
+        head["parts"].push_back(std::move(j));
+    }
+    if (map.townFeet > 0) head["townFeet"] = map.townFeet;
     for (const std::string& name : linkedNotes(map))
         if (const auto id = map.noteIds.find(name); id != map.noteIds.end()) head["ids"][name] = id->second;
     if (!map.filled.empty()) head["filled"] = gridJson(map.filled);
@@ -300,6 +343,7 @@ std::string serializeWorldMap(const WorldMapFile& map) {
         for (const MapPlace& p : map.placed) {
             all.push_back({{"name", p.name}, {"note", p.note}});
             if (!p.city.empty()) all.back()["city"] = p.city;
+            if (!p.battles.empty()) all.back()["battles"] = p.battles;
         }
     }
     if (map.border.style >= 0) head["border"] = {{"style", map.border.style}, {"color", map.border.color}};
@@ -359,7 +403,19 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
         map.image = head.value("image", "");
         map.playersImage = head.value("playersImage", "");
         map.note = head.value("note", "");
+        if (const auto it = head.find("lights"); it != head.end())
+            map.lights = {readLights(*it), std::clamp(it->value("windows", CityLights::kMostWindows), 0.0, 1.0)};
+        if (const auto it = head.find("looks"); it != head.end())
+            for (const auto& j : *it)
+                if (cityLook(j.value("look", "")))
+                    map.looks.push_back({j.value("look", ""), j.value("image", ""), j.value("players", "")});
         map.town = head.value("town", "");
+        map.partOf = head.value("partOf", "");
+        if (const auto it = head.find("parts"); it != head.end())
+            for (const auto& j : *it)
+                map.parts.push_back({j.value("x", 0.0), j.value("y", 0.0), j.value("w", 0.0), j.value("h", 0.0),
+                                     j.value("map", ""), j.value("note", "")});
+        map.townFeet = std::max(0.0, head.value("townFeet", 0.0));
         if (const auto it = head.find("ids"); it != head.end())
             for (const auto& [name, id] : it->items())
                 if (id.is_string() && validNoteId(id.get<std::string>())) map.noteIds[name] = id.get<std::string>();
@@ -367,14 +423,16 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
             map.filled.cell = it->value("cell", 0);
             map.filled.rows = it->value("rows", std::vector<std::string>{});
         }
-        if (const auto it = head.find("stamps"); it != head.end() && !headOnly)
+        if (const auto it = head.find("stamps"); it != head.end())
             for (const auto& j : *it) {
+                if (headOnly && !isTownStamp(j.value("id", "")) && !j.contains("note")) continue;
                 map.stamps.push_back(readStamp(j));
                 if (map.stamps.back().building()) measureBuilding(map.stamps.back(), map.paint.above);
             }
         tidyNumbers(map.stamps, map.paint);
-        if (const auto it = head.find("labels"); it != head.end() && !headOnly)
-            for (const auto& j : *it) map.labels.push_back(readLabel(j));
+        if (const auto it = head.find("labels"); it != head.end())
+            for (const auto& j : *it)
+                if (!headOnly || j.contains("note")) map.labels.push_back(readLabel(j));
         if (const auto it = head.find("paths"); it != head.end() && !headOnly)
             for (const auto& j : *it)
                 if (auto p = readPath(j)) map.paint.paths.push_back(std::move(*p));
@@ -384,6 +442,7 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
             for (const auto& j : *it) {
                 map.placed.push_back({j.value("name", ""), {}, j.value("note", "")});
                 map.placed.back().city = j.value("city", "");
+                map.placed.back().battles = j.value("battles", std::vector<std::string>{});
             }
         if (const auto it = head.find("border"); it != head.end())
             map.border = {it->value("style", -1), it->value("color", map.border.color) & 0xffffff};

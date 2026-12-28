@@ -25,6 +25,14 @@ float seaBorder(const Piece& p, float amount, float w, float x, float y) {
     return w + 2.6f * ramp(0, 0.4f, 1 - all) * ramp(0, 0.2f, amount);
 }
 
+float Piece::bareOfSnow(float x, float y) const { // how much snow still has to fall there in winter
+    float own = 0;                                // it has its own, or it's too hot for any
+    for (const Ground g : {Ground::Snow, Ground::Ice, Ground::SnowyForest, Ground::SnowyMountains, Ground::LavaField,
+                           Ground::MoltenLava, Ground::SulfurSprings})
+        own += amountAt(g, x, y);
+    return 1 - ramp(0.45f, 0.95f, own);
+}
+
 Canvas Piece::draw() {
     Canvas out(r_.w, r_.h);
     for (int y = 0; y < r_.h; ++y)
@@ -37,7 +45,51 @@ Canvas Piece::draw() {
             p[1] = static_cast<std::uint8_t>(std::clamp(c.g + 0.5f, 0.0f, 255.0f));
             p[2] = static_cast<std::uint8_t>(std::clamp(c.b + 0.5f, 0.0f, 255.0f));
         }
+    // The season on each spot of the ground, or of what stands on it.
+    const auto season = [&](const auto& change) {
+        for (int y = 0; y < r_.h; ++y)
+            for (int x = 0; x < r_.w; ++x) {
+                const float px = static_cast<float>(r_.x + x) + 0.5f, py = static_cast<float>(r_.y + y) + 0.5f;
+                if (shoreAt(px, py) < 0 || paths_.waterAt(px, py).in > 0) continue;
+                std::uint8_t* p = &out.px[(static_cast<std::size_t>(y) * static_cast<std::size_t>(r_.w) +
+                                           static_cast<std::size_t>(x)) *
+                                          4];
+                const std::uint32_t q = packed(
+                    change(Rgb{static_cast<float>(p[0]), static_cast<float>(p[1]), static_cast<float>(p[2])}, px, py));
+                p[0] = static_cast<std::uint8_t>(q >> 16), p[1] = static_cast<std::uint8_t>(q >> 8 & 255),
+                p[2] = static_cast<std::uint8_t>(q & 255);
+            }
+    };
+    if (m_.weather == Weather::Rain) season([&](Rgb c, float x, float y) { return weathered(m_, x, y, c, 0.03f); });
+    if (m_.weather == Weather::Winter)
+        season([&](Rgb c, float x, float y) {
+            const float bare = m_.look == PaintLook::Ink ? 1.0f : bareOfSnow(x, y);
+            return bare > 0 ? mix(c, weathered(m_, x, y, c, 1.0f), bare) : c;
+        });
     drawMarks(out);
+    // What was drawn on the ground shows through the snow: a little of the beds, more of the woods.
+    static constexpr Ground kLow[] = {Ground::Farmland, Ground::Gardens,   Ground::Hills,
+                                      Ground::Swamp,    Ground::Desert,    Ground::Beach,
+                                      Ground::Badlands, Ground::SaltFlats, Ground::Wasteland},
+                            kHigh[] = {Ground::Jungle,       Ground::Mangrove,        Ground::DeadForest,
+                                       Ground::BurntForest,  Ground::EnchantedForest, Ground::GiantMushrooms,
+                                       Ground::CrystalFields};
+    const auto there = [&](Ground g) { return !near_[static_cast<std::size_t>(g)].empty(); };
+    if (m_.weather == Weather::Winter && (std::any_of(std::begin(kLow), std::end(kLow), there) ||
+                                          std::any_of(std::begin(kHigh), std::end(kHigh), there)))
+        season([&](Rgb c, float x, float y) {
+            float low = 0, high = 0;
+            for (const Ground g : kLow) low += amountAt(g, x, y);
+            for (const Ground g : kHigh) high += amountAt(g, x, y);
+            if (low + high <= 0) return c;
+            c = mix(c, weathered(m_, x, y, c, 0.92f), 0.8f * ramp(0, 0.4f, low));
+            return mix(c, weathered(m_, x, y, c, 0.7f), 0.5f * ramp(0, 0.4f, high));
+        });
+    if (m_.weather == Weather::Autumn) // greens turn golden, leaves lie on them
+        season([&](Rgb c, float x, float y) {
+            if (c.g > c.r) c = {c.r + (c.g - c.r) * 0.95f, c.g * 0.93f, c.b + (c.g - c.b) * 0.1f};
+            return weathered(m_, x, y, c, 0.4f);
+        });
     paths_.draw(out, [this](float x, float y) { return shoreAt(x, y); });
     return out;
 }
@@ -712,6 +764,7 @@ void Piece::inkMark(Canvas& c, const Mark& k) const {
                 oval(c, x + static_cast<float>(i) * 3.2f, y - (i == 0 ? 2.0f : 0.0f), 0.9f, 0.9f, kInk, 0.65f);
         break;
     case Ground::Snow:
+        if (m_.weather == Weather::Winter && u < 0.75f) break;
         pen(-3, 0, 3, 0, 0.55f);
         pen(-1.5f, -2.6f, 1.5f, 2.6f, 0.55f);
         pen(1.5f, -2.6f, -1.5f, 2.6f, 0.55f);

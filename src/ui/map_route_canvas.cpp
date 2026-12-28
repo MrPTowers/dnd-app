@@ -374,7 +374,7 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
     // Tooltips: the hovered leg's distance, the total so far, or how to use the canvas.
     const dnd::MapScale scale = currentScale(s);
     auto distance = [&](double pixels) {
-        return scale.valid() ? formatMiles(scale.miles(pixels)) : std::to_string(static_cast<int>(pixels)) + " px";
+        return scale.valid() ? formatDistance(scale, pixels) : std::to_string(static_cast<int>(pixels)) + " px";
     };
     if (s.mode == 5) {
         if (canvasActive) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll); // no tool, no messages
@@ -404,14 +404,17 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
         fitLegs(s);
         const dnd::RouteLeg& leg = s.legs[i];
         const double px = dnd::routePixels({s.route[i], s.route[i + 1]});
+        const bool town = dnd::isTownScale(scale);
         std::string text = "Leg " + std::to_string(hoverLeg + 1) + ": " + distance(px) + "\n" +
-                           dnd::terrainName(leg.terrain) + ", " + dnd::travelModeName(leg.mode);
-        if (scale.valid()) {
+                           (town ? walkingTime(s, scale, px) + " on foot"
+                                 : std::string(dnd::terrainName(leg.terrain)) + ", " + dnd::travelModeName(leg.mode));
+        if (scale.valid() && !town) {
             char hours[48];
             std::snprintf(hours, sizeof(hours), ", %.1f h", dnd::legHours(scale.miles(px), leg, travelSpeeds()));
             text += hours;
         }
-        ui::ShowTooltip((text + "\nClick to add a waypoint here (terrain and travel: Legs button)").c_str());
+        ui::ShowTooltip(
+            (text + "\nClick to add a waypoint here" + (town ? "" : " (terrain and travel: Legs button)")).c_str());
     } else if (hoverPoint >= 0 || s.dragPoint >= 0) {
         ui::ShowTooltip(snap && !snap->name.empty() ? ("Snaps to " + snap->name).c_str()
                                                     : "Drag to move, right-click to remove (hold Alt: no snapping)");
@@ -421,7 +424,9 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
     } else if (!s.route.empty() && onImage && !s.panning) {
         std::vector<dnd::MapPoint> withCursor = s.route;
         withCursor.push_back(at);
-        ui::ShowTooltip(("Total with this leg: " + distance(dnd::routePixels(withCursor))).c_str());
+        const double px = dnd::routePixels(withCursor);
+        const std::string time = dnd::isTownScale(scale) ? ", " + walkingTime(s, scale, px) : std::string();
+        ui::ShowTooltip(("Total with this leg: " + distance(px) + time).c_str());
     } else if (s.route.empty()) {
         ui::Tooltip("Click to add waypoints. Drag to pan, scroll to zoom.\nKeys: arrows / WASD pan, +/- zoom, F fits.");
     }

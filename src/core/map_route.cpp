@@ -62,6 +62,31 @@ double milesPerUnit(const std::string& unit) {
     return 1.0;
 }
 
+bool isTownScale(const MapScale& scale) { return scale.valid() && milesPerUnit(scale.unit) < 0.01; }
+
+std::string townDistance(const MapScale& scale, double pixels) {
+    const bool meters = milesPerUnit(scale.unit) > 1.0 / 2000;
+    const double d = std::max(0.0, pixels * scale.unitsPerPixel);
+    const double step = meters ? (d < 50 ? 1 : 5) : (d < 100 ? 5 : 10);
+    std::string text = std::to_string(static_cast<long long>(std::llround(d / step) * step));
+    if (text.size() > 3) text.insert(text.size() - 3, ",");
+    return text + (meters ? " m" : " ft");
+}
+
+double walkMinutes(double miles, JourneyPace pace, const TravelSpeeds& speeds) {
+    const double feet = pace == JourneyPace::Slow ? 200 : pace == JourneyPace::Fast ? 400 : 300;
+    const double changed = speeds.of(TravelMode::Foot) / TravelSpeeds{}.of(TravelMode::Foot);
+    return changed > 0 ? miles * 5280 / (feet * changed) : 0;
+}
+
+std::string walkTime(double minutes) {
+    const int whole = static_cast<int>(std::lround(minutes));
+    if (whole < 1) return "under a minute";
+    if (whole < 60) return "about " + std::to_string(whole) + " min";
+    return "about " + std::to_string(whole / 60) + " h" +
+           (whole % 60 ? " " + std::to_string(whole % 60) + " min" : std::string());
+}
+
 MapScale calibrateScale(const MapPoint& a, const MapPoint& b, double distance, const std::string& unit) {
     MapScale scale;
     scale.unit = trim(unit).empty() ? "mi" : trim(unit);
@@ -383,7 +408,8 @@ std::string routeNoteText(const SavedRoute& route, const MapScale& scale, const 
         return std::string(buffer);
     };
     std::string body = "# " + route.name + "\n\n![[" + route.map + "]]\n\n";
-    const bool withLegs = route.legs.size() + 1 == route.points.size();
+    const bool town = isTownScale(scale);
+    const bool withLegs = !town && route.legs.size() + 1 == route.points.size();
     auto hours = [](double h) {
         char buffer[32];
         std::snprintf(buffer, sizeof(buffer), "%.1f", h);
@@ -392,9 +418,9 @@ std::string routeNoteText(const SavedRoute& route, const MapScale& scale, const 
     if (route.points.size() >= 2) {
         body += "| Leg | From | To |";
         if (withLegs) body += " Terrain | Travel |";
-        if (scale.valid()) body += withLegs ? " Miles | Hours |" : " Miles |";
+        if (scale.valid()) body += town ? " Distance | On foot |" : withLegs ? " Miles | Hours |" : " Miles |";
         body += "\n|";
-        const int columns = 3 + (withLegs ? 2 : 0) + (scale.valid() ? (withLegs ? 2 : 1) : 0);
+        const int columns = 3 + (withLegs ? 2 : 0) + (scale.valid() ? (withLegs || town ? 2 : 1) : 0);
         for (int c = 0; c < columns; ++c) body += " --- |";
         body += "\n";
         double totalHours = 0;
@@ -404,7 +430,10 @@ std::string routeNoteText(const SavedRoute& route, const MapScale& scale, const 
             if (withLegs)
                 body += std::string(" ") + terrainName(route.legs[i - 1].terrain) + " | " +
                         travelModeName(route.legs[i - 1].mode) + " |";
-            if (scale.valid()) {
+            if (town) {
+                body += " " + townDistance(scale, px) + " | " +
+                        walkTime(walkMinutes(scale.miles(px), JourneyPace::Normal, speeds)) + " |";
+            } else if (scale.valid()) {
                 body += " " + miles(px) + " |";
                 if (withLegs) {
                     const double h = legHours(scale.miles(px), route.legs[i - 1], speeds);
@@ -414,7 +443,11 @@ std::string routeNoteText(const SavedRoute& route, const MapScale& scale, const 
             }
             body += "\n";
         }
-        if (scale.valid()) {
+        if (town) {
+            const double px = routePixels(route.points);
+            body += "\n**Total:** " + townDistance(scale, px) + ", " +
+                    walkTime(walkMinutes(scale.miles(px), JourneyPace::Normal, speeds)) + " on foot at a normal pace\n";
+        } else if (scale.valid()) {
             body += "\n**Total:** " + miles(routePixels(route.points)) + " miles";
             if (withLegs) body += ", " + hours(totalHours) + " hours at a normal pace";
             body += "\n";
@@ -446,20 +479,47 @@ MapPoint leafletMarkerPixel(const LeafletMap& map, const LeafletMap::Marker& mar
     return {fx * imageW, (1.0 - fy) * imageH};
 }
 
+const std::vector<CityLook>& cityLooks() {
+    static const std::vector<CityLook> all = {{"night", "Night", "night", Weather::Plain, true},
+                                              {"winter", "Winter", "winter", Weather::Winter, false},
+                                              {"winter-night", "Winter night", "winter night", Weather::Winter, true},
+                                              {"autumn", "Autumn", "autumn", Weather::Autumn, false},
+                                              {"autumn-night", "Autumn night", "autumn night", Weather::Autumn, true},
+                                              {"rain", "Rain", "rain", Weather::Rain, false},
+                                              {"rain-night", "Rainy night", "rainy night", Weather::Rain, true}};
+    return all;
+}
+
+const CityLook* cityLook(const std::string& key) {
+    for (const CityLook& l : cityLooks())
+        if (key == l.key) return &l;
+    return nullptr;
+}
+
+std::string playersPicture(const std::string& image, const std::string& players, const LookPicture* look) {
+    if (look && !look->players.empty()) return look->players;
+    if (!players.empty()) return players;
+    return look && !look->image.empty() ? look->image : image;
+}
+
 std::string serializeMapBlock(const MapPlaces& places) {
     std::string out = "map: " + places.map + "\n";
     for (const auto& p : places.places) {
         char at[64];
         std::snprintf(at, sizeof(at), "%.1f,%.1f", p.at.x, p.at.y);
         out += "place: " + p.name + " | " + at;
-        const bool more = p.number > 0 || p.hidden || !p.city.empty();
+        const bool more = p.number > 0 || p.hidden || !p.city.empty() || !p.battles.empty();
         if (!p.note.empty() || more) out += " | " + p.note;
         if (more)
             out += " | " + std::string(p.number > 0 ? std::to_string(p.number) : "") + (p.hidden ? " hidden" : "");
-        if (!p.city.empty()) out += " | " + p.city;
+        if (!p.city.empty() || !p.battles.empty()) out += " | " + p.city;
+        for (const auto& battle : p.battles) out += " | " + battle;
         out += "\n";
     }
     if (!places.players.empty()) out += "players: " + places.players + "\n";
+    for (const LookPicture& l : places.looks)
+        if (!l.image.empty())
+            out += "look: " + l.look + " | " + l.image + (l.players.empty() ? "" : " | " + l.players) + "\n";
     if (!places.town.empty()) out += "town: " + places.town + "\n";
     for (const auto& [name, id] : places.noteIds) // of the notes it does link to
         if (name == places.town || std::any_of(places.places.begin(), places.places.end(),
@@ -491,6 +551,14 @@ std::optional<MapPlaces> parseMapBlock(const std::string& code) {
         const std::string value = trim(line.substr(colon + 1));
         if (key == "map") result.map = value;
         if (key == "players") result.players = value;
+        if (key == "look") {
+            const auto bar = value.find('|'), next = bar == std::string::npos ? bar : value.find('|', bar + 1);
+            const std::string look = trim(value.substr(0, bar));
+            if (bar == std::string::npos || !cityLook(look)) continue;
+            LookPicture l{look, trim(value.substr(bar + 1, next == std::string::npos ? next : next - bar - 1)), ""};
+            if (next != std::string::npos) l.players = trim(value.substr(next + 1));
+            if (!l.image.empty()) result.looks.push_back(std::move(l));
+        }
         if (key == "town") result.town = value;
         if (key == "id")
             if (const auto bar = value.find('|'); bar != std::string::npos && validNoteId(trim(value.substr(0, bar))))
@@ -531,7 +599,16 @@ std::optional<MapPlaces> parseMapBlock(const std::string& code) {
                 const auto bar4 = value.find('|', bar3 + 1);
                 place.hidden = value.substr(bar3, bar4 == std::string::npos ? bar4 : bar4 - bar3).find("hidden") !=
                                std::string::npos;
-                if (bar4 != std::string::npos) place.city = trim(value.substr(bar4 + 1));
+                for (auto bar = bar4; bar != std::string::npos;) { // the city map, then the battle maps
+                    const auto next = value.find('|', bar + 1);
+                    const std::string file =
+                        trim(value.substr(bar + 1, next == std::string::npos ? next : next - bar - 1));
+                    if (bar == bar4)
+                        place.city = file;
+                    else if (!file.empty())
+                        place.battles.push_back(file);
+                    bar = next;
+                }
             }
         }
         if (!place.name.empty()) result.places.push_back(std::move(place));

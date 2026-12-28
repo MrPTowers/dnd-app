@@ -25,6 +25,30 @@ The mouse wheel zooms. **Ctrl+Z** undoes.
 A city map has streets, squares, walls, canals and districts, and fills blocks with buildings for you. Give a building a
 number, and it's in the list beside the map.
 
+A new city map takes its width from its town: a village is about 1,500 ft wide, a town 3,000, a city 6,000 and a capital
+10,000, and more or less when its stamp on the world map is larger or smaller than the others. You can type another width.
+When the town changes later, its city map offers to change the scale.
+
+**District maps** make a larger map of a part of the city: drag a box on the map, or pick a district you drew. Its
+streets and buildings come along, with numbers of its own, and you can change them there. After that, a change on one map
+doesn't touch the other. Once both are published, they open from each other on the World page.
+
+**Plan a route** on a published city map shows feet or meters, and how long the walk takes.
+
+Pick *Its battle map* for a building, such as an inn's floor plan. On the World page, click the building to open that map
+or send it to an encounter. Only you see that it's there, and each campaign has its own.
+
+### Lights
+
+The **Lights** tool (the flame) puts lights along the streets and around the squares. They stand there by day too, unlit.
+
+- Tick one kind or several, which then take turns: lamps, torches, fire baskets, lanterns at doors, or magical ones in any
+  color. A new map has none.
+- Click a street or a square on the map to give it its own, or none. Alleys only get lights that way.
+- **One by one** places single lights. Click one that's already there to move it or take it away.
+- *Candles in windows at night* sets how many windows are lit. A single building can be dark or all lit: select it with
+  the *Buildings* tool.
+
 ## Link it to your notes
 
 Give a label, a stamp or a building *Its note*, and it becomes a place on the map. The list shows likely notes first, and
@@ -38,3 +62,10 @@ A town's city map opens from the town's marker: set *Its town* in the city map's
 
 **Publish** writes the finished picture and its note to the vault. Then it's on the **World** page and in the route
 window. Publish again after a change. **Save as a PNG...** puts the picture anywhere you like.
+
+A city map can be published in other looks too: at night, in winter, in autumn and in the rain, each by day or by night.
+Tick them when you publish. Every look is a picture of its own beside the map's, and one more for the players when
+something is hidden from them. A large map in all of them takes a few minutes. You can keep working on it, but leave the
+app open.
+
+On the **World** page, choose the look beside the map's name. **Show players** shows the same one.

@@ -427,6 +427,9 @@ void PathArt::canals(Canvas& out, const Floor& f, const std::function<float(floa
                     c = lit(mix(rgb(0x2f6a83), rgb(0x4b8ba3), ramp(0, 9, wet)), 1 + (flow - 0.5f) * 0.3f);
                 }
             }
+            if (m_.weather != Weather::Plain)
+                c = wet < 0 ? weathered(m_, px, py, c, 0.85f)
+                            : waterIn(m_, px, py, c, wet, static_cast<float>(m_.townUnit));
             c = mix(c, line, stroke(wet, 0.8f) * 0.8f);
             put(out, x, y, c, inside(in));
         }
@@ -453,7 +456,7 @@ void PathArt::bridge(Canvas& out, const Crossing& c) const {
     stamps::StreetBridge b;
     b.dx = c.dx, b.dy = c.dy, b.reach = c.reach / unit, b.half = c.half / unit;
     b.stone = stoneBridge(c.kind);
-    b.above = m_.above, b.parchment = ink_;
+    b.above = m_.above, b.parchment = ink_, b.weather = m_.weather;
     const auto p = stamps::drawStreetBridge(b, unit);
     // On whole pixels, so that every piece of the map shows the same.
     const int left = floorOf(c.x + p.left * unit + 0.5f), top = floorOf(c.y + p.top * unit + 0.5f);
@@ -482,7 +485,8 @@ void PathArt::streets(Canvas& out, const Floor& canals) const {
             if (overWater(canals, px, py)) continue;   // a bridge goes there
             if (!dirt.in.empty() && dirt.in[i] > -6) { // its edges run out into the grass
                 const float in = dirt.in[i] + (fbm(m_.seed + 461, px / 9, py / 9) - 0.5f) * 7;
-                const Rgb c = beatenEarth(ink_, m_.seed, px, py);
+                Rgb c = beatenEarth(ink_, m_.seed, px, py);
+                if (m_.weather != Weather::Plain) c = weathered(m_, px, py, c, 0.62f - 0.3f * ramp(2, 14, in));
                 put(out, x, y, c, ramp(-2.5f, 2, in));
                 if (ink_) {
                     const bool gap = noise(m_.seed + 463, px / 10, py / 10) < 0.42f;
@@ -501,6 +505,7 @@ void PathArt::streets(Canvas& out, const Floor& canals) const {
                              : lit(mix(rgb(0x93836a), rgb(0xa8987c), worn), slab ? 1.1f : 1.0f);
                 if (ink_ && unitOf(stone.id >> 5) > 0.72f)
                     c = mix(c, line, stroke((stone.edge - 0.16f) * size, 0.5f) * 0.4f);
+                if (m_.weather != Weather::Plain) c = weathered(m_, px, py, c, 0.55f);
                 put(out, x, y, c, inside(in));
             }
             if (paved.in.empty() || paved.in[i] < -3) continue;
@@ -517,6 +522,8 @@ void PathArt::streets(Canvas& out, const Floor& canals) const {
                 if (!ink_) c = lit(c, 0.86f + 0.16f * ramp(curb, curb + size * 2, in)); // dirt gathers at its edges
             }
             c = mix(c, line, stroke(in - curb, 0.5f) * (ink_ ? 0.6f : 0.45f));
+            if (m_.weather != Weather::Plain)
+                c = weathered(m_, px, py, c, in < curb ? 0.9f : 0.7f - 0.42f * ramp(curb, curb + size * 4, in));
             put(out, x, y, c, inside(in));
         }
 }
@@ -617,6 +624,14 @@ void PathArt::dashes(Canvas& out, const Line& l) const {
         }
 }
 
+// Snow on top of a wall or a tower, thinner in a few places.
+Rgb PathArt::snowed(Rgb c, float x, float y, float much) const {
+    if (m_.weather != Weather::Winter) return c;
+    const float size = std::max(3.0f, static_cast<float>(m_.townUnit) * 2.6f);
+    const float lies = ramp(0.24f, 0.44f, fbm(m_.seed + 651, x / size, y / size));
+    return mix(c, rgb(ink_ ? 0xf6f1e2 : 0xf1f5f8), lies * much * 0.92f);
+}
+
 // A wall seen a little from above, like the stamps: what a pixel shows is the nearest part of it, from its walk at the
 // top down its face.
 void PathArt::wall(Canvas& out, const Line& l, const std::vector<Crossing>& gates) const {
@@ -666,6 +681,7 @@ void PathArt::wall(Canvas& out, const Line& l, const std::vector<Crossing>& gate
                     if (town) {
                         const Laid s = laid(m_.seed, top->along, top->side + 400, block);
                         if (!edge) c = mix(lit(c, ink_ ? 1.0f : s.tone), line, s.joint * (ink_ ? 0.22f : 0.3f));
+                        c = snowed(c, static_cast<float>(x), py, edge && !stands ? 0.55f : 1.0f);
                         c = mix(c, line, std::clamp(1.2f - std::abs(onTop - rim), 0.0f, 1.0f) * 0.6f);
                         if (edge)
                             c = mix(c, line,
@@ -795,6 +811,7 @@ void PathArt::tower(Canvas& out, const std::vector<float>& front, float x, float
                     const float size = std::clamp(static_cast<float>(m_.townUnit) * 1.9f, 4.0f, 9.0f);
                     const Laid s = laid(m_.seed + salt % 97, dx + 300, (dy + tall) / flat + 300, size);
                     if (!edge) c = mix(lit(c, ink_ ? 1.0f : s.tone), line, s.joint * (ink_ ? 0.22f : 0.3f));
+                    c = snowed(c, static_cast<float>(px), static_cast<float>(py), edge && !block ? 0.55f : 1.0f);
                     const float at = wrap(turn, 1), apart = 6.28318f / 8 * rim * (1 - lid);
                     if (edge)
                         c = mix(c, line,

@@ -150,6 +150,7 @@ public:
     }
 
     Canvas draw();
+    float bareOfSnow(float x, float y) const;
 
     static constexpr int kPad = 46;       // cells
     static constexpr int kSpread = 8;     // cells, three times over

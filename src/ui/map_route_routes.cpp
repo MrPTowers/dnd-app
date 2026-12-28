@@ -301,12 +301,14 @@ void DrawSavedRoutes(MapRouteState& s) {
     if (ui::Button(label.c_str())) ImGui::OpenPopup("##saved_routes");
     ImGui::EndDisabled();
     ui::Tooltip("Saved routes on this map: show, edit or open them");
-    ImGui::SameLine();
-    ImGui::BeginDisabled(s.route.size() < 2);
-    if (ui::Button(ICON_FA_MOUNTAIN_SUN "  Legs")) ImGui::OpenPopup("##route_legs");
-    ImGui::EndDisabled();
-    ui::Tooltip("Terrain and travel mode of each leg, and travel speeds");
-    DrawLegsPopup(s);
+    if (!dnd::isTownScale(currentScale(s))) { // in a town everyone walks (#264)
+        ImGui::SameLine();
+        ImGui::BeginDisabled(s.route.size() < 2);
+        if (ui::Button(ICON_FA_MOUNTAIN_SUN "  Legs")) ImGui::OpenPopup("##route_legs");
+        ImGui::EndDisabled();
+        ui::Tooltip("Terrain and travel mode of each leg, and travel speeds");
+        DrawLegsPopup(s);
+    }
     // Maps with names printed on them: hide the places' names, keep the dots (#484). Kept in the map's note.
     const bool markers = s.choice >= 0 && s.choice < static_cast<int>(s.choices.size()) &&
                          !s.choices[static_cast<std::size_t>(s.choice)].map.markers.empty();

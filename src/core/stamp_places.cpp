@@ -1,5 +1,6 @@
 // The places among the stamps (#261), as models.
 
+#include "core/stamp_city_lights.h"
 #include "core/stamp_parts.h"
 #include "core/stamps.h"
 #include "core/world_paint_piece.h"
@@ -1149,11 +1150,18 @@ void stones(Model& m, std::uint32_t color, int v) {
 
 } // namespace
 
-Model::Picture Stamp::draw(float scale, bool parchment, std::uint32_t c, int variant, bool above, float turn) const {
+Model::Picture Stamp::draw(float scale, bool parchment, std::uint32_t c, int variant, bool above, float turn,
+                           const Dress& dress) const {
     if (paint) return paint(scale, parchment, c, variant);
     Model m(11 + 7 * static_cast<std::uint32_t>(variant));
+    m.lit = dress.night;
+    m.fromAbove = above;
     build(m, c, variant);
+    if (dress.lantern) doorLanterns(m, dress.lantern);
     Model::Finish f = finish;
+    f.weather = dress.weather;
+    f.light = dress.light;
+    f.windows = dress.windows;
     f.parchment = parchment;
     f.above = above;
     f.turn = turn;

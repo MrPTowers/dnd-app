@@ -3,9 +3,11 @@
 
 #include "ui/map_maker_internal.h"
 
+#include "core/building_maps.h"
 #include "core/campaign.h"
 #include "core/note_links.h"
 #include "core/text.h"
+#include "core/world_paint_paths.h"
 #include "ui/campaign_store.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
@@ -16,6 +18,7 @@
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <random>
 
 namespace MyApp::mm {
 
@@ -59,6 +62,8 @@ Listed readListed(const std::string& rel, const std::string& file) {
         l.image = map->image;
         l.city = map->paint.townUnit > 0;
         l.town = map->town;
+        l.towns = dnd::townStamps(*map);
+        l.miles = map->scale.valid() ? map->scale.miles(map->paint.width) : 0;
         l.width = map->paint.width;
         l.height = map->paint.height;
         l.preview = std::move(map->preview);
@@ -108,12 +113,13 @@ void startSave(Editor& e) {
     e.changedAt = -1;
     e.saving = std::async(std::launch::async, [copy, pictures = state().pictures, level = e.miniLevel, path = e.path,
                                                stamp = e.stamp, out = &e.savingStamp] {
-        if (!copy->stamps.empty() || !copy->labels.empty() ||
+        const auto stamps = dnd::withLights(copy->paint, copy->stamps, copy->lights);
+        if (!stamps.empty() || !copy->labels.empty() ||
             copy->border.style >= 0) { // the small picture on the start screen has them too
             dnd::MapPreview& p = copy->preview;
             std::vector<std::uint8_t> rgba(p.rgb.size() / 3 * 4, 255);
             for (std::size_t i = 0; i < p.rgb.size() / 3; ++i) std::copy_n(&p.rgb[i * 3], 3, &rgba[i * 4]);
-            dnd::drawOverPaint(rgba, p.width, p.height, 1.0 / (1 << level), copy->paint, copy->stamps, copy->labels,
+            dnd::drawOverPaint(rgba, p.width, p.height, 1.0 / (1 << level), copy->paint, stamps, copy->labels,
                                copy->border, copy->scale, *pictures);
             for (std::size_t i = 0; i < p.rgb.size() / 3; ++i) std::copy_n(&rgba[i * 4], 3, &p.rgb[i * 3]);
         }
@@ -123,12 +129,53 @@ void startSave(Editor& e) {
     });
 }
 
+// What the buildings' battle maps are, to see whether any changed.
+std::string battlesOf(const dnd::WorldMapFile& map) {
+    std::string all;
+    for (std::size_t i = 0; i < map.stamps.size(); ++i)
+        for (const auto& b : map.stamps[i].battles) all.append(std::to_string(i)).append(b).append("\n");
+    return all;
+}
+
+// A building's battle map is on the World page at once, without publishing again (#264).
+void battlesToNote(Editor& e) {
+    const std::string now = battlesOf(e.map);
+    if (now == e.battles) return;
+    e.battles = now;
+    if (e.map.note.empty() || !vaultStore().ready()) return;
+    const std::string path = absolute(e.map.note);
+    const auto text = dnd::readFile(path);
+    auto places = text ? dnd::findMapBlock(*text) : std::nullopt;
+    if (!places || places->map != e.map.image) return;
+    int missing = 0;
+    if (dnd::battleMapsToPlaces(e.map.stamps, places->places, &missing) &&
+        SaveOrToast(path, dnd::setMapBlock(*text, *places), "the map's note"))
+        vaultStore().refreshSoon();
+    if (missing > 0) Toast("Publish the map again to open that battle map from the World page", ToastKind::Info);
+}
+
+// A change to a map's file: in the editor when it's open there.
+void changeMap(State& s, const std::string& rel, const std::function<bool(dnd::WorldMapFile&)>& how) {
+    Editor& e = s.ed;
+    if (e.open() && e.rel == rel) {
+        if (!how(e.map)) return;
+        e.battles = battlesOf(e.map); // the note has it already
+        touch(e);
+        saveNow(s);
+        return;
+    }
+    const auto bytes = dnd::readFile(absolute(rel));
+    auto map = bytes ? dnd::parseWorldMap(*bytes) : std::nullopt;
+    if (map && how(*map)) SaveOrToast(absolute(rel), dnd::serializeWorldMap(*map), "the map");
+}
+
 void finishSave(State& s) {
     Editor& e = s.ed;
     const auto [result, error] = e.saving.get();
     s.listDirty = true;
     if (result == dnd::SaveResult::Saved) {
         e.stamp = e.savingStamp;
+        battlesToNote(e);
         return;
     }
     if (result == dnd::SaveResult::Conflict) { // changed on another computer meanwhile: keep both
@@ -156,7 +203,7 @@ dnd::TerrainGrid travelGrid(const dnd::WorldMapFile& m) {
 }
 
 // Writes the published map's note: a new one, or only the block of the one there is.
-bool writeNote(Editor& e) {
+bool writeNote(Editor& e, const std::vector<std::string>& looks) {
     const dnd::VaultIndex& index = vaultStore().index();
     const auto text = dnd::readFile(index.absolutePath(e.map.note));
     const auto old = text ? dnd::findMapBlock(*text) : std::nullopt;
@@ -165,6 +212,12 @@ bool writeNote(Editor& e) {
     dnd::followNotes(index, e.map, e.map.note);
     places.map = e.map.image;
     places.players = e.map.playersImage;
+    // Only those drawn just now: an older one may show the players what's hidden from them since.
+    places.looks = e.map.looks;
+    places.looks.erase(
+        std::remove_if(places.looks.begin(), places.looks.end(),
+                       [&](const auto& l) { return std::find(looks.begin(), looks.end(), l.look) == looks.end(); }),
+        places.looks.end());
     places.town = e.map.town;
     if (e.map.scale.valid()) places.scale = e.map.scale;
     places.terrain = dnd::mergeTravelTerrain(places.terrain, e.map.filled, travelGrid(e.map));
@@ -179,6 +232,10 @@ bool writeNote(Editor& e) {
     const auto rest = std::stable_partition(numbers.begin(), numbers.end(), byNumber);
     linked.insert(linked.end(), rest, numbers.end());
     numbers.erase(rest, numbers.end());
+    for (auto& place : dnd::partPlaces(partsThere(e.map), linked)) linked.push_back(std::move(place));
+    if (!e.map.partOf.empty() && !e.map.town.empty()) // a district's own map isn't a place on itself (#264)
+        linked.erase(std::remove_if(linked.begin(), linked.end(), [&](const auto& p) { return p.note == e.map.town; }),
+                     linked.end());
     auto& now = places.places;
     now.erase(std::remove_if(now.begin(), now.end(), byNumber), now.end());
     now = dnd::mergeLabelPlaces(now, e.map.placed, linked);
@@ -192,26 +249,121 @@ bool writeNote(Editor& e) {
     return true;
 }
 
-// The finished picture, drawn and written on a thread.
+// The published city's note gets the place of a district map that was just made, without publishing again (#264).
+void partsToNote(Editor& e) {
+    if (e.map.note.empty()) return;
+    const std::string path = absolute(e.map.note);
+    const auto text = dnd::readFile(path);
+    auto places = text ? dnd::findMapBlock(*text) : std::nullopt;
+    if (!places || places->map != e.map.image) return;
+    auto& all = places->places;
+    bool any = false;
+    for (auto& place : dnd::partPlaces(partsThere(e.map), all)) {
+        if (std::any_of(all.begin(), all.end(), [&](const auto& p) { return p.city == place.city; })) continue;
+        all.push_back(place);
+        e.map.placed.push_back(std::move(place)); // the next time it's published it's the map's own
+        any = true;
+    }
+    for (const auto& [name, id] : e.map.noteIds) places->noteIds[name] = id;
+    if (any && SaveOrToast(path, dnd::updateMapNote(*text, *places), "the map's note")) vaultStore().refreshSoon();
+}
+
+// The start screen's picture of a new district map, until it's drawn: that part of the city's.
+dnd::MapPreview partPreview(const Editor& e, const dnd::PartBox& box, const dnd::WorldPaint& m) {
+    const int level = previewLevel(m), w = m.width >> level, h = m.height >> level;
+    dnd::MapPreview out{w, h, std::vector<std::uint8_t>(static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * 3)};
+    if (e.mini.width < 1 || e.mini.height < 1) return {};
+    const auto from = [](double start, double size, int i, int count, double scale, int most) {
+        return std::clamp(static_cast<int>((start + size * (i + 0.5) / count) / scale), 0, most - 1);
+    };
+    const double scale = 1 << e.miniLevel;
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            const int at = from(box.y, box.h, y, h, scale, e.mini.height) * e.mini.width +
+                           from(box.x, box.w, x, w, scale, e.mini.width);
+            std::copy_n(&e.mini.rgb[static_cast<std::size_t>(at) * 3], 3,
+                        &out.rgb[static_cast<std::size_t>(y * w + x) * 3]);
+        }
+    return out;
+}
+
+// A map's file has another name: the maps and notes that lead to it follow.
+void followMap(const std::string& from, const std::string& to) {
+    const dnd::VaultIndex& index = vaultStore().index();
+    const auto leads = [&](const dnd::FileLink& l) { return l.target == from; };
+    const auto edit = [&](const dnd::FileLink& l) { return leads(l) ? to : l.target; };
+    for (const auto& note : index.notes()) {
+        if (std::none_of(note.blockLinks.begin(), note.blockLinks.end(), leads)) continue;
+        const std::string path = index.absolutePath(note.path);
+        if (const auto text = dnd::readFile(path)) SaveOrToast(path, dnd::editNoteLinks(*text, edit), "a map's note");
+    }
+    for (const auto& file : index.mapFiles()) {
+        if (std::none_of(file.links.begin(), file.links.end(), leads)) continue;
+        const std::string path = absolute(file.path == from ? to : file.path);
+        if (const auto bytes = dnd::readFile(path)) SaveOrToast(path, dnd::editWorldMapLinks(*bytes, edit), "a map");
+    }
+    vaultStore().refreshSoon();
+}
+
+// The finished picture, drawn and written on a thread, and with `looks` the ones of those after it.
 // `players`: where the one without what's hidden from them goes, "" for none.
-std::future<Published> writePicture(const Editor& e, const std::string& path, const std::string& players = "") {
+std::future<Published> writePicture(const Editor& e, const std::string& path, const std::string& players = "",
+                                    const std::vector<dnd::LookPicture>& looks = {},
+                                    std::shared_ptr<PublishProgress> progress = nullptr) {
     auto map = std::make_shared<dnd::WorldMapFile>(e.map);
-    return std::async(std::launch::async, [map, pictures = state().pictures, path, players] {
+    return std::async(std::launch::async, [map, pictures = state().pictures, path, players, looks, progress] {
         Published done;
-        const auto* paint = &map->paint;
-        auto bare = dnd::drawWorldPaint(*paint, {0, 0, paint->width, paint->height});
-        const auto write = [&](std::vector<std::uint8_t> pixels, const std::vector<dnd::MapStamp>& stamps,
-                               const std::string& to) {
-            dnd::drawOverPaint(pixels, paint->width, paint->height, 1, *paint, stamps, map->labels, map->border,
-                               map->scale, *pictures);
-            const std::string png = dnd::encodeMapPng(pixels, paint->width, paint->height);
-            if (png.empty())
-                done.error = "the picture is too large";
-            else
-                dnd::writeFileAtomic(to, png, &done.error);
+        dnd::WorldPaint& paint = map->paint;
+        const auto all = dnd::withLights(paint, map->stamps, map->lights);
+        const auto shown = dnd::forPlayers(all, paint);
+        const dnd::PaintRect whole{0, 0, paint.width, paint.height};
+        auto bare = dnd::drawWorldPaint(paint, whole);
+        // One picture is written while the next is drawn.
+        std::future<std::string> writing;
+        const auto written = [&] {
+            if (!writing.valid()) return;
+            if (const std::string error = writing.get(); done.error.empty()) done.error = error;
         };
-        if (!players.empty()) write(bare, dnd::forPlayers(map->stamps, *paint), players);
-        if (done.error.empty()) write(std::move(bare), map->stamps, path);
+        const auto write = [&](std::vector<std::uint8_t> pixels, const std::vector<dnd::MapStamp>& stamps,
+                               const std::string& to, const dnd::MapDress& dress) {
+            dnd::drawOverPaint(pixels, paint.width, paint.height, 1, paint, stamps, map->labels, map->border,
+                               map->scale, *pictures, dress);
+            written();
+            if (!done.error.empty()) return;
+            writing = std::async(std::launch::async, [px = std::move(pixels), to, w = paint.width, h = paint.height] {
+                std::string error;
+                const std::string png = dnd::encodeMapPng(px, w, h);
+                if (png.empty())
+                    error = "the picture is too large";
+                else
+                    dnd::writeFileAtomic(to, png, &error);
+                return error;
+            });
+        };
+        // The last use of a ground takes it: a Large one is hundreds of megabytes.
+        const auto both = [&](const std::string& mine, const std::string& theirs, const dnd::MapDress& dress,
+                              bool last) {
+            if (!theirs.empty()) write(bare, shown, theirs, dress);
+            if (done.error.empty()) write(last ? std::exchange(bare, {}) : bare, all, mine, dress);
+            if (progress) ++progress->drawn;
+        };
+        const auto weatherOf = [&](std::size_t i) {
+            const dnd::CityLook* l = i < looks.size() ? dnd::cityLook(looks[i].look) : nullptr;
+            return l ? l->weather : dnd::Weather::Plain;
+        };
+        both(path, players, {}, looks.empty() || weatherOf(0) != dnd::Weather::Plain);
+        for (std::size_t i = 0; i < looks.size() && done.error.empty() && !(progress && progress->stop); ++i) {
+            const dnd::CityLook* l = dnd::cityLook(looks[i].look);
+            if (!l) continue;
+            if (bare.empty()) {
+                paint.weather = l->weather;
+                bare = dnd::drawWorldPaint(dnd::paint::seasonGround(paint), whole);
+            }
+            both(absolute(looks[i].image), looks[i].players.empty() ? "" : absolute(looks[i].players),
+                 {l->weather, l->night, map->lights.windows}, i + 1 == looks.size() || weatherOf(i + 1) != l->weather);
+            if (done.error.empty()) done.looks.push_back(looks[i].look);
+        }
+        written();
         return done;
     });
 }
@@ -231,14 +383,26 @@ void finishPublish(State& s) {
         Toast("Couldn't publish the map: " + done.error, ToastKind::Error);
         return;
     }
-    if (!writeNote(e)) return;
+    if (!writeNote(e, done.looks)) return;
     e.map.filled = travelGrid(e.map);
     touch(e);
+    if (const std::size_t count = e.unwanted.size(); count > 0) {
+        const UndoableDelete undo(count == 1 ? "Removed a picture" : "Removed " + std::to_string(count) + " pictures");
+        for (const std::string& rel : std::exchange(e.unwanted, {}))
+            if (exists(rel) && !dnd::removeFile(absolute(rel))) Toast("Couldn't remove " + rel, ToastKind::Error);
+    }
     vaultStore().refreshSoon();
-    Toast("Published " + e.map.name +
+    if (done.looks.size() < e.map.looks.size()) {
+        Toast("Published " + e.map.name + ", but not all its looks: publish it again for the others",
+              ToastKind::Warning);
+        return;
+    }
+    const std::string where = folderOf(e.map.image).empty() ? "the vault" : folderOf(e.map.image);
+    const std::string looks = done.looks.empty() ? "" : " in " + std::to_string(done.looks.size() + 1) + " looks";
+    Toast("Published " + e.map.name + looks +
               (e.map.playersImage.empty() ? ": the picture and its note are in "
                                           : ": your picture, the players' and the note are in ") +
-              (folderOf(e.map.image).empty() ? "the vault" : folderOf(e.map.image)),
+              where,
           ToastKind::Success);
 }
 
@@ -306,6 +470,7 @@ bool openMap(State& s, const std::string& rel) {
     e.path = absolute(rel);
     e.map = std::move(*map);
     e.map.name = fs::u8path(rel).stem().u8string();
+    e.battles = battlesOf(e.map);
     e.stamp = dnd::fileStamp(absolute(rel));
     if (vaultStore().ready()) dnd::followNotes(vaultStore().index(), e.map, e.map.note.empty() ? rel : e.map.note);
     if (const double unit = e.map.paint.townUnit; unit != s.pathsOf) { // its streets are as wide as its scale says
@@ -317,24 +482,54 @@ bool openMap(State& s, const std::string& rel) {
         }
     }
     if (!isCity(s) && s.tool == Tool::Streets) s.tool = Tool::Paths;
-    if (!isCity(s) && s.tool == Tool::Buildings) chooseTool(s, Tool::Stamps);
+    if (!isCity(s) && (s.tool == Tool::Buildings || s.tool == Tool::Lights)) chooseTool(s, Tool::Stamps);
     s.lineKind = -1;
+    if (!isCity(s) && s.tool == Tool::Parts) s.tool = Tool::Settings;
+    s.checkScale = isCity(s) && e.map.partOf.empty() && !e.map.town.empty();
+    s.checkedAt = -10; // the world map may have been changed just now
+    s.scaleOffer = 0;
     startPicture(e);
     return true;
 }
 
 bool createMap(State& s, const std::string& name, dnd::WorldPaint paint, const dnd::MapScale& scale,
-               const std::string& town) {
+               const std::string& town, double townFeet) {
     dnd::WorldMapFile map;
-    const std::string folder = LayoutFolder(map.paint.townUnit > 0 ? "city-map" : "map");
+    const std::string folder = LayoutFolder(paint.townUnit > 0 ? "city-map" : "map", town);
     map.name = freeName(folder, name, {dnd::kWorldMapExtension});
     map.paint = std::move(paint);
     map.scale = scale;
     map.town = town;
+    map.townFeet = townFeet;
     const std::string rel = inFolder(folder, map.name + dnd::kWorldMapExtension);
     if (!SaveOrToast(absolute(rel), dnd::serializeWorldMap(map), "the map")) return false;
     s.listDirty = true;
     return openMap(s, rel);
+}
+
+int previewLevel(const dnd::WorldPaint& m) { return std::max(m.width, m.height) > 3000 ? 4 : 3; }
+
+bool createPart(State& s, const dnd::PartBox& box, const std::string& name, const std::string& note, int side) {
+    Editor& e = s.ed;
+    std::random_device random;
+    dnd::WorldMapFile map = dnd::cutPart(e.map, box, side, random());
+    const std::string folder = folderOf(e.rel);
+    map.name = freeName(folder, name, {dnd::kWorldMapExtension});
+    map.town = note;
+    map.partOf = e.rel;
+    map.preview = partPreview(e, box, map.paint);
+    const std::string rel = inFolder(folder, map.name + dnd::kWorldMapExtension);
+    if (!SaveOrToast(absolute(rel), dnd::serializeWorldMap(map), "the map")) return false;
+    e.map.parts.push_back({box.x, box.y, box.w, box.h, rel, note});
+    e.part.reset();
+    touch(e);
+    partsToNote(e);
+    s.listDirty = true;
+    const std::string of = e.map.name;
+    if (!openMap(s, rel)) return false; // saves the city first
+    touch(e);                           // saved again with the buildings on its small picture
+    Toast(map.name + " is a part of " + of + ". Publish it to open it from the World page", ToastKind::Success);
+    return true;
 }
 
 void renameMap(State& s, const std::string& rel, const std::string& to) {
@@ -343,7 +538,10 @@ void renameMap(State& s, const std::string& rel, const std::string& to) {
     const std::string target = inFolder(folder, name + dnd::kWorldMapExtension);
     std::error_code ec;
     fs::rename(fs::u8path(absolute(rel)), fs::u8path(absolute(target)), ec);
-    if (ec) Toast("Couldn't rename the map: " + ec.message(), ToastKind::Error);
+    if (ec)
+        Toast("Couldn't rename the map: " + ec.message(), ToastKind::Error);
+    else
+        followMap(rel, target);
     s.listDirty = true;
 }
 
@@ -357,7 +555,10 @@ void deleteMap(State& s, const Listed& map) {
 void saveNow(State& s) {
     Editor& e = s.ed;
     if (!e.open()) return;
-    if (e.publishing.valid()) finishPublish(s);
+    if (e.publishing.valid()) { // no more than the picture it's at
+        if (e.progress) e.progress->stop = true;
+        finishPublish(s);
+    }
     if (e.exporting.valid()) finishExport(e);
     for (int tries = 0; tries < 3; ++tries) { // a conflict saves once more, under its new name
         if (e.saving.valid()) finishSave(s);
@@ -397,9 +598,11 @@ void tickFiles(State& s) {
             const std::string name = e.map.name;
             e.map = std::move(*map);
             e.map.name = name;
+            e.battles = battlesOf(e.map);
             e.undo = {};
             e.chosen.clear();
             e.grab = Editor::Grab::None;
+            e.lightsOf = e.light = -1;
             e.changing = false;
             e.label = -1;
             e.labelGrab = Editor::LabelGrab::None;
@@ -436,8 +639,24 @@ void publish(State& s) {
     // Once there's a picture for players it's kept up to date, also when nothing is hidden any more.
     if (e.map.playersImage.empty() && dnd::anyHidden(e.map.stamps))
         e.map.playersImage = e.map.image.substr(0, e.map.image.rfind('.')) + " (players).png";
+    const std::string base = e.map.image.substr(0, e.map.image.rfind('.'));
+    for (dnd::LookPicture& l : e.map.looks) { // each has the look in its name
+        const dnd::CityLook* look = dnd::cityLook(l.look);
+        if (!look) continue;
+        const std::string folder = folderOf(base), name = fs::u8path(base).filename().u8string();
+        const auto free = [&](const std::string& what) {
+            return inFolder(
+                folder, freeName(folder, std::string(name).append(" (").append(what).append(")"), {".png"}) + ".png");
+        };
+        if (l.image.empty()) l.image = free(look->file);
+        if (l.players.empty() && !e.map.playersImage.empty()) l.players = free(std::string(look->file) + ", players");
+    }
+    touch(e); // the names are kept, whatever becomes of it
+    e.progress = std::make_shared<PublishProgress>();
+    e.progress->all = 1 + static_cast<int>(e.map.looks.size());
     e.publishing =
-        writePicture(e, absolute(e.map.image), e.map.playersImage.empty() ? "" : absolute(e.map.playersImage));
+        writePicture(e, absolute(e.map.image), e.map.playersImage.empty() ? "" : absolute(e.map.playersImage),
+                     e.map.looks, e.progress);
 }
 
 void exportPicture(State& s, const std::string& file) {
@@ -532,3 +751,54 @@ void addOwnStamp(State& s, const std::string& file) {
 }
 
 } // namespace MyApp::mm
+
+namespace MyApp {
+
+void KeepBattleMapsInMapFile(const std::string& picture, const dnd::MapPlace& place) {
+    for (const auto& file : vaultStore().index().mapFiles())
+        if (std::any_of(file.links.begin(), file.links.end(), [&](const dnd::FileLink& l) {
+                return l.kind == dnd::LinkKind::OwnFile && l.target == picture;
+            })) {
+            const std::string rel = file.path;
+            mm::changeMap(mm::state(), rel, [&](dnd::WorldMapFile& map) {
+                const int which = dnd::buildingOfPlace(map.stamps, place);
+                if (which < 0 || map.stamps[static_cast<std::size_t>(which)].battles == place.battles) return false;
+                map.stamps[static_cast<std::size_t>(which)].battles = place.battles;
+                return true;
+            });
+            return;
+        }
+}
+
+void FollowBattleMapRename(const std::string& from, const std::string& to) {
+    if (!vaultStore().ready()) return;
+    const dnd::VaultIndex& index = vaultStore().index();
+    const auto edit = [&](const dnd::FileLink& l) {
+        return l.kind == dnd::LinkKind::BattleMap && l.target == from ? to : l.target;
+    };
+    for (const auto& note : index.notes()) {
+        const auto has = [&](const dnd::FileLink& l) { return l.kind == dnd::LinkKind::BattleMap && l.target == from; };
+        if (std::none_of(note.blockLinks.begin(), note.blockLinks.end(), has)) continue;
+        const std::string path = index.absolutePath(note.path);
+        if (const auto text = dnd::readFile(path)) SaveOrToast(path, dnd::editNoteLinks(*text, edit), "a map's note");
+    }
+    std::vector<std::string> files;
+    for (const auto& file : index.mapFiles())
+        if (std::any_of(file.links.begin(), file.links.end(), [&](const auto& l) { return l.target == from; }) ||
+            (mm::state().ed.open() && mm::state().ed.rel == file.path))
+            files.push_back(file.path);
+    for (const auto& rel : files)
+        mm::changeMap(mm::state(), rel, [&](dnd::WorldMapFile& map) {
+            bool any = false;
+            const auto follow = [&](std::vector<std::string>& battles) {
+                for (auto& b : battles)
+                    if (b == from) b = to, any = true;
+            };
+            for (auto& m : map.stamps) follow(m.battles);
+            for (auto& p : map.placed) follow(p.battles);
+            return any;
+        });
+    vaultStore().refreshSoon();
+}
+
+} // namespace MyApp

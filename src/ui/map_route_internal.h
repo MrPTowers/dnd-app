@@ -45,11 +45,12 @@ struct MapRouteState {
     std::map<std::string, dnd::MapScale> saved;
     bool savedLoaded = false;
     std::vector<dnd::MapPoint> route;
-    std::vector<dnd::RouteLeg> legs;                    // terrain and travel mode per leg (route.size() - 1)
-    dnd::JourneyOptions journey;                        // pace, hours a day, ships at night
-    int brush = static_cast<int>(dnd::Terrain::Forest); // terrain painting: Terrain::Count = erase
-    int brushPixels = 0;                                // brush diameter in map pixels (0 = 3 cells)
-    bool terrainDirty = false;                          // painted since the last save
+    std::vector<dnd::RouteLeg> legs;                      // terrain and travel mode per leg (route.size() - 1)
+    dnd::JourneyPace walkPace = dnd::JourneyPace::Normal; // on a map in feet or meters (#264)
+    dnd::JourneyOptions journey;                          // pace, hours a day, ships at night
+    int brush = static_cast<int>(dnd::Terrain::Forest);   // terrain painting: Terrain::Count = erase
+    int brushPixels = 0;                                  // brush diameter in map pixels (0 = 3 cells)
+    bool terrainDirty = false;                            // painted since the last save
     int terrainCell = 0;     // chosen cell size in image pixels for a map not painted yet (0 = automatic)
     int autoTerrainCell = 8; // the automatic cell size for the open map
     struct Journey {
@@ -96,7 +97,7 @@ struct MapRouteState {
     std::string pendingImage; // set by OpenMapRoute(image)
 };
 
-inline constexpr const char* kUnits[] = {"mi", "km", "leagues", "ft"};
+inline constexpr const char* kUnits[] = {"mi", "km", "leagues", "ft", "m"};
 
 // Spots waypoints snap to: marked places, Leaflet markers and (optionally) other routes' points.
 struct SnapPoint {
@@ -134,6 +135,9 @@ void DrawSavedRoutes(MapRouteState& s);
 void DrawPlacePopup(MapRouteState& s);
 void DrawLegsPopup(MapRouteState& s);
 std::string formatMiles(double miles);
+// "12 mi", or "850 ft" on a map in feet (#264).
+std::string formatDistance(const dnd::MapScale& scale, double pixels);
+std::string walkingTime(const MapRouteState& s, const dnd::MapScale& scale, double pixels);
 void DrawDistancePopup(MapRouteState& s);
 
 } // namespace MyApp::mr

@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <numeric>
 #include <utility>
 
 namespace MyApp::mm {
@@ -31,7 +30,7 @@ const StampTexture* bestTexture(State& s, const dnd::MapStamp& m, double pixels)
     dnd::StampKey key = dnd::stampKey(m, e.map.paint.look, e.map.paint.above, e.map.scale, pixels);
     if (const StampTexture* t = stampTexture(s, key, true)) return t;
     const int wanted = key.scale;
-    for (const int scale : {4, 2, 1, 8}) {
+    for (const int scale : {4, 2, 1, 8, 16}) {
         if (scale == wanted) continue;
         key.scale = scale;
         if (const auto it = s.stampTextures.find(key.text()); it != s.stampTextures.end()) {
@@ -45,7 +44,7 @@ const StampTexture* bestTexture(State& s, const dnd::MapStamp& m, double pixels)
 void drawOne(State& s, const View& v, dnd::MapStamp m, ImU32 tint = IM_COL32_WHITE) {
     const StampTexture* t = bestTexture(s, m, m.size * static_cast<double>(v.k));
     if (!t || !t->texture.valid()) return;
-    dnd::fitPicture(m, t->wide, t->tall);
+    dnd::fitPicture(m, t->wide, t->tall, t->corner);
     const auto corner = [&](double x, double y) {
         const auto [mx, my] = dnd::toMap(m, x, y);
         return v.at(mx, my);
@@ -92,10 +91,15 @@ void drawBorder(State& s, const View& v) {
         ImGui::GetWindowDrawList()->AddImage(ImTextureRef(t.id), v.at(r.x, r.y), v.at(r.x + r.w, r.y + r.h));
 }
 
+// Whether the open tool selects such a one: the Lights tool only lights.
+bool takes(const State& s, const dnd::MapStamp& m) { return s.tool != Tool::Lights || dnd::isLight(m.id); }
+
 // The frontmost one with something to see there, or -1. `slack`: how far beside it still counts, in map pixels.
 int stampAt(State& s, double x, double y, double slack) {
     const Editor& e = s.ed;
-    const auto order = dnd::stampOrder(e.map.stamps);
+    auto order = dnd::stampOrder(e.map.stamps);
+    order.erase(std::remove_if(order.begin(), order.end(), [&](std::size_t i) { return !takes(s, e.map.stamps[i]); }),
+                order.end());
     for (auto it = order.rbegin(); it != order.rend(); ++it) { // a list of numbers lies over everything
         const dnd::MapStamp& m = e.map.stamps[*it];
         if (!dnd::isNumberList(m)) continue;
@@ -112,7 +116,7 @@ int stampAt(State& s, double x, double y, double slack) {
             const auto key = dnd::stampKey(m, e.map.paint.look, e.map.paint.above, e.map.scale, 1);
             const auto p = m.building() ? s.pictures->get(key) : s.pictures->ready(key, true);
             if (!p || p->w <= 0) continue;
-            dnd::fitPicture(m, p->wide(), p->tall());
+            dnd::fitPicture(m, p->wide(), p->tall(), p->corner);
             for (const auto& [dx, dy] : {std::pair{0.0, 0.0}, {far, 0.0}, {-far, 0.0}, {0.0, far}, {0.0, -far}}) {
                 const auto [u, w] = dnd::toDrawing(m, x + dx, y + dy);
                 const int px = static_cast<int>(std::floor(u * p->scale)),
@@ -224,7 +228,8 @@ Frame frameOf(const Editor& e, const View& v) {
     else {
         const dnd::StampBox box = dnd::solidBox(e.map.stamps, e.chosen);
         m.x = box.midX(), m.y = box.midY();
-        m.wide = box.x1 - box.x0, m.tall = box.y1 - box.y0;
+        const double least = static_cast<double>(kHandle * 8 / v.k); // the handles leave room for a small one
+        m.wide = std::max(box.x1 - box.x0, least), m.tall = std::max(box.y1 - box.y0, least);
     }
     m.flip = false;
     Frame f;
@@ -304,12 +309,13 @@ void dragChosen(Editor& e, double x, double y, bool shift, double slack) {
 }
 
 // The box that was dragged open: what has its middle in it.
-void chooseInBox(Editor& e, double x, double y) {
+void chooseInBox(State& s, double x, double y) {
+    Editor& e = s.ed;
     const double x0 = std::min(x, e.fromX), x1 = std::max(x, e.fromX), y0 = std::min(y, e.fromY),
                  y1 = std::max(y, e.fromY);
     for (std::size_t i = 0; i < e.map.stamps.size(); ++i) {
         const dnd::MapStamp& m = e.map.stamps[i];
-        if (m.x >= x0 && m.x <= x1 && m.y >= y0 && m.y <= y1 && !isChosen(e, i)) e.chosen.push_back(i);
+        if (takes(s, m) && m.x >= x0 && m.x <= x1 && m.y >= y0 && m.y <= y1 && !isChosen(e, i)) e.chosen.push_back(i);
     }
 }
 
@@ -377,7 +383,7 @@ void selectWithMouse(State& s, const View& v, bool hovered, bool pressed, bool d
             dragChosen(e, x, y, io.KeyShift, static_cast<double>(16 / v.k));
     } else if (e.grab == Grab::Box) {
         e.grab = Grab::None;
-        chooseInBox(e, x, y);
+        chooseInBox(s, x, y);
     } else
         letGo(e);
     if (!e.chosen.empty()) drawFrame(frameOf(e, v));
@@ -414,7 +420,7 @@ const StampTexture* stampTexture(State& s, const dnd::StampKey& key, bool first)
     StampTexture t;
     t.used = ImGui::GetFrameCount();
     if (p->w > 0) {
-        t.wide = p->wide(), t.tall = p->tall();
+        t.wide = p->wide(), t.tall = p->tall(), t.corner = p->corner;
         t.texture = CreateDrawnTexture(p->w, p->h, static_cast<int>(p->level.size()));
         for (std::size_t l = 0; l < p->level.size(); ++l)
             UpdateDrawnTexture(t.texture, static_cast<int>(l), 0, 0, std::max(1, p->w >> l), std::max(1, p->h >> l),
@@ -481,7 +487,9 @@ void endChange(Editor& e) {
     if (!e.changing) return;
     e.changing = false;
     dnd::tidyNumbers(e.map.stamps, e.map.paint);
-    if (e.before != e.map.stamps) {
+    dnd::WorldPaint& m = e.map.paint;
+    const bool stamps = e.before != e.map.stamps, paths = e.beforePaths != m.paths || e.beforeRegions != m.regions;
+    if (stamps && !paths) {
         e.undo.stamps(std::move(e.before));
         touch(e);
     }
@@ -489,10 +497,12 @@ void endChange(Editor& e) {
         e.undo.labels(std::move(e.beforeLabels));
         touch(e);
     }
-    dnd::WorldPaint& m = e.map.paint;
-    if (e.beforePaths != m.paths || e.beforeRegions != m.regions) {
+    if (paths) {
         dnd::followCrossings(m.paths);
-        e.undo.paths(std::move(e.beforePaths), std::move(e.beforeRegions));
+        if (stamps)
+            e.undo.together(std::move(e.before), std::move(e.beforePaths), std::move(e.beforeRegions));
+        else
+            e.undo.paths(std::move(e.beforePaths), std::move(e.beforeRegions));
         touch(e);
     }
     e.before.clear();
@@ -554,6 +564,7 @@ void pasteStamps(State& s, double dx, double dy) {
             m.name.clear(), m.note.clear(); // another house, not the same one twice
             m.showName = m.hidden = false;
             m.number = 0;
+            m.battles.clear();
         } else
             m.note.clear(), m.city.clear(); // and another town
         e.chosen.push_back(e.map.stamps.size());
@@ -596,14 +607,31 @@ void drawStamps(State& s, const View& v, const ImVec2& from, const ImVec2& to) {
     if (a.x >= b.x || a.y >= b.y) return;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->PushClipRect(a, b, true);
+    refreshLights(s);
     const auto order = dnd::stampOrder(e.map.stamps);
-    for (const std::size_t i : order) {
-        const dnd::MapStamp& m = e.map.stamps[i];
+    // The lights that stand there by themselves come in between.
+    std::vector<const dnd::MapStamp*> shown;
+    shown.reserve(order.size() + e.lights.size());
+    for (const std::size_t i : order) shown.push_back(&e.map.stamps[i]);
+    const auto before = [](const dnd::MapStamp* l, const dnd::MapStamp* r) {
+        return l->layer != r->layer ? l->layer < r->layer : l->foot() < r->foot();
+    };
+    for (const dnd::StreetLight& l : e.lights) shown.push_back(&l.stamp);
+    if (!e.lights.empty()) std::stable_sort(shown.begin(), shown.end(), before);
+    for (const dnd::MapStamp* one : shown) {
+        const dnd::MapStamp& m = *one;
         if (dnd::isNumberList(m)) continue;
         const dnd::StampBox box = dnd::stampBox(m);
         const ImVec2 lo = v.at(box.x0, box.y0), hi = v.at(box.x1, box.y1);
         if (hi.x < a.x || hi.y < a.y || lo.x > b.x || lo.y > b.y) continue;
-        drawOne(s, v, m);
+        const auto at = static_cast<std::size_t>(one - e.map.stamps.data());
+        const bool own = !e.map.stamps.empty() && one >= e.map.stamps.data() && at < e.map.stamps.size();
+        if (own && at < e.lanterns.size() && e.lanterns[at] != 0) {
+            dnd::MapStamp hung = m;
+            hung.lantern = e.lanterns[at];
+            drawOne(s, v, hung);
+        } else
+            drawOne(s, v, m);
         if (m.id == "scalebar" || !m.text.empty())
             drawLetters(s, v, dnd::stampLetters(m, e.map.paint.look, e.map.scale));
     }
@@ -638,7 +666,8 @@ void stampsWithMouse(State& s, const View& v, bool hovered, bool pressed, bool d
                     s.stampVariant = m.variant;
                 }
                 if (m.building()) {
-                    s.tool = Tool::Buildings;
+                    s.tool = dnd::isLight(m.id) ? Tool::Lights : Tool::Buildings;
+                    s.lightHand = s.tool == Tool::Lights;
                     s.build = State::Build::Single;
                     s.buildSize = static_cast<float>(m.size / (isCity(s) ? e.map.paint.townUnit : 1));
                     s.buildTurn = static_cast<float>(m.turn * 180 / kPi);
@@ -669,7 +698,7 @@ bool stampKeys(State& s) {
         const double by = ImGui::IsKeyPressed(ImGuiKey_LeftBracket) ? 1 / 1.1 : 1.1;
         if (s.scatter)
             s.scatterBrush.radius = std::clamp(s.scatterBrush.radius * by, 20.0, 1200.0);
-        else if (s.tool == Tool::Buildings && (!s.stampId.empty() || e.chosen.empty()))
+        else if ((s.tool == Tool::Buildings || s.tool == Tool::Lights) && (!s.stampId.empty() || e.chosen.empty()))
             s.buildSize = std::clamp(s.buildSize * static_cast<float>(by), 0.25f, 4.0f);
         else if (!s.stampId.empty() || e.chosen.empty())
             s.stampSize = static_cast<float>(
@@ -684,8 +713,9 @@ bool stampKeys(State& s) {
         s.stampId.clear();
         s.scatter = false;
         letGo(e);
-        e.chosen.resize(e.map.stamps.size());
-        std::iota(e.chosen.begin(), e.chosen.end(), std::size_t{0});
+        e.chosen.clear();
+        for (std::size_t i = 0; i < e.map.stamps.size(); ++i)
+            if (takes(s, e.map.stamps[i])) e.chosen.push_back(i);
     }
     if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_C)) copyChosen(s);
     if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_V)) pasteStamps(s, 40, 40);

@@ -530,8 +530,10 @@ bool DrawMapRouteWindow(float* miles) {
                            ICON_FA_RULER_HORIZONTAL "  Ruler",
                            ICON_FA_LOCATION_DOT "  Places",
                            ICON_FA_PAINTBRUSH "  Terrain"};
+    const bool town = dnd::isTownScale(currentScale(s)); // no terrain, days or ships there (#264)
+    if (town && s.mode == 4) s.mode = 5;
     int shownMode = s.mode == 5 ? 0 : s.mode + 1;
-    if (ui::SegmentedControl("mode", modes, 6, &shownMode)) {
+    if (ui::SegmentedControl("mode", modes, town ? 5 : 6, &shownMode)) {
         s.mode = shownMode == 0 ? 5 : shownMode - 1;
         s.calibration.clear();
         s.ruler.clear();
@@ -577,7 +579,7 @@ bool DrawMapRouteWindow(float* miles) {
         if (s.mode == 2 && s.ruler.size() == 2) {
             ImGui::SameLine(0, 16);
             ImGui::TextColored(p.success, ICON_FA_RULER_HORIZONTAL "  Ruler: %s",
-                               formatMiles(scale.miles(dnd::routePixels(s.ruler))).c_str());
+                               formatDistance(scale, dnd::routePixels(s.ruler)).c_str());
         }
     } else {
         ui::WrapText(p.warning, ICON_FA_RULER "  Set the scale first: click two points a known distance apart.");
@@ -597,7 +599,21 @@ bool DrawMapRouteWindow(float* miles) {
                            s.mode == 5 ? "Drag to move, scroll to zoom. Pick Route to place waypoints."
                                        : "Click the map to place waypoints.");
     } else if (!scale.valid()) {
-        ImGui::Text("%d waypoints, %.0f px (set the scale to get miles)", static_cast<int>(s.route.size()), pixels);
+        ImGui::Text("%d waypoints, %.0f px (set the scale to get the distance)", static_cast<int>(s.route.size()),
+                    pixels);
+    } else if (dnd::isTownScale(scale)) {
+        ImGui::Text("Route: %s", formatDistance(scale, pixels).c_str());
+        ImGui::SameLine();
+        ImGui::TextColored(p.textMuted, "%s on foot", walkingTime(s, scale, pixels).c_str());
+        const char* paces[] = {"Slow", "Normal", "Fast"};
+        int pace = static_cast<int>(s.walkPace);
+        ImGui::SameLine(0, 16);
+        if (ui::SegmentedControl("##walk_pace", paces, 3, &pace)) s.walkPace = static_cast<dnd::JourneyPace>(pace);
+        ui::Tooltip("200, 300 or 400 feet a minute");
+        if (s.trip.active) { // begun before the map was in feet: it can still be ended
+            ImGui::SameLine();
+            DrawJourneyControls(s);
+        }
     } else {
         const double total = scale.miles(pixels);
         char text[128];

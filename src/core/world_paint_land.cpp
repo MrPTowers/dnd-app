@@ -1152,6 +1152,7 @@ void Piece::snowMark(Canvas& c, const Mark& k) const {
     // Trees in loose groups, a boulder here and there, and open snow with drifts between.
     const float grove = fbm(m_.seed + 40, x / 55, y / 55) + (rollOf(k.h, 1) - 0.5f) * 0.35f;
     const float kind = rollOf(k.h, 7);
+    if (m_.weather == Weather::Winter && (m_.above || grove > 0.62f || kind < 0.14f)) return; // the winter of a meadow
     if (grove > 0.62f) {
         const bool young = kind < 0.3f;
         coldConifer(c, k, (young ? 3.8f + a : 5.4f + 2.0f * a) * s, (young ? 10 + 4 * b : 17 + 8 * b) * s,

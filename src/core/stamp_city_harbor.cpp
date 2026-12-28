@@ -194,7 +194,7 @@ void lantern(Model& m, float z, float r, Paint roof) { // a light under a roof o
     m.part();
     m.drum({0, 0, z}, r * 1.7f, r * 1.7f, 1.2f, kStone, 24);
     m.part();
-    m.drum({0, 0, z + 1.2f}, r, r, 6.2f, {Stuff::Plain, 0xf6cf62}, 12, false);
+    m.drum({0, 0, z + 1.2f}, r, r, 6.2f, {Stuff::Plain, 0xf6cf62, false, m.lit ? 1.0f : 0.0f}, 12, false);
     for (int i = 0; i < 8; ++i) {
         const float a = kPi / 4 * static_cast<float>(i);
         const V p{(r + 0.1f) * std::cos(a), (r + 0.1f) * std::sin(a), z + 1.2f};

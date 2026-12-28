@@ -122,7 +122,10 @@ add_library(dnd_core STATIC
     src/core/map_key.cpp
     src/core/map_furniture.cpp
     src/core/map_labels.cpp
+    src/core/building_maps.cpp
+    src/core/city_scale.cpp
     src/core/map_names.cpp
+    src/core/map_part.cpp
     src/core/map_paths.cpp
     src/core/map_stamps.cpp
     src/core/town_rows.cpp
@@ -163,6 +166,10 @@ add_library(dnd_core STATIC
     src/core/world_paint_above_things.cpp
     src/core/world_paint_shapes.cpp
     src/core/world_paint_town.cpp
+    src/core/world_paint_weather.cpp
+    src/core/map_weather.cpp
+    src/core/city_lights.cpp
+    src/core/stamp_city_lights.cpp
     src/core/world_paint_upland.cpp
     src/core/map_slab.cpp
     src/core/note_templates.cpp
@@ -344,6 +351,8 @@ if(DND_BUILD_APP)
     src/ui/map_maker_labels.cpp
         src/ui/map_maker_panel.cpp
     src/ui/map_maker_path_panel.cpp
+    src/ui/map_maker_parts.cpp
+    src/ui/map_maker_lights.cpp
     src/ui/map_maker_paths.cpp
         src/ui/map_maker_stamp_panel.cpp
         src/ui/map_maker_stamps.cpp
@@ -586,7 +595,11 @@ if(DND_BUILD_TESTS)
     tests/test_map_furniture.cpp
     tests/test_world_map_file.cpp
     tests/test_map_labels.cpp
+    tests/test_building_maps.cpp
+    tests/test_city_lights.cpp
+    tests/test_city_scale.cpp
     tests/test_map_names.cpp
+    tests/test_map_part.cpp
     tests/test_map_paths.cpp
     tests/test_map_stamps.cpp
     tests/test_town_rows.cpp

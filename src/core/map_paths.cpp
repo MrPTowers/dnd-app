@@ -33,8 +33,8 @@ bool isWay(PathKind k) {
 }
 
 bool MapPath::operator==(const MapPath& o) const {
-    return std::tie(kind, points, width, widthEnd, color, plain, gates) ==
-           std::tie(o.kind, o.points, o.width, o.widthEnd, o.color, o.plain, o.gates);
+    return std::tie(kind, points, width, widthEnd, color, plain, gates, lights, dark) ==
+           std::tie(o.kind, o.points, o.width, o.widthEnd, o.color, o.plain, o.gates, o.lights, o.dark);
 }
 
 bool MapRegion::operator==(const MapRegion& o) const {

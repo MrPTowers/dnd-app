@@ -5,6 +5,7 @@
 // conversion to miles, and the saved scale of each map.
 
 #include "core/link_text.h"
+#include "core/map_weather.h"
 #include "core/travel_legs.h"
 
 #include <istream>
@@ -38,6 +39,15 @@ struct MapScale {
     bool valid() const { return unitsPerPixel > 0; }
     double miles(double pixels) const { return pixels * unitsPerPixel * milesPerUnit(unit); }
 };
+
+// A map in feet or meters, such as a city map: people walk there, so distances and times are short ones (#264).
+bool isTownScale(const MapScale& scale);
+// "850 ft" or "260 m", rounded to what a map can tell. For a town scale.
+std::string townDistance(const MapScale& scale, double pixels);
+// Minutes on foot: 200, 300 or 400 feet a minute (slow, normal, fast), faster or slower when the walking speed was
+// changed.
+double walkMinutes(double miles, JourneyPace pace = JourneyPace::Normal, const TravelSpeeds& speeds = {});
+std::string walkTime(double minutes); // "under a minute", "about 3 min", "about 1 h 10 min"
 
 // The scale from two points that are `distance` units apart. Invalid if the points coincide.
 MapScale calibrateScale(const MapPoint& a, const MapPoint& b, double distance, const std::string& unit);
@@ -102,8 +112,8 @@ std::optional<SavedRoute> parseRouteBlock(const std::string& code);
 // The first ```dnd-route block in a note's markdown.
 std::optional<SavedRoute> findRouteBlock(const std::string& markdown);
 // The whole note: frontmatter (tags, map link), title, the map embedded, a table of legs (terrain,
-// travel mode, and miles and hours when the scale is known), links to the places it stops at, and
-// the route block.
+// travel mode, and miles and hours when the scale is known; on a town scale only the distance and minutes on foot),
+// links to the places it stops at, and the route block.
 std::string routeNoteText(const SavedRoute& route, const MapScale& scale, const TravelSpeeds& speeds = {});
 
 // Named places marked on a map, kept in one note per map inside a ```dnd-map block:
@@ -111,6 +121,7 @@ std::string routeNoteText(const SavedRoute& route, const MapScale& scale, const 
 //   place: Ravenmoor | 512.0,300.0 | Ravenmoor      (name | x,y | linked note, optional)
 //   place: The Anchor | 90.0,40.0 | | 3 hidden      (its number, and that players don't see it; optional)
 //   place: Saltmere | 70.0,80.0 | | | Maps/Saltmere.png   (its own city map, when it's picked by hand; optional)
+//   place: Mill | 9.0,8.0 | | | | W/Campaigns/C/DnD Toolbox/Battle maps/Mill.json   (its battle maps, optional)
 //   players: Maps/Sagar (players).png                (the picture without what's hidden, optional)
 //   town: Port Saltmere                              (the note of the town a city map is of, optional)
 //   id: k7m2q9x4 | Ravenmoor                         (the ID of a note named above, optional)
@@ -125,7 +136,24 @@ struct MapPlace {
     bool hidden = false; // players' pictures and handouts leave it out
     std::string city =
         {}; // the city map to open (#263): its picture, or its .worldmap while it has none; "" by the note
+    std::vector<std::string> battles = {}; // its battle maps, one for each campaign (building_maps.h, #264)
 };
+// A picture of the same city map in another look (#264): "winter-night". cityLooks() has them all.
+struct LookPicture {
+    std::string look, image; // vault-relative
+    std::string players;     // the one to show to players, "" for the same
+};
+struct CityLook {
+    const char *key, *name, *file; // in files, in lists, and at the end of a picture's name
+    Weather weather;
+    bool night;
+};
+const std::vector<CityLook>& cityLooks();
+const CityLook* cityLook(const std::string& key); // nullptr for one that isn't known
+// What players may see of a map shown in a look (nullptr: the plain one). When something is hidden from them it's never
+// the DM's picture: without one of theirs in that look it's their plain one.
+std::string playersPicture(const std::string& image, const std::string& players, const LookPicture* look);
+
 struct MapPlaces {
     std::string map; // vault-relative image path
     std::vector<MapPlace> places;
@@ -135,6 +163,7 @@ struct MapPlaces {
     std::string players = {}; // the picture to show to players, "" for the same (#263)
     std::string town = {};    // whose city map it is: the title of a note
     NoteIds noteIds = {};     // of the notes above, to find them by when they're renamed
+    std::vector<LookPicture> looks = {}; // in the order of cityLooks()
 };
 std::string serializeMapBlock(const MapPlaces& places);
 std::optional<MapPlaces> parseMapBlock(const std::string& code);

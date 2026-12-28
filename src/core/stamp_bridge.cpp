@@ -128,6 +128,7 @@ Model::Picture drawStreetBridge(const StreetBridge& b, float scale) {
     f.parchment = b.parchment;
     f.ground = 0.6f;
     f.above = b.above;
+    f.weather = b.weather;
     return m.draw(scale, f);
 }
 

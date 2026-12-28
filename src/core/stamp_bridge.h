@@ -11,6 +11,7 @@ struct StreetBridge {
     float reach = 10, half = 5; // to each end, and to each side of the street, in units
     bool stone = true;          // else of wood
     bool above = false, parchment = false;
+    Weather weather = Weather::Plain;
 };
 // How far it may reach past its street on the picture, in units.
 inline constexpr float kBridgeRoom = 16;
