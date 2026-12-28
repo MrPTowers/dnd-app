@@ -4,6 +4,8 @@
 #include "core/link_text.h"
 #include "core/storage.h"
 
+#include <nlohmann/json.hpp>
+
 #include <algorithm>
 #include <filesystem>
 
@@ -32,9 +34,11 @@ std::string makeVault() {
     w(kBell + "/DnD Toolbox/Whispers.json", "[]");
     w(kBell + "/DnD Toolbox/Characters/Elm.json",
       "{\n  \"name\": \"Elm\",\n  \"pcNote\": \"Elm Story\",\n  \"playerToken\": \"SECRETLINK\"\n}\n");
-    w(kBell + "/DnD Toolbox/Handouts.json", "{\"handouts\": [{\"image\": \"" + v +
-                                                "/Reach/Art/letter.jpg\"}, {\"image\": \"" +
-                                                fs::absolute("test_bundle_outside.png").u8string() + "\"}]}");
+    // Written as the app does: on Windows the paths have backslashes, which JSON escapes.
+    const nlohmann::json handouts = {
+        {"handouts",
+         {{{"image", v + "/Reach/Art/letter.jpg"}}, {{"image", fs::absolute("test_bundle_outside.png").u8string()}}}}};
+    w(kBell + "/DnD Toolbox/Handouts.json", handouts.dump());
     w("Reach/People/Elm Story.md", "Born in [[Far Town]].");
     w("Reach/Places/Port.md", "The harbor of [[Far Town]]. ![](Reach/Art/sea%20map.png)\n");
     w("Reach/Places/Far Town.md",
@@ -104,7 +108,9 @@ TEST(bundle_co_dm_has_no_secrets) {
     for (const char* secret : {"SECRETCODE", "SECRETLINK", "playerToken", "SYNCKEY", "CLOUDTOKEN", "pages.example",
                                "theme_id", "rain.ogg", "DAMAGED"})
         CHECK(all.find(secret) == std::string::npos);
-    CHECK(all.find(root) == std::string::npos); // nor where the vault is
+    const std::string escaped = nlohmann::json(root).dump(); // as JSON has it, in quotes
+    CHECK(all.find(root) == std::string::npos);              // nor where the vault is
+    CHECK(all.find(escaped.substr(1, escaped.size() - 2)) == std::string::npos);
     CHECK(all.find("Whispers.json") != std::string::npos);
     CHECK(dnd::writeBundle(p, spec(root, dnd::BundleKind::Move), "test_bundle_move.zip") == "");
     const std::string move = everything("test_bundle_move.zip");
@@ -158,9 +164,11 @@ TEST(bundle_import_and_undo) {
     CHECK(kept.size() == 2 && kept["b0"] == "Mine");
     CHECK(dnd::readFile(config + "/dice_macros.txt") == "Fireball = 8d6" && !fs::exists(config + "/settings.conf"));
     // Pictures point into the new vault, and are there.
-    const std::string handouts = *dnd::readFile(to + "/" + kBell + "/DnD Toolbox/Handouts.json");
-    CHECK(handouts.find(to + "/Reach/Art/letter.jpg") != std::string::npos);
-    CHECK(handouts.find("DnD Toolbox/Pictures/test_bundle_outside.png") != std::string::npos);
+    const auto handouts =
+        nlohmann::json::parse(*dnd::readFile(to + "/" + kBell + "/DnD Toolbox/Handouts.json"))["handouts"];
+    const auto image = [&](std::size_t n) { return fs::u8path(handouts[n]["image"].get<std::string>()); };
+    CHECK(image(0) == fs::u8path(to) / "Reach/Art/letter.jpg");
+    CHECK(image(1) == fs::u8path(to) / kBell / "DnD Toolbox/Pictures/test_bundle_outside.png");
     CHECK(dnd::readFile(to + "/" + kBell + "/DnD Toolbox/Pictures/test_bundle_outside.png") == "outside bytes");
     // The same zip again changes nothing, except the note that was kept.
     for (const auto& f : dnd::compareBundle(*b, to))
