@@ -183,7 +183,9 @@ void DataUpdater::run(const std::string& dataDir) {
     std::vector<RemoteFile> remote;
     for (const auto& folder : dataListingFolders()) {
         if (cancel_) return fail("cancelled");
-        const std::string url = lists + (folder.empty() ? "" : "/" + folder) + "?ref=main";
+        std::string url = lists;
+        if (!folder.empty()) url.append("/").append(folder);
+        url += "?ref=main";
         const fs::path listing = staging / ("listing-" + (folder.empty() ? std::string("data") : folder) + ".json");
         if (const std::string error = downloadFile(url, listing.u8string()); !error.empty()) return fail(error);
         const auto text = readFile(listing.u8string());
