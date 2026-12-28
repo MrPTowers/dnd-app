@@ -154,6 +154,69 @@ MapLabel readLabel(const nlohmann::json& j) {
     return l;
 }
 
+nlohmann::json pointsJson(const MapPoints& points) {
+    auto out = nlohmann::json::array();
+    for (const auto& p : points) out.push_back({std::round(p.first * 10) / 10, std::round(p.second * 10) / 10});
+    return out;
+}
+MapPoints readPoints(const nlohmann::json& j) {
+    MapPoints out;
+    for (const auto& p : j) {
+        // Far off the map a curve would only take time.
+        const auto kept = [](double v) { return std::clamp(v, -20000.0, 30000.0); };
+        out.emplace_back(kept(p.at(0)), kept(p.at(1)));
+    }
+    return out;
+}
+
+nlohmann::json pathJson(const MapPath& p) {
+    nlohmann::json j = {{"kind", pathKind(p.kind).key}, {"points", pointsJson(p.points)}, {"width", p.width}};
+    if (p.kind == PathKind::River) j["widthEnd"] = p.widthEnd;
+    if (p.color) j["color"] = p.color;
+    if (!p.plain.empty()) j["plain"] = pointsJson(p.plain);
+    if (!p.gates.empty()) j["gates"] = pointsJson(p.gates);
+    return j;
+}
+std::optional<MapPath> readPath(const nlohmann::json& j) {
+    const std::string key = j.at("kind");
+    for (int k = 0; k < kPathKinds; ++k) {
+        const auto kind = static_cast<PathKind>(k);
+        if (key != pathKind(kind).key) continue;
+        MapPath p = newPath(kind);
+        p.points = readPoints(j.at("points"));
+        p.width = std::clamp(j.value("width", p.width), kThinnestPath, kWidestPath);
+        p.widthEnd =
+            kind == PathKind::River ? std::clamp(j.value("widthEnd", p.widthEnd), kThinnestPath, kWidestPath) : p.width;
+        p.color = j.value("color", p.color) & 0xffffff;
+        if (j.contains("plain")) p.plain = readPoints(j.at("plain"));
+        if (j.contains("gates") && kind == PathKind::Wall) p.gates = readPoints(j.at("gates"));
+        return p;
+    }
+    return std::nullopt; // one this version doesn't know
+}
+
+nlohmann::json regionJson(const MapRegion& g) {
+    nlohmann::json j = {{"points", pointsJson(g.points)},
+                        {"color", g.color},
+                        {"strength", g.strength},
+                        {"reach", g.reach},
+                        {"onLand", g.onLand},
+                        {"name", g.name}};
+    if (!g.note.empty()) j["note"] = g.note;
+    return j;
+}
+MapRegion readRegion(const nlohmann::json& j) {
+    MapRegion g;
+    g.points = readPoints(j.at("points"));
+    g.color = j.value("color", g.color) & 0xffffff;
+    g.strength = std::clamp(j.value("strength", g.strength), 0.0, 1.0);
+    g.reach = std::clamp(j.value("reach", g.reach), kLeastGlow, kMostGlow);
+    g.onLand = j.value("onLand", true);
+    g.name = j.value("name", "");
+    g.note = j.value("note", "");
+    return g;
+}
+
 nlohmann::json gridJson(const TerrainGrid& grid) { return {{"cell", grid.cell}, {"rows", grid.rows}}; }
 
 } // namespace
@@ -187,6 +250,14 @@ std::string serializeWorldMap(const WorldMapFile& map) {
     if (!map.labels.empty()) {
         auto& all = head["labels"] = nlohmann::json::array();
         for (const MapLabel& l : map.labels) all.push_back(labelJson(l));
+    }
+    if (!m.paths.empty()) {
+        auto& all = head["paths"] = nlohmann::json::array();
+        for (const MapPath& p : m.paths) all.push_back(pathJson(p));
+    }
+    if (!m.regions.empty()) {
+        auto& all = head["regions"] = nlohmann::json::array();
+        for (const MapRegion& g : m.regions) all.push_back(regionJson(g));
     }
     if (!map.placed.empty()) {
         auto& all = head["placed"] = nlohmann::json::array();
@@ -252,6 +323,11 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
             for (const auto& j : *it) map.stamps.push_back(readStamp(j));
         if (const auto it = head.find("labels"); it != head.end() && !headOnly)
             for (const auto& j : *it) map.labels.push_back(readLabel(j));
+        if (const auto it = head.find("paths"); it != head.end() && !headOnly)
+            for (const auto& j : *it)
+                if (auto p = readPath(j)) map.paint.paths.push_back(std::move(*p));
+        if (const auto it = head.find("regions"); it != head.end() && !headOnly)
+            for (const auto& j : *it) map.paint.regions.push_back(readRegion(j));
         if (const auto it = head.find("placed"); it != head.end())
             for (const auto& j : *it) map.placed.push_back({j.value("name", ""), {}, j.value("note", "")});
         if (const auto it = head.find("border"); it != head.end())
@@ -334,6 +410,7 @@ TerrainGrid travelTerrainGrid(const WorldPaint& map, int cell) {
 TerrainGrid travelTerrainGrid(const WorldMapFile& map, int cell) {
     TerrainGrid grid = travelTerrainGrid(map.paint, cell);
     stampTravelTerrain(grid, map.stamps);
+    pathTravelTerrain(grid, map.paint.paths);
     return grid;
 }
 

@@ -4,8 +4,11 @@
 // drawn from that in one of two looks. Everything is worked out from the data and the seed, so any piece of the
 // picture can be drawn by itself and matches the rest.
 
+#include "core/map_paths.h"
+
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -84,7 +87,9 @@ struct WorldPaint {
     int cols = 0, rows = 0;
     std::vector<std::uint8_t> land; // 128 and over is land
     std::array<std::vector<std::uint8_t>, kGroundCount>
-        covers; // empty until it's painted; bare land is grass, bare water open sea
+        covers;                 // empty until it's painted; bare land is grass, bare water open sea
+    std::vector<MapPath> paths; // (#262)
+    std::vector<MapRegion> regions;
 };
 // All sea. Sizes are kept between 64 and 8192 pixels.
 WorldPaint newWorldPaint(int width, int height, std::uint32_t seed);
@@ -100,6 +105,13 @@ PaintRect paintLand(WorldPaint& map, double x, double y, double radius, bool sea
 PaintRect fillLand(WorldPaint& map, const std::vector<std::pair<double, double>>& outline, bool sea = false);
 // Leaves land terrains alone when it paints a sea terrain, and the other way round.
 PaintRect paintGround(WorldPaint& map, double x, double y, Ground ground, const PaintBrush& brush);
+
+// What to draw again after paths or regions became others.
+std::vector<PaintRect> pathsRedraw(const WorldPaint& map, const std::vector<MapPath>& was,
+                                   const std::vector<MapRegion>& regionsWere);
+// The nearest place a little out at sea, by the coast as it's drawn, within `reach` pixels; the place itself when it's
+// out there already.
+std::optional<std::pair<double, double>> seaNear(const WorldPaint& map, double x, double y, double reach);
 
 // What shows at a place.
 Ground groundAt(const WorldPaint& map, double x, double y);

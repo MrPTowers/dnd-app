@@ -4,6 +4,10 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 2.0.0-rc.1 - 2026-12-27
 
+- **Map maker: paths and regions (#262).** Draw rivers, roads, trails, borders, sea routes and city walls by clicking points or drawing freely, and move the points later.
+  - **They join up:** rivers snap to coasts and other rivers and widen toward the sea. Roads get a bridge over a river, trails a ford, and walls a gate where a road goes through. Each can be switched off.
+  - **Regions:** a rough outline becomes a colored area with a glowing edge that can follow the coast. A region with a name and a note becomes a place.
+  - **Travel:** ground under a road counts as road, and a route along a river as water.
 - **Map maker: stamps and labels (#261).**
   - **Stamps:** mountains, volcanoes, trees, towns, castles, ruins, ships, storms and simple pieces to build ranges, forests and towns from, plus compass roses, banners, scrolls and scale bars. Scatter a mix, or place them one at a time. Turn, resize and layer them, several at once too. Your own PNG pictures work as stamps.
   - **Labels:** names that bend along the land, with ready-made styles for regions, cities, seas, rivers and titles, twelve fonts and an outline. Banners and scrolls carry text of their own.

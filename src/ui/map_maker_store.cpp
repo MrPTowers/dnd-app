@@ -140,7 +140,8 @@ bool writeNote(Editor& e) {
     places.map = e.map.image;
     if (e.map.scale.valid()) places.scale = e.map.scale;
     places.terrain = dnd::mergeTravelTerrain(places.terrain, e.map.filled, travelGrid(e.map));
-    const auto linked = dnd::labelPlaces(e.map.labels, e.map.stamps);
+    auto linked = dnd::labelPlaces(e.map.labels, e.map.stamps);
+    for (auto& place : dnd::regionPlaces(e.map.paint.regions, e.map.labels)) linked.push_back(std::move(place));
     places.places = dnd::mergeLabelPlaces(places.places, e.map.placed, linked);
     if (!old && !e.map.labels.empty()) places.hideNames = true; // they're written on the map
     const std::string note = old ? dnd::setMapBlock(*text, places) : dnd::mapNoteText(places);
@@ -198,8 +199,13 @@ bool ready(const std::future<Published>& f) {
 } // namespace
 
 State& state() {
-    static State s;
-    if (!s.pictures) s.pictures = std::make_shared<dnd::StampPictures>();
+    static State s = [] {
+        State fresh;
+        for (std::size_t i = 0; i < fresh.nextPaths.size(); ++i)
+            fresh.nextPaths[i] = dnd::newPath(static_cast<dnd::PathKind>(i));
+        fresh.pictures = std::make_shared<dnd::StampPictures>();
+        return fresh;
+    }();
     return s;
 }
 

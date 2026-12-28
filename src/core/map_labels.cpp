@@ -562,6 +562,19 @@ std::vector<MapPlace> labelPlaces(const std::vector<MapLabel>& labels, const std
     return out;
 }
 
+std::vector<MapPlace> regionPlaces(const std::vector<MapRegion>& regions, const std::vector<MapLabel>& labels) {
+    std::vector<MapPlace> out;
+    for (const MapRegion& g : regions) {
+        const std::string name = trim(g.name);
+        if (name.empty() || g.note.empty() ||
+            std::any_of(labels.begin(), labels.end(), [&](const MapLabel& l) { return l.note == g.note; }))
+            continue;
+        const auto [x, y] = regionMiddle(g.points);
+        out.push_back({name, {x, y}, g.note});
+    }
+    return out;
+}
+
 std::vector<MapPlace> mergeLabelPlaces(const std::vector<MapPlace>& now, const std::vector<MapPlace>& made,
                                        const std::vector<MapPlace>& fresh) {
     const auto in = [](const std::vector<MapPlace>& list, const MapPlace& p) {

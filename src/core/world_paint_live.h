@@ -37,15 +37,17 @@ public:
     LivePaint(const LivePaint&) = delete;
     LivePaint& operator=(const LivePaint&) = delete;
 
-    void changed(const WorldPaint& map, const PaintRect& rect); // painted data
-    void restyle(const WorldPaint& map);                        // the look, the coast, how terrains blend
-    void lookAt(double x, double y);                            // a place in the picture
-    std::vector<Tile> take();                                   // tiles finished since the last call
-    int waiting() const;                                        // tiles still to draw
+    void changed(const WorldPaint& map, const PaintRect& rect);              // painted data
+    void repath(const WorldPaint& map, const std::vector<PaintRect>& where); // its paths and regions
+    void restyle(const WorldPaint& map);                                     // the look, the coast, how terrains blend
+    void lookAt(double x, double y);                                         // a place in the picture
+    std::vector<Tile> take();                                                // tiles finished since the last call
+    int waiting() const;                                                     // tiles still to draw
 
 private:
     void run();
-    int nearest() const; // under mutex_; -1 when all are drawn
+    void mark(const PaintRect& rect); // to draw again; under mutex_
+    int nearest() const;              // under mutex_; -1 when all are drawn
 
     WorldPaint map_; // the thread's own
     int cols_ = 0, rows_ = 0;
@@ -53,6 +55,7 @@ private:
     std::condition_variable wake_;
     std::vector<PaintPatch> patches_;
     std::optional<WorldPaint> style_; // without data
+    std::optional<std::pair<std::vector<MapPath>, std::vector<MapRegion>>> paths_;
     std::vector<bool> dirty_;
     std::vector<Tile> done_;
     double x_ = 0, y_ = 0;
