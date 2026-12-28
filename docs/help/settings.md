@@ -10,6 +10,8 @@ pages: settings, workspace#arrange-the-window
 - **5etools data:** download the rules, or point the app at a copy you have already.
 - **Obsidian vault:** another vault, note templates, and [moving notes to other folders](notes-folders.md).
 - **Vault health:** finds broken links and other problems in your notes.
+- **Backups:** earlier versions of what you saved, and [how to restore them](backups.md).
+- **Move or share a campaign:** to [another computer or a co-DM](move-or-share.md).
 - **Player pages anywhere** and **Player links:** see [Player pages](player-pages.md).
 - **Keyboard shortcuts:** click a key to change it. The list is in [Keyboard shortcuts](shortcuts.md).
 

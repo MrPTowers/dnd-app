@@ -4,6 +4,12 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 2.0.0-rc.1 - 2026-12-27
 
+- **Move or share a campaign (#405).** **Settings > Move or share a campaign** packs campaigns into one zip file and brings them back in.
+  - **To my other computer** takes everything: notes, the world notes they link to, pictures, maps, your settings and the players' links, which keep working. Treat that zip like a password. The Cloudflare token never goes in.
+  - **For a co-DM** takes one campaign and its world, without players' links, keys or your settings. Your notes and whispers are in it.
+  - **Import** lists every file first. For each one that's different, keep yours, replace it or keep both. **Undo import** puts everything back.
+  - **Audio** is a checkbox with its size, off at first.
+  - **After a move,** the export offers to pause the campaign's syncing on the old computer.
 - **City maps: lights, seasons and districts (#264).**
   - **Walking times:** a route on a city map shows feet or meters, and minutes on foot.
   - **A building's battle map:** link an inn to its floor plan, then open it or send it to an encounter from the World page. Only you see that it's there, and each campaign has its own.

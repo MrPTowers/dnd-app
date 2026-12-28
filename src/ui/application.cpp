@@ -708,6 +708,7 @@ void Configure(const LaunchOptions& options, float dpiScale) {
         const auto colon = rest.find(':');
         RequestWorldMapOpen(rest.substr(0, colon), colon == std::string::npos ? "" : rest.substr(colon + 1));
     }
+    if (options.show.rfind("export", 0) == 0 || options.show.rfind("import", 0) == 0) ShowMoveOrShare(options.show);
     if (options.show == "new-campaign") OpenNewCampaignDialog();
     if (options.show == "new-world") OpenNewWorldDialog();
     if (options.show == "note-ids") OpenNoteIdsWindow();
