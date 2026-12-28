@@ -154,3 +154,18 @@ jobs:
           prerelease: ${{ contains(needs.version.outputs.version, '-') }} # v1.0.0-rc.1: a test build (#460)
           generate_release_notes: true
           files: dist/*
+
+  site:
+    name: Update the help site
+    # Not for a test build or an older version. GitHub Pages takes only what main publishes, not a tag, so site.yml runs there.
+    if: ${{ !contains(needs.version.outputs.version, '-') && (inputs.tag == '' || inputs.latest) }}
+    needs: [version, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run site.yml --repo "$GITHUB_REPOSITORY" --ref main -f "ref=v$VERSION"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}

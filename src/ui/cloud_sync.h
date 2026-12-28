@@ -40,6 +40,8 @@ std::vector<dnd::CloudAction> TakeCloudCampaignActions(const std::string& folder
 void CloudCampaignActionsApplied(const std::string& folder, long long seq);
 void CloudShutCampaign(const std::string& folder);
 
-void DrawCloudSettings(); // the Settings card body
+void DrawCloudSettings();   // the Settings card body
+void DrawCloudTokenField(); // where the token goes, and Set up
+void DrawCloudProgress();   // what the set-up is doing, or what went wrong
 
 } // namespace MyApp

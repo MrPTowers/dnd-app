@@ -14,6 +14,7 @@
 #include "core/storage.h"
 #include "ui/app_state.h"
 #include "ui/campaign_store.h"
+#include "ui/setup_window.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/widgets.h"
@@ -323,6 +324,13 @@ void campaignKeys(const std::string& folder, std::string& key, std::string& code
     code = entry.value("code", std::string());
 }
 
+bool deployRunning() {
+    const auto& deploy = cloud().deploy;
+    if (!deploy) return false;
+    const std::lock_guard<std::mutex> lock(deploy->mutex);
+    return !deploy->done;
+}
+
 void startDeploy() {
     CloudState& c = cloud();
     if (c.deploy && !c.deploy->done) return;
@@ -469,8 +477,60 @@ void CloudActionsApplied(long long seq) {
     c.sync->applied = std::max(c.sync->applied, seq);
 }
 
-void DrawCloudSettings() {
+void DrawCloudTokenField() {
     CloudState& c = cloud();
+    dnd::Settings& st = settings();
+    const Palette& p = palette();
+    const bool running = deployRunning();
+    // At most 22 em; on a narrow card it takes what Set up leaves, and Set up wraps below past 12 em.
+    const float setUpW = ui::ButtonWidth(ICON_FA_CLOUD_ARROW_UP "  Set up");
+    const float em = ImGui::GetFontSize(), avail = ImGui::GetContentRegionAvail().x;
+    ImGui::SetNextItemWidth(
+        std::min(avail, std::clamp(avail - setUpW - ImGui::GetStyle().ItemSpacing.x, em * 12, em * 22)));
+    ImGui::InputTextWithHint("##cloud_token", "Cloudflare API token", c.tokenInput, sizeof(c.tokenInput),
+                             ImGuiInputTextFlags_Password);
+    ui::FlowSameLine(setUpW);
+    ImGui::BeginDisabled(running || c.tokenInput[0] == '\0');
+    if (ui::PrimaryButton(ICON_FA_CLOUD_ARROW_UP "  Set up")) {
+        st.cloudToken = c.tokenInput;
+        st.cloudAccount.clear();
+        saveSettings();
+        startDeploy();
+    }
+    ImGui::EndDisabled();
+    ImGui::PushStyleColor(ImGuiCol_Text, p.textMuted);
+    ImGui::TextWrapped("The token is kept in this app's settings so it can update the pages with new versions of "
+                       "the app. Cloudflare's free plan is plenty for a party.");
+    ImGui::PopStyleColor();
+}
+
+void DrawCloudProgress() {
+    const auto& deploy = cloud().deploy;
+    if (!deploy) return;
+    const Palette& p = palette();
+    bool running = false;
+    std::string step, error, warning;
+    {
+        const std::lock_guard<std::mutex> lock(deploy->mutex);
+        running = !deploy->done;
+        step = deploy->step;
+        error = deploy->error;
+        warning = deploy->warning;
+    }
+    if (running) ImGui::TextColored(p.accent, ICON_FA_SPINNER "  %s", step.c_str());
+    if (!error.empty()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, p.danger);
+        ImGui::TextWrapped("%s", error.c_str());
+        ImGui::PopStyleColor();
+    }
+    if (!warning.empty() && !CloudSyncReachable()) { // setup's worries are over once the pages answer
+        ImGui::PushStyleColor(ImGuiCol_Text, p.warning);
+        ImGui::TextWrapped("%s", warning.c_str());
+        ImGui::PopStyleColor();
+    }
+}
+
+void DrawCloudSettings() {
     dnd::Settings& st = settings();
     const Palette& p = palette();
     ImGui::PushStyleColor(ImGuiCol_Text, p.textMuted);
@@ -479,42 +539,17 @@ void DrawCloudSettings() {
                        "in the next time you open the campaign.");
     ImGui::PopStyleColor();
 
-    bool running = false;
-    std::string step, error, warning;
-    if (c.deploy) {
-        const std::lock_guard<std::mutex> lock(c.deploy->mutex);
-        running = !c.deploy->done;
-        step = c.deploy->step;
-        error = c.deploy->error;
-        warning = c.deploy->warning;
-    }
+    const bool running = deployRunning();
 
     if (st.cloudUrl.empty()) {
+        if (ui::Button(ICON_FA_CIRCLE_QUESTION "  Show me how")) OpenSetupCloudGuide();
+        ui::Tooltip("The same steps with pictures");
         ImGui::TextWrapped("1. Make a free account at cloudflare.com (or sign in).");
         ImGui::TextWrapped("2. Create an API token with the \"Edit Cloudflare Workers\" template.");
         if (ui::Button(ICON_FA_UP_RIGHT_FROM_SQUARE "  Open the API tokens page"))
             OpenExternal("https://dash.cloudflare.com/profile/api-tokens");
         ImGui::TextWrapped("3. Paste the token here and press Set up.");
-        // At most 22 em; on a narrow card it takes what Set up leaves, and Set up wraps below past 12 em.
-        const float setUpW = ui::ButtonWidth(ICON_FA_CLOUD_ARROW_UP "  Set up");
-        const float em = ImGui::GetFontSize(), avail = ImGui::GetContentRegionAvail().x;
-        ImGui::SetNextItemWidth(
-            std::min(avail, std::clamp(avail - setUpW - ImGui::GetStyle().ItemSpacing.x, em * 12, em * 22)));
-        ImGui::InputTextWithHint("##cloud_token", "Cloudflare API token", c.tokenInput, sizeof(c.tokenInput),
-                                 ImGuiInputTextFlags_Password);
-        ui::FlowSameLine(setUpW);
-        ImGui::BeginDisabled(running || c.tokenInput[0] == '\0');
-        if (ui::PrimaryButton(ICON_FA_CLOUD_ARROW_UP "  Set up")) {
-            st.cloudToken = c.tokenInput;
-            st.cloudAccount.clear();
-            saveSettings();
-            startDeploy();
-        }
-        ImGui::EndDisabled();
-        ImGui::PushStyleColor(ImGuiCol_Text, p.textMuted);
-        ImGui::TextWrapped("The token is kept in this app's settings so it can update the pages with new versions of "
-                           "the app. Cloudflare's free plan is plenty for a party.");
-        ImGui::PopStyleColor();
+        DrawCloudTokenField();
     } else {
         ImGui::TextColored(p.success, ICON_FA_CLOUD "  Player pages are online");
         ImGui::SameLine();
@@ -548,17 +583,7 @@ void DrawCloudSettings() {
                                    stopSync();
                                });
     }
-    if (running) ImGui::TextColored(p.accent, ICON_FA_SPINNER "  %s", step.c_str());
-    if (!error.empty()) {
-        ImGui::PushStyleColor(ImGuiCol_Text, p.danger);
-        ImGui::TextWrapped("%s", error.c_str());
-        ImGui::PopStyleColor();
-    }
-    if (!warning.empty() && !CloudSyncReachable()) { // setup's worries are over once the pages answer
-        ImGui::PushStyleColor(ImGuiCol_Text, p.warning);
-        ImGui::TextWrapped("%s", warning.c_str());
-        ImGui::PopStyleColor();
-    }
+    DrawCloudProgress();
 }
 
 // ---- the campaigns that aren't open (#469) ----------------------------------------------------------------

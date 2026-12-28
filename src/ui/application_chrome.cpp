@@ -16,11 +16,13 @@
 #include "ui/campaign_store.h"
 #include "ui/fivetools_store.h"
 #include "ui/fonts.h"
+#include "ui/help_panel.h"
 #include "ui/history.h"
 #include "ui/shell.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/tour.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 #include "ui/window_utils.h"
@@ -107,9 +109,26 @@ const char* sectionBefore(const char* pageId) {
 }
 } // namespace
 
+namespace {
+bool& openThoughNarrow() { // someone opened it in a window where it's icons by itself
+    static bool open = false;
+    return open;
+}
+bool narrowForSidebar() { return ImGui::GetMainViewport()->WorkSize.x < ImGui::GetFontSize() * 50; }
+} // namespace
+
+bool SidebarCollapsed() { return settings().sidebarCollapsed || (narrowForSidebar() && !openThoughNarrow()); }
+
+void ToggleSidebar() {
+    const bool collapse = !SidebarCollapsed();
+    openThoughNarrow() = !collapse;
+    if (collapse && narrowForSidebar()) return; // the window's doing, not a choice to keep
+    settings().sidebarCollapsed = collapse;
+    saveSettings();
+}
+
 void DrawSidebar(AppState& app, const ImVec2& pos, const ImVec2& size) {
-    dnd::Settings& settings = MyApp::settings();
-    const bool collapsed = settings.sidebarCollapsed;
+    const bool collapsed = SidebarCollapsed();
     const Palette& p = palette();
 
     ImGui::SetNextWindowPos(pos);
@@ -158,7 +177,12 @@ void DrawSidebar(AppState& app, const ImVec2& pos, const ImVec2& size) {
         }
         const bool active = !app.workspace ? app.current == page.id : page.inWorkspace;
         const int badge = !std::strcmp(page.id, "reports") ? NewProblemReportCount() : 0;
-        if (NavItem(page.id, page.icon, page.label, active, collapsed, badge)) {
+        const ImVec2 row = ImGui::GetCursorScreenPos();
+        const bool clicked = NavItem(page.id, page.icon, page.label, active, collapsed, badge);
+        const bool world = !std::strcmp(page.id, "notes") || !std::strcmp(page.id, "tables");
+        TourTarget(world ? "nav:world" : ("nav:" + std::string(page.id)).c_str(), row,
+                   ImVec2(row.x + ImGui::GetContentRegionAvail().x, ImGui::GetCursorScreenPos().y), true);
+        if (clicked) {
             if (app.workspace) {
                 page.inWorkspace = true;
                 page.poppedOut = false;
@@ -180,10 +204,10 @@ void DrawSidebar(AppState& app, const ImVec2& pos, const ImVec2& size) {
         app.current = "settings";
     }
     if (NavItem("collapse", collapsed ? ICON_FA_ANGLES_RIGHT : ICON_FA_ANGLES_LEFT, "Collapse sidebar", false,
-                collapsed)) {
-        settings.sidebarCollapsed = !collapsed;
-        saveSettings();
-    }
+                collapsed))
+        ToggleSidebar();
+
+    TourTarget("sidebar", pos, ImVec2(pos.x + size.x, pos.y + size.y));
 
     // A hairline between the sidebar and the page.
     ImGui::GetWindowDrawList()->AddLine(ImVec2(pos.x + size.x - 1, pos.y), ImVec2(pos.x + size.x - 1, pos.y + size.y),
@@ -208,6 +232,9 @@ bool TopBarButton(const char* icon, const char* tooltip, bool active = false) {
     const bool clicked = ui::IconOnlyButton(icon, (std::string("##") + icon).c_str(),
                                             ImVec2(ImGui::GetFrameHeight() * 1.2f, ImGui::GetFrameHeight()));
     ImGui::PopStyleColor(2);
+    TourTarget("topbar", ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+    if (!std::strcmp(icon, ICON_FA_CIRCLE_QUESTION))
+        TourTarget("help", ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
     ui::Tooltip(tooltip);
     return clicked;
 }
@@ -323,12 +350,14 @@ void DrawTopBar(AppState& app, Page* page) {
     ImGui::SetCursorPosY(ImGui::GetStyle().WindowPadding.y + 4.0f);
     const float navEnd = DrawNavButtons(app);
     ImGui::SetCursorPos(ImVec2(navEnd + ImGui::GetFontSize() * 0.8f, start.y));
-    // Right-aligned controls.
+    // Right-aligned controls. In a very narrow window (or a large zoom) two of them step aside: the page's own window
+    // and fullscreen, which has F11.
+    const bool few = ImGui::GetWindowWidth() - navEnd < ImGui::GetFontSize() * 30;
     // Their width is measured each frame (the buttons vary by mode), with an estimate for the first.
     std::string combat = EncounterStatusLine();
     const std::string combatFull = combat;
     if (!combat.empty()) { // narrow windows: "Round 2", then the icon alone (the whole line is in the tooltip, #479)
-        const float buttons = (ImGui::GetFrameHeight() * 1.2f + ImGui::GetStyle().ItemSpacing.x) * 7;
+        const float buttons = (ImGui::GetFrameHeight() * 1.2f + ImGui::GetStyle().ItemSpacing.x) * 8;
         const float room = ImGui::GetWindowWidth() - navEnd - buttons - ImGui::GetFontSize() * 12;
         const auto chip = [](const std::string& text) {
             return ImGui::CalcTextSize((std::string(ICON_FA_KHANDA "  ") + text).c_str()).x +
@@ -344,10 +373,11 @@ void DrawTopBar(AppState& app, Page* page) {
     float rightWidth = measuredWidth;
     const std::string layoutKey = (combat.empty() ? std::string(app.workspace ? "ws" : "page") : combat) +
                                   (campaigns().active() ? "|w" : "") + // the whispers button shows with a campaign
-                                  "|" + std::to_string(static_cast<int>(ImGui::GetFontSize())); // and the zoom (#406)
+                                  (few ? "|few" : "") + "|" +
+                                  std::to_string(static_cast<int>(ImGui::GetFontSize())); // and the zoom (#406)
     if (rightWidth <= 0.0f || measuredFor != layoutKey) {
         const float buttonWidth = ImGui::GetFrameHeight() * 1.2f + ImGui::GetStyle().ItemSpacing.x;
-        rightWidth = buttonWidth * 6;
+        rightWidth = buttonWidth * 7;
         if (!combat.empty()) rightWidth += ImGui::CalcTextSize(combat.c_str()).x + ImGui::GetFontSize() * 2.5f;
     }
     // The title stops before the right-hand buttons and the description at the window's edge; both end in "..."
@@ -366,8 +396,10 @@ void DrawTopBar(AppState& app, Page* page) {
                        std::max(ImGui::GetFontSize(), ImGui::GetWindowWidth() - padRight - ImGui::GetCursorPosX()));
     ImGui::EndGroup();
 
-    ImGui::SameLine(std::max(0.0f, ImGui::GetWindowWidth() - rightWidth - ImGui::GetStyle().WindowPadding.x));
-    ImGui::SetCursorPosY(ImGui::GetStyle().WindowPadding.y + 4.0f);
+    // By position, not SameLine: the first button would stand lower than the rest, which go to the title's line.
+    const float below = ImGui::GetCursorPosY();
+    ImGui::SetCursorPos(ImVec2(std::max(0.0f, ImGui::GetWindowWidth() - rightWidth - ImGui::GetStyle().WindowPadding.x),
+                               ImGui::GetStyle().WindowPadding.y + 4.0f));
     const float rightStart = ImGui::GetCursorScreenPos().x;
 
     if (!combat.empty()) {
@@ -387,12 +419,13 @@ void DrawTopBar(AppState& app, Page* page) {
 
     if (app.workspace) {
         if (TopBarButton(ICON_FA_ROTATE_LEFT, "Reset workspace layout")) app.resetWorkspaceLayout = true;
-    } else {
+        ImGui::SameLine();
+    } else if (!few) {
         ImGui::BeginDisabled(!page->poppable || page->poppedOut);
         if (TopBarButton(ICON_FA_UP_RIGHT_FROM_SQUARE, "Open in its own window")) page->poppedOut = true;
         ImGui::EndDisabled();
+        ImGui::SameLine();
     }
-    ImGui::SameLine();
     if (TopBarButton(ICON_FA_TABLE_COLUMNS, app.workspace ? "Back to single page" : "Workspace: dock several tools",
                      app.workspace))
         app.workspace = !app.workspace;
@@ -426,9 +459,15 @@ void DrawTopBar(AppState& app, Page* page) {
     if (TopBarButton(ICON_FA_CLOCK_ROTATE_LEFT, "Roll history (Ctrl+H)", HistoryDrawerOpen()))
         HistoryDrawerOpen() = !HistoryDrawerOpen();
     ImGui::SameLine();
-    if (TopBarButton(IsFullscreen() ? ICON_FA_COMPRESS : ICON_FA_EXPAND,
-                     IsFullscreen() ? "Exit fullscreen (F11)" : "Fullscreen (F11)", IsFullscreen()))
-        RequestFullscreenToggle();
+    if (!few || IsFullscreen()) {
+        if (TopBarButton(IsFullscreen() ? ICON_FA_COMPRESS : ICON_FA_EXPAND,
+                         IsFullscreen() ? "Exit fullscreen (F11)" : "Fullscreen (F11)", IsFullscreen()))
+            RequestFullscreenToggle();
+        ImGui::SameLine();
+    }
+    if (TopBarButton(ICON_FA_CIRCLE_QUESTION, ("Help for this page (" + ShortcutLabel("help") + ")").c_str(),
+                     HelpOpen()))
+        ToggleHelpFor(helpTopic(app));
     ImGui::SameLine();
     if (TopBarButton(ICON_FA_GEAR, "Settings", !app.workspace && app.current == "settings")) {
         app.workspace = false;
@@ -436,6 +475,7 @@ void DrawTopBar(AppState& app, Page* page) {
     }
     measuredWidth = ImGui::GetItemRectMax().x - rightStart + 2.0f;
     measuredFor = layoutKey;
+    ImGui::SetCursorPosY(std::max(below, ImGui::GetCursorPosY()));
 }
 
 } // namespace MyApp::app

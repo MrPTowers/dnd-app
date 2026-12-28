@@ -293,7 +293,7 @@ function topTabs() {
     (myWhispers() ? '<button class="' + (shown === '#whispers' ? 'on' : '') + '" onclick="setTop(\'#whispers\')">Whispers' + (unreadWhispers() && shown !== '#whispers' ? ' (' + unreadWhispers() + ' new)' : '') + '</button>' : '') +
     (myCollections().length ? '<button class="' + (shown === '#collections' ? 'on' : '') + '" onclick="setTop(\'#collections\')">Collections</button>' : '') +
     party.map(m => m.sheet.character.name).map(n => '<button class="' + (shown === n ? 'on' : '') + '" onclick=\'setTop(' + esc(JSON.stringify(n)) + ')\'>' + esc(n) + '</button>').join('') + installButton() +
-    '<button class="aa' + (aaOpen ? ' on' : '') + '" title="Theme, text size and display" aria-label="Theme, text size and display" aria-expanded="' + aaOpen + '" onclick="aaOpen = !aaOpen; render()">Aa</button></div>' +
+    guideLink() + '<button class="aa' + (aaOpen ? ' on' : '') + '" title="Theme, text size and display" aria-label="Theme, text size and display" aria-expanded="' + aaOpen + '" onclick="aaOpen = !aaOpen; render()">Aa</button></div>' +
     aaPanel() + gameDateLine();
 }
 // The display menu (#407): text size in four steps, saved on this device. Reduced motion and the colorblind palette

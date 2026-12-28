@@ -4,8 +4,10 @@
 #include "ui/fivetools_store.h"
 #include "ui/fonts.h"
 #include "ui/history.h"
+#include "ui/setup_window.h"
 #include "ui/theme.h"
 #include "ui/tools.h"
+#include "ui/tour.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 
@@ -226,9 +228,17 @@ void DrawHomePage(ToolContext& ctx) {
         ImGui::AlignTextToFramePadding(); // level with the Resume button
         ImGui::TextColored(p.danger, ICON_FA_KHANDA);
         ImGui::SameLine();
-        ImGui::Text("Combat in progress: %s", combat.c_str());
+        const float resume = ui::ButtonWidth("Resume") + ImGui::GetStyle().ItemSpacing.x;
+        ui::FitText("Combat in progress: " + combat, ImGui::GetContentRegionAvail().x - resume);
         ImGui::SameLine();
         if (ui::PrimaryButton("Resume")) ctx.navigate("encounter");
+        ui::EndCard();
+        ImGui::Spacing();
+    }
+
+    if (SetupUnfinished()) {
+        ui::BeginCard("setup_card", "Finish setting up", ICON_FA_LIST_CHECK);
+        DrawSetupCard();
         ui::EndCard();
         ImGui::Spacing();
     }
@@ -255,6 +265,7 @@ void DrawHomePage(ToolContext& ctx) {
             ImGui::Dummy(ImVec2(0, extra - ImGui::GetStyle().ItemSpacing.y));
         ui::EndCard();
         ImGui::EndChild();
+        TourTarget(id, ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), true);
         ++at;
     };
     card("tonight", "Tonight", ICON_FA_FEATHER_POINTED, [&] { DrawHomeTonight(ctx); });

@@ -6,6 +6,7 @@
 #include "core/player_view.h"
 #include "core/process.h"
 #include "core/themes.h"
+#include "ui/app_state.h"
 #include "ui/application.h"
 #include "ui/campaign_store.h"
 #include "ui/cloud_sync.h"
@@ -65,6 +66,8 @@ std::future<std::string>& firewallTask() {
     return task;
 }
 
+} // namespace
+
 // "Page doesn't load" help under the QR code, with the Windows firewall fix.
 void DrawSharingHelp() {
     const Palette& p = palette();
@@ -110,8 +113,6 @@ void DrawSharingHelp() {
 }
 
 // Draws the QR code for `text` (cached) as a white square with dark modules.
-} // namespace
-
 void DrawQrCode(const std::string& text, float size) {
     static std::string cachedText;
     static std::vector<bool> modules;
@@ -765,13 +766,10 @@ void DrawPlayerViewControls() {
     ImGui::SeparatorText(ICON_FA_WIFI "  Share on this network");
     bool sharing = lan().running();
     if (ImGui::Checkbox("Share the Player View with phones and laptops", &sharing)) {
-        if (sharing) {
-            std::string error;
-            if (!lan().start(8650, error)) Toast("Couldn't start sharing: " + error, ToastKind::Error);
-        } else {
-            StopInternetSharing();
-            lan().stop();
-        }
+        if (sharing)
+            StartPlayerViewSharing();
+        else
+            StopPlayerViewSharing();
     }
     ui::Tooltip("A read-only web page on your local network (same Wi-Fi). It has a random code in its address and "
                 "stops when you untick this or close the app. Windows may ask to allow network access the first "
@@ -796,7 +794,12 @@ void StopPlayerViewSharing() {
 
 void StartPlayerViewSharing() {
     std::string error;
-    if (!lan().start(8650, error)) Toast("Couldn't start sharing: " + error, ToastKind::Error);
+    if (!lan().start(8650, error)) {
+        Toast("Couldn't start sharing: " + error, ToastKind::Error);
+    } else if (!settings().sharedPages) {
+        settings().sharedPages = true;
+        saveSettings();
+    }
 }
 
 std::string PlayerSharingBaseUrl() { return lan().running() ? lan().baseUrl() : ""; }

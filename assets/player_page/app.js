@@ -350,6 +350,10 @@ const standalone = () => (window.matchMedia && matchMedia('(display-mode: standa
 const appleDevice = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; render(); });
 window.addEventListener('appinstalled', () => { installPrompt = null; installHelp = false; render(); });
+// The guide for players, on the help site (#228).
+function guideLink() {
+  return '<a class="guide" href="https://mrptowers.github.io/dnd-app/player-guide.html" target="_blank" rel="noopener" title="How this page works" aria-label="How this page works">?</a>';
+}
 function installButton() {
   if (inSymbiote || standalone() || !(installPrompt || appleDevice())) return '';
   return '<button class="install' + (installHelp ? ' on' : '') + '" title="Put this page on your home screen as an app" onclick="installApp()">Install app</button>';

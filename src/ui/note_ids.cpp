@@ -10,8 +10,10 @@
 #include "core/storage.h"
 #include "core/user_paths.h"
 #include "ui/application.h"
+#include "ui/setup_window.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
+#include "ui/tour.h"
 #include "ui/vault_file.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
@@ -183,7 +185,8 @@ void NoteIdsTick() {
     }
     if (WorldHasNoteIds()) {
         giveLaterNotes(s);
-    } else if (!s.offered && !IsScreenshotMode() && !putOff(s) &&
+    } else if (!s.offered && !IsScreenshotMode() && !SetupOpen() && !TourOpen() && !putOff(s) &&
+               (!s.scopeWorld.empty() || CurrentWorldScope().worlds.empty()) && // else: once a campaign is open
                !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)) {
         s.offered = true;
         s.ask = !dnd::planNoteIds(store.index(), CurrentWorldScope(), s.memory.known).give.empty();

@@ -6,6 +6,7 @@
 
 #include "core/rng.h"
 #include "core/vault.h"
+#include "ui/textures.h"
 
 #include <functional>
 #include <string>
@@ -23,6 +24,11 @@ struct MarkdownContext {
     std::function<void(const std::string& tag)> openTag;       // clicked a #tag
     // Called for fenced code blocks; return true if the block was drawn (e.g. statblocks).
     std::function<bool(const std::string& language, const std::string& code)> customBlock;
+
+    // Called for [text](address) links and ![text](address) pictures, before anything else; return true if handled.
+    std::function<bool(const std::string& address)> openLink;
+    std::function<Texture(const std::string& address)> picture;
+    std::function<void(const std::string& address)> openPicture; // clicked one of those
 
     int depth = 0; // embed nesting
     // When set, each top-level heading's y (window cursor position, before its spacing) is appended, in order:

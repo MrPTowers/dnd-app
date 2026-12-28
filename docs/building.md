@@ -67,6 +67,8 @@ scripts/make_demo_vault.py /tmp/demo
     --page encounter --seed-config /tmp/demo/.seed --size 1280x860 --frames 90 --screenshot encounter.png
 ```
 
+`scripts/make_screenshots.sh <5etools data folder>` takes all the pictures in `docs/screenshots` again.
+
 Other developer flags: `--page <id>`, `--demo` (sample results in the tools), `--show <overlay>`
 (`history`, `palette`, `shortcuts`, `ref:<link>`...), `--theme dark|parchment|contrast`, `--size WxH`,
 `--now-playing <track>`, `--ambience <sound or preset>`. `src/main.cpp` lists them all. Screenshot mode uses a

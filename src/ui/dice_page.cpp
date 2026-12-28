@@ -224,7 +224,7 @@ void DrawRollControls(ToolContext& ctx, DicePageState& s) {
     const char* modes[] = {"Normal", ICON_FA_ARROW_UP "  Advantage", ICON_FA_ARROW_DOWN "  Disadvantage"};
     ui::SegmentedControl("adv", modes, 3, &s.advantage);
     ui::Tooltip("Turns the first d20 into 2d20kh1 / 2d20kl1");
-    ImGui::SameLine(0, 24);
+    ui::FlowSameLine(ui::CheckboxWidth(ICON_FA_EYE_SLASH "  GM roll"), 24);
     ImGui::Checkbox(ICON_FA_EYE_SLASH "  GM roll", &s.hidden);
     ui::Tooltip("Hidden roll: kept off the players' roll feed and out of TaleSpire");
     ImGui::SameLine(0, 24);

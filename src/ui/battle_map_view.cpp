@@ -2405,6 +2405,15 @@ void drawMapList(MapViewState& s) {
 
 void DrawBattleMap(dnd::Encounter& e) { drawMapView(state(), e); }
 
+namespace {
+int& worldMapsFrame() { // when that tab was last drawn
+    static int frame = -10;
+    return frame;
+}
+} // namespace
+
+bool WorldMapsShown() { return MapMakerFills() || ImGui::GetFrameCount() - worldMapsFrame() <= 1; }
+
 void DrawMapsPage(ToolContext& ctx) {
     if (!ImGui::BeginTabBar("##maps_tabs")) return;
     const int wanted = std::exchange(mapsTabRequest(), -1);
@@ -2418,6 +2427,7 @@ void DrawMapsPage(ToolContext& ctx) {
     }
     if (ui::TabItem(ICON_FA_EARTH_AMERICAS, "World maps", "world", iconsOnly, flags(1))) { // #260
         DrawMapMaker(ctx);
+        worldMapsFrame() = ImGui::GetFrameCount();
         ImGui::EndTabItem();
     }
     ImGui::EndTabBar();

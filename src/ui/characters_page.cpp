@@ -514,7 +514,7 @@ void DrawNewCharacterDialog(SheetState& s) {
         ImGui::RadioButton("Core rules only", &f.books, 1);
         row("Homebrew");
         ImGui::Checkbox("The world's own", &f.worldHomebrew);
-        ImGui::SameLine();
+        row("");
         ImGui::Checkbox("Other enabled homebrew", &f.otherHomebrew);
         ImGui::Spacing();
         ImGui::PushTextWrapPos(0);
@@ -529,6 +529,7 @@ void DrawNewCharacterDialog(SheetState& s) {
         createCharacter(s, f);
         ImGui::CloseCurrentPopup();
     }
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
 
@@ -588,6 +589,15 @@ namespace MyApp {
 using namespace chars;
 
 void OpenCharacterSheet(const std::string& name) { characterToOpen() = name; }
+void OpenNewCharacterDialog() { newCharacter(state()); }
+void DrawCharacterDialogs() {
+    SheetState& s = state();
+    if (!campaigns().active()) return;
+    if (s.generation != campaigns().generation && !s.dirty) reload(s);
+    DrawPcNotePrompt(s);
+    DrawNewCharacterDialog(s);
+    DrawDdbImportDialog();
+}
 void AskForPcNote(const std::string& name) { pcNotePromptFor() = name; }
 
 std::string CharacterPortraitPath(const std::string& name) {

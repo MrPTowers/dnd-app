@@ -64,6 +64,8 @@ void ShowWhatsNew();                                                 // open it 
 void DrawCampaignPage(ToolContext& ctx);
 void DrawCharactersPage(ToolContext& ctx);
 void OpenCharacterSheet(const std::string& name);  // shown the next time the Characters page draws
+void OpenNewCharacterDialog();                     // with OpenDdbImport, for a window that draws DrawCharacterDialogs
+void DrawCharacterDialogs();                       // outside the Characters page
 void AskForPcNote(const std::string& name);        // a new character: offer to create or link its PC note
 std::vector<std::string> CampaignCharacterNames(); // the active campaign's characters
 std::vector<std::string> CampaignPlayerNames();    // those with a player link
@@ -346,6 +348,7 @@ void DrawMapMaker(ToolContext& ctx);
 void MapMakerTick();     // once a frame: saves the open map
 void MapMakerSave();     // now, when the app closes
 void MapMakerClose();    // saved and closed: files are about to move
+bool WorldMapsShown();   // the Maps page shows its World maps tab, or the editor
 bool MapMakerFills();    // the editor takes the whole window
 bool MapMakerUndo();     // Ctrl+Z while the editor shows; false when it doesn't
 bool MapMakerTookEsc();  // this frame's Esc was for the editor
@@ -395,6 +398,9 @@ void DrawNewWorldCalendar(dnd::NewWorld& world); // its "Make a calendar" and nu
 // "New vault" and "Save vault as a template" (#527): opened from anywhere, drawn once by the application.
 void OpenNewVaultDialog();
 void OpenSaveVaultTemplateDialog();
+void StartNewVaultForm();   // the same form inside another window (the setup)
+bool DrawNewVaultForm();    // true when it's finished or given up
+void DrawCampaignChooser(); // the campaigns to open, and New campaign and New world
 void DrawVaultDialogs();
 void RequestWorldTimeline(const std::string& search = "", bool today = false); // today: scroll to the Today marker
 // "Add to timeline" (#400): a button and its popup, writing what happened under today's in-game date in the
@@ -421,6 +427,8 @@ void UpdateJourneyMap(const dnd::PlayerJourney& journey); // only while it's sho
 bool JourneyMapShown();
 void StopPlayerViewSharing(); // at exit
 void StartPlayerViewSharing();
+void DrawSharingHelp(); // for a phone that can't open the page, and the Windows firewall fix
+void DrawInviteLink();  // the open campaign's invite: its code, links and QR code
 // Players' sheet pages on the same server: "http://192.168.1.20:8650/" ("" while sharing is off),
 // the sheets to serve by token, and what players did on them since the last call.
 std::string PlayerSharingBaseUrl();

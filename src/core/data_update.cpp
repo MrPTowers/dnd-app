@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <set>
 
@@ -172,12 +173,19 @@ void DataUpdater::run(const std::string& dataDir) {
         running_ = false;
     };
 
+    const char* test = std::getenv("DND_5ETOOLS_SERVER"); // tests: "http://127.0.0.1:8000" in place of GitHub
+    const std::string lists = test ? std::string(test) + "/contents/data"
+                                   : std::string("https://api.github.com/repos/") + kFiveToolsRepo + "/contents/data";
+    const std::string raw = test ? std::string(test) + "/raw/"
+                                 : std::string("https://raw.githubusercontent.com/") + kFiveToolsRepo + "/main/data/";
+
     // 1. What the repository has now.
     std::vector<RemoteFile> remote;
     for (const auto& folder : dataListingFolders()) {
         if (cancel_) return fail("cancelled");
-        const std::string url = std::string("https://api.github.com/repos/") + kFiveToolsRepo + "/contents/data" +
-                                (folder.empty() ? "" : "/" + folder) + "?ref=main";
+        std::string url = lists;
+        if (!folder.empty()) url.append("/").append(folder);
+        url += "?ref=main";
         const fs::path listing = staging / ("listing-" + (folder.empty() ? std::string("data") : folder) + ".json");
         if (const std::string error = downloadFile(url, listing.u8string()); !error.empty()) return fail(error);
         const auto text = readFile(listing.u8string());
@@ -216,7 +224,6 @@ void DataUpdater::run(const std::string& dataDir) {
         status_.state = State::Downloading;
         status_.total = static_cast<int>(plan.download.size());
     }
-    const std::string raw = std::string("https://raw.githubusercontent.com/") + kFiveToolsRepo + "/main/data/";
     for (const auto& f : plan.download) {
         if (cancel_) return fail("cancelled");
         if (const std::string error = downloadFile(raw + f.path, (staging / "data" / fs::u8path(f.path)).u8string());

@@ -771,9 +771,10 @@ void DrawReferencePage(ToolContext& ctx) {
             const char* icon = k == kBooksTab         ? ICON_FA_BOOK
                                : k == kCollectionsTab ? ICON_FA_LAYER_GROUP
                                                       : kindIcons[k];
-            const std::string label = (iconsOnly ? std::string(icon) : name) + "###kind" + std::to_string(k);
-            const bool open = ImGui::BeginTabItem(label.c_str(), nullptr, flags);
-            if (iconsOnly) ui::Tooltip(name.c_str());
+            const std::string id = "kind" + std::to_string(k);
+            const bool open =
+                iconsOnly ? ui::TabItem(icon, name, id.c_str(), true, flags)
+                          : ImGui::BeginTabItem(std::string(name).append("###").append(id).c_str(), nullptr, flags);
             if (open) {
                 if (s.kind != k && !s.scrollToSelection && !s.selectBooksTab) {
                     s.kind = k;

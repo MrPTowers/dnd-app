@@ -66,6 +66,7 @@ bool HasDownloadedData();
 dnd::DataUpdater& dataUpdater();
 // Starts a download / update check (`manual`: report "up to date" and errors with a toast).
 void StartDataUpdate(bool manual);
+void DrawDataDownload(); // its button, or its progress
 // Each frame: the weekly background check after start, and reloading when an update finishes.
 void DataUpdateTick();
 

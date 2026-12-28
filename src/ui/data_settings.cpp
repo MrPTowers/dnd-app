@@ -128,6 +128,11 @@ bool& manualUpdate() {
     return manual;
 }
 
+std::string& lastProblem() { // why the last download stopped, until the next one
+    static std::string why;
+    return why;
+}
+
 bool& firstDownload() {
     static bool first = false;
     return first;
@@ -155,6 +160,7 @@ std::string ago(long long seconds) {
 void StartDataUpdate(bool manual) {
     if (dataUpdater().running()) return;
     manualUpdate() = manual;
+    lastProblem().clear();
     firstDownload() = !HasDownloadedData();
     dataUpdater().start(DownloadedDataDir());
 }
@@ -178,7 +184,8 @@ void DataUpdateTick() {
               ToastKind::Success);
     } else if (result.state == State::UpToDate && manualUpdate()) {
         Toast(result.message, ToastKind::Info);
-    } else if (result.state == State::Failed && manualUpdate()) {
+    } else if (result.state == State::Failed && manualUpdate() && result.message != "cancelled") {
+        lastProblem() = result.message;
         Toast("5etools download failed: " + result.message, ToastKind::Error);
     }
 }
@@ -207,21 +214,9 @@ void statusRow(const char* label, bool ok, const std::string& detail) {
 }
 } // namespace
 
-void DrawDataSettings(ToolContext&) {
-    FiveToolsStore& store = fiveTools();
+void DrawDataDownload() {
     const Palette& p = palette();
     const ImGuiStyle& style = ImGui::GetStyle();
-
-    ImGui::PushStyleColor(ImGuiCol_Text, p.textMuted);
-    ImGui::TextWrapped("Monsters, spells, items, character options (classes, species, backgrounds, feats), "
-                       "conditions and rules, loot and random tables, and the books and adventures in the Reference "
-                       "use data from 5etools. "
-                       "It isn't bundled with the app: download it here (about 26 MB from the 5etools mirror on "
-                       "GitHub; checked for updates once a week), or choose the \"data\" folder of a 5etools copy.");
-    ImGui::PopStyleColor();
-    ImGui::Spacing();
-
-    // Download / update.
     dnd::DataUpdater& updater = dataUpdater();
     const auto st = updater.status();
     using State = dnd::DataUpdater::State;
@@ -247,7 +242,27 @@ void DrawDataSettings(ToolContext&) {
         } else {
             ImGui::TextColored(p.textMuted, "Not downloaded yet");
         }
+        if (!lastProblem().empty())
+            ui::WrapText(p.danger,
+                         "The download stopped: " + lastProblem() + ". Check the internet connection and try again.");
     }
+}
+
+void DrawDataSettings(ToolContext&) {
+    FiveToolsStore& store = fiveTools();
+    const Palette& p = palette();
+    const ImGuiStyle& style = ImGui::GetStyle();
+
+    ImGui::PushStyleColor(ImGuiCol_Text, p.textMuted);
+    ImGui::TextWrapped("Monsters, spells, items, character options (classes, species, backgrounds, feats), "
+                       "conditions and rules, loot and random tables, and the books and adventures in the Reference "
+                       "use data from 5etools. "
+                       "It isn't bundled with the app: download it here (about 26 MB from the 5etools mirror on "
+                       "GitHub; checked for updates once a week), or choose the \"data\" folder of a 5etools copy.");
+    ImGui::PopStyleColor();
+    ImGui::Spacing();
+
+    DrawDataDownload();
     if (HasDownloadedData() && !store.automatic()) {
         ui::WrapText(p.warning, ICON_FA_CIRCLE_INFO "  The folder below is used instead of the download.");
         ImGui::SameLine();

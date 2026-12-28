@@ -4,6 +4,13 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 2.0.0-rc.1 - 2026-12-27
 
+- **First-run guide and help (#228).**
+  - **Setup:** the first start walks you through a vault and world, the rules data, a campaign with characters, and the player pages. Every step can be skipped, and **Home** keeps what's left under *Finish setting up*. If you have a vault connected already, it doesn't come up by itself: use **Open the setup** in Settings.
+  - **Player pages:** choose your own network, with a QR code, or anywhere, with the Cloudflare account explained in small steps.
+  - **Help in the app:** **F1** or the **?** at the top opens the help for the page you're on. It works offline, and Ctrl+K finds it. The list of shortcuts is one of its pages now.
+  - **Tour:** eight stops that show where things are, from Settings or the help.
+  - **Help site:** the same pages on the web, updated with each full release. The player page has a small **?** that links to the players' guide.
+  - In a narrow window or at a large zoom, the sidebar shrinks to icons by itself.
 - **Links that last, and tidy folders (#535).**
   - **Permanent IDs:** the app offers to give each note of a world a `dnd-id` property. With it, maps still find a note after you rename or move it in Obsidian. Every note is copied to a backup first, and later notes get theirs by themselves.
   - **Rename and move a note** on the Notes page. Every link to it is updated, on maps too, and it can be undone.

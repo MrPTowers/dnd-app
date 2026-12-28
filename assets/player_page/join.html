@@ -11,7 +11,7 @@ main { max-width:32em; }
 .pick .who { min-width:0; flex:1 1 auto; }
 .pick .who b, .pick .who span { display:block; }
 #code { text-transform:uppercase; letter-spacing:.2em; font-size:1.4em; width:8em; text-align:center; }
-.err { color:var(--bad); }
+.err { color:var(--bad); } main a { color:var(--accent); }
 </style></head>
 <body><main id="app"><p class="muted">Loading...</p></main>
 <script>
@@ -84,7 +84,8 @@ function form() {
   h += '<button class="pick' + (choice === '' ? ' on' : '') + '" onclick="pick(-1)"><span class="who"><b>Build a new character</b>' +
     '<span class="muted small">Make it step by step on your page once your DM lets you in.</span></span></button>';
   if (error) h += '<p class="err">' + esc(error) + '</p>';
-  h += '<p><button class="primary" onclick="join()"' + (choice === null ? ' disabled' : '') + '>Ask to join</button></p>';
+  h += '<p><button class="primary" onclick="join()"' + (choice === null ? ' disabled' : '') + '>Ask to join</button></p>' +
+    '<p class="small"><a href="https://mrptowers.github.io/dnd-app/player-guide.html" target="_blank" rel="noopener">How it works for players</a></p>';
   app.innerHTML = h;
 }
 function pick(i) {

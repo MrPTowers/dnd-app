@@ -97,6 +97,9 @@ jobs:
       - name: clang-format
         run: scripts/format.sh --check
 
+      - name: Help site # stops at a broken link or picture
+        run: python3 scripts/make_help_site.py "$RUNNER_TEMP/site"
+
       - name: Configure (compile commands)
         run: cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 
