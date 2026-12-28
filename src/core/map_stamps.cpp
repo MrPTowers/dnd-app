@@ -380,7 +380,7 @@ void MapUndo::add(Step step) {
     for (const Step& s : done_) kept += s.size();
     while (done_.size() > 1 && (kept > kMaxStamps || done_.size() > 1000)) {
         kept -= done_.front().size();
-        done_.pop_front();
+        done_.erase(done_.begin());
     }
 }
 

@@ -280,8 +280,8 @@ void volcano(Model& m, std::uint32_t color, int variant) {
         return heat;
     };
     // Worked out once on a fine grid, then read from it.
-    constexpr int kCells = 480;
-    constexpr float kSpan = 58, kCell = 2 * kSpan / kCells;
+    static constexpr int kCells = 480; // static: MSVC wants them captured otherwise
+    static constexpr float kSpan = 58, kCell = 2 * kSpan / kCells;
     std::vector<float> grid(static_cast<std::size_t>(kCells + 1) * (kCells + 1));
     for (int j = 0; j <= kCells; ++j)
         for (int i = 0; i <= kCells; ++i)

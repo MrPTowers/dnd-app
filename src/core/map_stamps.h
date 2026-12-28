@@ -8,7 +8,6 @@
 #include "core/world_paint.h"
 
 #include <cstdint>
-#include <deque>
 #include <optional>
 #include <string>
 #include <utility>
@@ -148,7 +147,7 @@ private:
     void add(Step step);
     PaintRect go(WorldPaint& map, std::vector<MapStamp>& all, std::vector<MapLabel>& labels, bool back);
     PaintUndo paint_;
-    std::deque<Step> done_, undone_;
+    std::vector<Step> done_, undone_; // a vector may hold a type that is defined later, a deque may not
 };
 
 } // namespace dnd

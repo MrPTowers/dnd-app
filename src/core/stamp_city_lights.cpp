@@ -107,10 +107,13 @@ void runeStone(Model& m, std::uint32_t light, int) {
     m.part();
     m.block({-1.9f, -1.5f, 0}, {3.8f, 3, 8}, 0.35f, {Stuff::Rock, 0x8f897f});
     // Strokes of a rune, on each side and on its top, from corner to corner of a grid.
-    const auto rune = [&](const auto& at, std::initializer_list<std::array<float, 4>> strokes) {
+    struct Stroke {
+        float x0, y0, x1, y1;
+    };
+    const auto rune = [&](V (*at)(float, float), const std::vector<Stroke>& strokes) {
         m.part();
-        for (const auto& s : strokes) {
-            const V a = at(s[0], s[1]), b = at(s[2], s[3]), across = at(s[1] - s[3], s[2] - s[0]) - at(0, 0);
+        for (const Stroke& s : strokes) {
+            const V a = at(s.x0, s.y0), b = at(s.x1, s.y1), across = at(s.y0 - s.y1, s.x1 - s.x0) - at(0, 0);
             const V w = unit(across) * 0.42f;
             m.face({a - w, b - w, b + w, a + w}, cut);
         }

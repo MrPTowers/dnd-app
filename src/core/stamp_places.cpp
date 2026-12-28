@@ -1091,8 +1091,8 @@ void stones(Model& m, std::uint32_t color, int v) {
         m.face(Line(crown.begin(), crown.end() - 1), rock);
         m.at({0, 0, 0});
     };
-    if (v == 0) { // a ring, some of it still capped
-        constexpr int kCount = 12;
+    if (v == 0) {                         // a ring, some of it still capped
+        static constexpr int kCount = 12; // static: MSVC wants it captured otherwise
         const auto spot = [](int i) {
             const float a = 0.26f + 2 * kPi * static_cast<float>(i) / kCount;
             return V{33 * std::cos(a), 33 * std::sin(a), 0};
