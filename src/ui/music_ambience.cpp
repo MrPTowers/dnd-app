@@ -199,7 +199,7 @@ void drawLayer(const dnd::AmbientSound& sound, float width) {
     ui::Tooltip((sound.relative + (on ? "\nClick to fade it out" : "\nClick to fade it in (it loops)")).c_str());
     int percent = static_cast<int>(std::lround(layerVolume(sound.path) * 100.0f));
     ImGui::SetNextItemWidth(width);
-    if (ImGui::SliderInt("##vol", &percent, 0, 100, "%d%%")) {
+    if (ui::Slider("Volume##vol", &percent, 0, 100, "%d%%")) {
         state().volumes[sound.path] = static_cast<float>(percent) / 100.0f;
         if (m) m->setVolume(sound.path, static_cast<float>(percent) / 100.0f);
     }
@@ -317,11 +317,8 @@ void DrawAmbienceSection(float width) {
 
     // Master volume, stop all, look again.
     int master = static_cast<int>(std::lround(settings().ambienceVolume * 100.0f));
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextColored(p.textMuted, "Master");
-    ImGui::SameLine();
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9);
-    if (ImGui::SliderInt("##ambience_master", &master, 0, 100, "%d%%")) {
+    if (ui::Slider("Master volume", &master, 0, 100, "%d%%")) {
         settings().ambienceVolume = static_cast<float>(master) / 100.0f;
         if (s.mixer) s.mixer->setMaster(settings().ambienceVolume);
     }
@@ -425,7 +422,7 @@ void DrawAmbienceSection(float width) {
         ui::FlowSameLine(slider);
         int volume = static_cast<int>(std::lround(settings().stingerVolume * 100.0f));
         ImGui::SetNextItemWidth(slider);
-        if (ImGui::SliderInt("##stinger_volume", &volume, 0, 100, ICON_FA_VOLUME_HIGH "  %d%%"))
+        if (ui::Slider("Volume##stingers", &volume, 0, 100, "%d%%"))
             settings().stingerVolume = static_cast<float>(volume) / 100.0f;
         if (ImGui::IsItemDeactivatedAfterEdit()) saveSettings();
         ui::Tooltip("The stingers' volume (the master volume applies too)");

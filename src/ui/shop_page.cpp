@@ -293,8 +293,8 @@ void DrawShop(ToolContext& ctx, ShopPageState& s) {
     ImGui::Spacing();
     // Prices: markup slider and haggling.
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12);
-    ImGui::SliderInt("##markup", &s.markup, 50, 200, "Prices %d%%");
-    ui::Tooltip("100% = list price. Double-click to type.");
+    ui::Slider("Prices", &s.markup, 50, 200, "%d%%");
+    ui::Tooltip("100% is the list price");
     ImGui::SameLine(0, 16);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
     ui::InputInt("Persuasion", &s.persuasion, 0);

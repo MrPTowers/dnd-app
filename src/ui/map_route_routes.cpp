@@ -175,7 +175,7 @@ void DrawJourneyControls(MapRouteState& s) {
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8.0f);
         const float perDay = static_cast<float>(std::clamp(s.journey.hoursPerDay, 1.0, 24.0));
         s.trip.stopHours = std::clamp(s.trip.stopHours, 0.0f, perDay);
-        ImGui::SliderFloat("##stop_hours", &s.trip.stopHours, 0.0f, perDay, "%.1f hours");
+        ui::Slider("Stop after", &s.trip.stopHours, 0.0f, perDay, "%.1f h");
         ImGui::SameLine();
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
         ImGui::InputTextWithHint("##reason", "Why (encounter, detour...)", &s.trip.reason);
@@ -339,14 +339,14 @@ void DrawSavedRoutes(MapRouteState& s) {
         ImGui::SameLine();
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
         if (s.brushPixels <= 0) s.brushPixels = 3 * currentTerrainCell(s);
-        ImGui::SliderInt("##brush_size", &s.brushPixels, 2, 1000, "Brush %d px", ImGuiSliderFlags_Logarithmic);
+        ui::Slider("Brush", &s.brushPixels, 2, 1000, "%d px", ImGuiSliderFlags_Logarithmic);
         ui::Tooltip("Brush width in map pixels. A brush smaller than a cell makes the cells smaller to match.");
         ImGui::SameLine();
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
         const int shown = currentTerrainCell(s);
         static int cellEdit = 0;
         if (!ImGui::IsAnyItemActive()) cellEdit = shown;
-        ImGui::SliderInt("##terrain_cell", &cellEdit, 2, 64, "Cell %d px", ImGuiSliderFlags_Logarithmic);
+        ui::Slider("Cell", &cellEdit, 2, 64, "%d px", ImGuiSliderFlags_Logarithmic);
         if (ImGui::IsItemDeactivatedAfterEdit() && cellEdit != shown) {
             s.brushPixels = std::max(s.brushPixels, cellEdit); // else the next stroke refines the cells again
             if (s.places.terrain.cell > 0) {

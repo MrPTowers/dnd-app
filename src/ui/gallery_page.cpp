@@ -134,6 +134,24 @@ void DrawGalleryPage(ToolContext&) {
     ui::SegmentedControl("seg", labels, 4, &segment);
     ui::SegmentedControl("seg_full", labels, 4, &segment, -1.0f);
 
+    ui::SectionLabel("Sliders");
+    static float brush = 100, share = 35;
+    static int volume = 80, layer = 10;
+    const float w = ImGui::GetFontSize() * 11;
+    ImGui::SetNextItemWidth(w);
+    ui::Slider("Brush size", &brush, 8, 600, "%.0f px", ImGuiSliderFlags_Logarithmic);
+    ui::FlowSameLine(w, Px(ds::kSpace5));
+    ImGui::SetNextItemWidth(w);
+    ui::Slider("Volume", &volume, 0, 100, "%d%%");
+    ui::FlowSameLine(w, Px(ds::kSpace5));
+    ImGui::BeginDisabled();
+    ImGui::SetNextItemWidth(w);
+    ui::Slider("Layer", &layer, 1, 20);
+    ImGui::EndDisabled();
+    ui::FlowSameLine(w, Px(ds::kSpace5));
+    ImGui::SetNextItemWidth(w);
+    ui::Slider("A name that is too long for it", &share, 0, 100, "%.0f%%");
+
     ui::SectionLabel("Chips");
     bool closed = false;
     ui::Chip(ICON_FA_EYE_SLASH " Blinded", p.warning, true, &closed);

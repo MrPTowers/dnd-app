@@ -37,18 +37,17 @@ namespace MyApp::loot {
 
 // ---- Controls ---------------------------------------------------------------------------------
 
-// A 12-em slider with its label, for wrapping rows of them (#406).
-float SliderRowWidth(const char* label) {
-    return ImGui::GetFontSize() * 12 + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(label).x;
-}
+// How wide the sliders are, for wrapping rows of them (#406).
+float SliderRowWidth() { return ImGui::GetFontSize() * 12; }
 
 // Slider for a multiplier stored as a factor, shown as a percentage.
 bool PercentSlider(const char* label, float* factor, float maxPercent = 300.0f) {
     float pct = *factor * 100.0f;
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12);
-    const bool changed = ImGui::SliderFloat(label, &pct, 0.0f, maxPercent, "%.0f%%");
-    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
-        pct = 100.0f; // double-click resets to 100%
+    const bool changed = ui::Slider(label, &pct, 0.0f, maxPercent, "%.0f%%");
+    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) &&
+        !ImGui::GetIO().WantTextInput) { // not while a number is typed
+        pct = 100.0f;                    // double-click resets to 100%
         *factor = 1.0f;
         return true;
     }
@@ -231,10 +230,10 @@ void DrawDmgControls(LootPageState& s) {
     ui::SectionLabel("Adjust the official amounts");
     PercentSlider("Gold", &c.coinMultiplier);
     ui::Tooltip("Scales every coin amount. Double-click to reset to 100%.");
-    ui::FlowSameLine(SliderRowWidth("Objects"), Px(24));
+    ui::FlowSameLine(SliderRowWidth(), Px(24));
     PercentSlider("Objects", &c.objectMultiplier);
     ui::Tooltip("Scales how many gems and art objects appear.");
-    ui::FlowSameLine(SliderRowWidth("Magic items"), Px(24));
+    ui::FlowSameLine(SliderRowWidth(), Px(24));
     PercentSlider("Magic items", &c.magicMultiplier);
     ui::Tooltip("Scales how many magic items appear (fractions round up or down at random).");
 }
@@ -249,14 +248,14 @@ void DrawBudgetControls(LootPageState& s) {
     if (ui::SegmentedControl("scope", scopes, 3, &scope)) c.scope = static_cast<dnd::BudgetScope>(scope);
 
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10);
-    ImGui::SliderInt("Party level", &c.partyLevel, 1, 20);
+    ui::Slider("Party level", &c.partyLevel, 1, 20);
     ImGui::SameLine(0, 24);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8);
-    ImGui::SliderInt("Party size", &c.partySize, 1, 8);
+    ui::Slider("Party size", &c.partySize, 1, 8);
     ImGui::SameLine(0, 24);
     float spread = c.variance * 100.0f;
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8);
-    if (ImGui::SliderFloat("Variance", &spread, 0.0f, 50.0f, "+/- %.0f%%")) c.variance = spread / 100.0f;
+    if (ui::Slider("Variance", &spread, 0.0f, 50.0f, "+/- %.0f%%")) c.variance = spread / 100.0f;
     ui::Tooltip("How much each roll may differ from the budget");
 
     const int budget = dnd::baseBudget(c);
@@ -277,13 +276,13 @@ void DrawBudgetControls(LootPageState& s) {
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12);
         char format[48];
         std::snprintf(format, sizeof(format), "%%.0f  (%.0f%%%%)", *value / sum * 100.0f);
-        ImGui::SliderFloat(label, value, 0.0f, 100.0f, format);
+        ui::Slider(label, value, 0.0f, 100.0f, format);
     };
     // Each slider with its label; they wrap to a new line when the row is full (any zoom, #406).
     share("Gold", &c.goldShare);
-    ui::FlowSameLine(SliderRowWidth("Objects"), Px(24));
+    ui::FlowSameLine(SliderRowWidth(), Px(24));
     share("Objects", &c.objectShare);
-    ui::FlowSameLine(SliderRowWidth("Magic items"), Px(24));
+    ui::FlowSameLine(SliderRowWidth(), Px(24));
     share("Magic items", &c.magicShare);
     ui::Tooltip("Weights, not percentages: the bracket shows each share of the total");
     ShareBar(c.goldShare, c.objectShare, c.magicShare);

@@ -199,7 +199,7 @@ bool DrawCharacterSettings(dnd::Character& c) {
     changed |= ImGui::Checkbox("Coins have weight (50 per lb)", &set.coinWeight);
     changed |= ImGui::Checkbox("Multiclass requirements (13 in the class's abilities)", &set.multiclassRules);
     ImGui::SetNextItemWidth(w);
-    if (ImGui::SliderInt("Ability score cap", &set.abilityCap, 10, 30)) changed = true;
+    if (ui::Slider("Ability score cap", &set.abilityCap, 10, 30)) changed = true;
     ui::Tooltip("The highest an ability score goes with Ability Score Improvements at level up (normally 20)");
     // Ability score methods for Manage character on the player page (#357).
     ImGui::TextUnformatted("Ability score methods");

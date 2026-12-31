@@ -255,16 +255,8 @@ void drawSettings(State& s) {
 
 bool slider(const char* label, const char* id, float* v, float lo, float hi, const char* format,
             ImGuiSliderFlags flags) {
-    char value[32];
-    std::snprintf(value, sizeof(value), format, static_cast<double>(*v));
-    const float end = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x; // the same within a group
-    ImGui::TextUnformatted(label);
-    ImGui::SameLine();
-    const ImVec2 at = ImGui::GetCursorScreenPos();
-    ImGui::SetCursorScreenPos(ImVec2(std::max(at.x, end - ImGui::CalcTextSize(value).x), at.y));
-    ImGui::TextColored(palette().textMuted, "%s", value);
     ImGui::SetNextItemWidth(-FLT_MIN);
-    return ImGui::SliderFloat(id, v, lo, hi, "", flags | ImGuiSliderFlags_AlwaysClamp);
+    return ui::Slider((std::string(label) + id).c_str(), v, lo, hi, format, flags);
 }
 
 void chooseGround(State& s, dnd::Ground ground) {

@@ -2,6 +2,12 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 2.0.0-rc.2 - unreleased
+
+- **New sliders everywhere (#542).** Every slider in the app is a thin line with a round handle now, with its name and number above it.
+  - Click the number to type one. Drag, click on the line, or use the arrow keys as before.
+  - In a row of buttons, such as the zoom of a battle map or the music volume, they fit the row's height.
+
 ## 2.0.0-rc.1 - 2026-12-27
 
 - **Backups and history (#227).** Every file the app saves keeps its earlier versions, and once a day the app backs up all of its data, session notes, timelines and calendars, for every campaign in the vault.

@@ -195,7 +195,7 @@ void DrawLegsPopup(MapRouteState& s) {
         ImGui::SameLine();
         float perDay = static_cast<float>(s.journey.hoursPerDay);
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
-        if (ImGui::SliderFloat("##hours", &perDay, 1.0f, 16.0f, "%.0f hours a day")) s.journey.hoursPerDay = perDay;
+        if (ui::Slider("Hours a day", &perDay, 1.0f, 16.0f, "%.0f")) s.journey.hoursPerDay = perDay;
         ui::Tooltip("Travel hours each day. Past 8 hours is a forced march.");
         const bool ships = std::any_of(s.legs.begin(), s.legs.end(),
                                        [](const auto& leg) { return leg.mode == dnd::TravelMode::Ship; });

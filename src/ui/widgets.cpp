@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <unordered_map>
 
 namespace MyApp::ui {
@@ -696,6 +697,130 @@ bool InputFloat(const char* label, float* v, float step, float stepFast, const c
                 ImGuiInputTextFlags flags) {
     NumberFieldStyle style(step > 0.0f);
     return ImGui::InputFloat(label, v, step, stepFast, format, flags);
+}
+
+namespace {
+// The number of a slider: text that turns into a field when it's clicked. `v` is a float or an int.
+bool sliderNumber(ImGuiDataType type, void* v, const void* lo, const void* hi, const char* format, const ImRect& box,
+                  const char* shown) {
+    ImGuiWindow* window = ImGui::GetCurrentWindow();
+    const ImGuiID id = window->GetID("##number");
+    if (!ImGui::ItemAdd(box, id, &box, ImGuiItemFlags_Inputable)) return false;
+    ImGuiContext& g = *ImGui::GetCurrentContext();
+    const bool hovered = ImGui::ItemHoverable(box, id, g.LastItemData.ItemFlags);
+    if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_TextInput);
+    const bool begin =
+        (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left, ImGuiInputFlags_None, id)) || g.NavActivateId == id;
+    const ImVec2 pad(Px(ds::kSpace1), (box.GetHeight() - ImGui::GetFontSize()) / 2);
+    if (begin || ImGui::TempInputIsActive(id)) {
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, pad);
+        const char* typed = std::strchr(format, '%') ? format : type == ImGuiDataType_S32 ? "%d" : "%.2f";
+        const bool changed = ImGui::TempInputScalar(box, id, "##number", type, v, typed, lo, hi);
+        ImGui::PopStyleVar();
+        return changed;
+    }
+    const Palette& p = palette();
+    const float h = Ease(id, hovered ? 1.0f : 0.0f);
+    ImDrawList* draw = window->DrawList;
+    if (h > 0)
+        draw->AddRectFilled(box.Min, box.Max, ImGui::GetColorU32(WithAlpha(p.surfaceHover, h)), Px(ds::kRadiusSm));
+    ImGui::RenderNavCursor(box, id);
+    draw->AddText(ImVec2(box.Max.x - pad.x - ImGui::CalcTextSize(shown).x, box.Min.y + pad.y),
+                  ImGui::GetColorU32(Mix(p.textMuted, p.text, h)), shown);
+    return false;
+}
+
+bool sliderLine(float* v, float lo, float hi, const char* format, ImGuiSliderFlags flags, const ImRect& box) {
+    ImGuiWindow* window = ImGui::GetCurrentWindow();
+    const ImGuiID id = window->GetID("##line");
+    if (!ImGui::ItemAdd(box, id)) return false;
+    ImGuiContext& g = *ImGui::GetCurrentContext();
+    const bool hovered = ImGui::ItemHoverable(box, id, g.LastItemData.ItemFlags);
+    const bool clicked = hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left, ImGuiInputFlags_None, id);
+    if (clicked || g.NavActivateId == id) {
+        if (clicked) ImGui::SetKeyOwner(ImGuiKey_MouseLeft, id);
+        ImGui::SetActiveID(id, window);
+        ImGui::SetFocusID(id, window);
+        ImGui::FocusWindow(window);
+        g.ActiveIdUsingNavDirMask |= (1 << ImGuiDir_Left) | (1 << ImGuiDir_Right);
+    }
+    const float knob = std::floor(box.GetHeight() / 2) - Px(1);
+    ImRect grab;
+    ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, knob * 2);
+    const bool changed = ImGui::SliderBehavior(box, id, ImGuiDataType_Float, v, &lo, &hi, format,
+                                               flags | ImGuiSliderFlags_AlwaysClamp, &grab);
+    ImGui::PopStyleVar();
+    if (changed) ImGui::MarkItemEdited(id);
+
+    const Palette& p = palette();
+    const float at = ImClamp((grab.Min.x + grab.Max.x) / 2, box.Min.x + knob, box.Max.x - knob);
+    const float y = std::floor((box.Min.y + box.Max.y) / 2), half = Px(2);
+    const float h = Ease(id, hovered || g.ActiveId == id ? 1.0f : 0.0f);
+    ImDrawList* draw = window->DrawList;
+    draw->AddRectFilled(ImVec2(box.Min.x, y - half), ImVec2(box.Max.x, y + half), ImGui::GetColorU32(p.borderStrong),
+                        half);
+    if (p.gradient.size() >= 2)
+        FillAccent(draw, ImVec2(box.Min.x, y - half), ImVec2(at, y + half), half, h, 0);
+    else
+        draw->AddRectFilled(ImVec2(box.Min.x, y - half), ImVec2(at, y + half),
+                            ImGui::GetColorU32(Mix(p.accent, p.accentHover, h)), half);
+    if (h > 0) draw->AddCircleFilled(ImVec2(at, y), knob + Px(3), ImGui::GetColorU32(WithAlpha(p.accent, 0.25f * h)));
+    draw->AddCircleFilled(ImVec2(at, y), knob, ImGui::GetColorU32(p.light ? p.accent : p.text));
+    draw->AddCircle(ImVec2(at, y), knob, ImGui::GetColorU32(p.light ? p.surface : p.background), 0, Px(1));
+    ImGui::RenderNavCursor(box, id);
+    return changed;
+}
+
+// Both lines. `line` is moved by the handle, `v` by typing; true with *typed when it was typing.
+bool sliderBoth(const char* label, ImGuiDataType type, void* v, const void* least, const void* most, const char* shown,
+                const char* format, float* line, float lo, float hi, const char* lineFormat, ImGuiSliderFlags flags,
+                bool* typed) {
+    const float width = ImGui::CalcItemWidth(), text = ImGui::GetFontSize(), top = text + Px(2);
+    ImGui::BeginGroup();
+    ImGui::PushID(label);
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const float handle = std::max(Px(14), ImGui::GetFrameHeight() - top);
+    ImGui::ItemSize(ImVec2(width, top + handle));
+    // As wide as what it shows, with room to type a longer one.
+    const float number =
+        std::min(width * 0.7f, std::max(ImGui::CalcTextSize(shown).x, text * 1.6f) + Px(ds::kSpace1) * 2);
+    const ImVec2 end(at.x + width, at.y + top);
+    *typed = sliderNumber(type, v, least, most, format, ImRect(ImVec2(end.x - number, at.y), end), shown);
+    const bool moved =
+        sliderLine(line, lo, hi, lineFormat, flags, ImRect(ImVec2(at.x, end.y), ImVec2(end.x, end.y + handle)));
+    const std::string name(label, ImGui::FindRenderedTextEnd(label));
+    if (!name.empty()) {
+        const float room = end.x - number - Px(ds::kSpace1);
+        const bool cut = DrawFittedText(ImGui::GetWindowDrawList(), ImVec2(at.x, at.y + Px(1)), room,
+                                        ImGui::GetColorU32(ImGuiCol_Text), name.c_str());
+        if (cut && ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(at, ImVec2(room, end.y)))
+            ShowTooltip(name.c_str());
+    }
+    ImGui::PopID();
+    ImGui::EndGroup();
+    return *typed || moved;
+}
+} // namespace
+
+bool Slider(const char* label, float* v, float lo, float hi, const char* format, ImGuiSliderFlags flags) {
+    if (ImGui::GetCurrentWindow()->SkipItems) return false;
+    char shown[64];
+    std::snprintf(shown, sizeof(shown), format, static_cast<double>(*v));
+    bool typed = false;
+    return sliderBoth(label, ImGuiDataType_Float, v, &lo, &hi, shown, format, v, lo, hi, format, flags, &typed);
+}
+
+bool Slider(const char* label, int* v, int lo, int hi, const char* format, ImGuiSliderFlags flags) {
+    if (ImGui::GetCurrentWindow()->SkipItems) return false;
+    char shown[64];
+    std::snprintf(shown, sizeof(shown), format, *v);
+    // A float moves along the line, so the handle reaches both ends.
+    auto line = static_cast<float>(*v);
+    bool typed = false;
+    const bool changed = sliderBoth(label, ImGuiDataType_S32, v, &lo, &hi, shown, format, &line, static_cast<float>(lo),
+                                    static_cast<float>(hi), "%.0f", flags, &typed);
+    if (changed && !typed) *v = static_cast<int>(std::lround(line));
+    return changed;
 }
 
 bool Selectable(const char* label, bool selected, ImGuiSelectableFlags flags, const ImVec2& size) {

@@ -184,7 +184,7 @@ void DrawTravel(ToolContext& ctx, WorldPageState& s) {
     }
     ImGui::Checkbox("Difficult terrain", &s.difficult);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9);
-    ImGui::SliderFloat("##hours", &s.hoursPerDay, 1, s.vehicle == 0 ? 16 : 24, "%.0f h travel a day");
+    ui::Slider("Hours of travel a day", &s.hoursPerDay, 1, s.vehicle == 0 ? 16.0f : 24.0f, "%.0f");
     ui::Tooltip("Beyond 8 hours a day on foot is a forced march. Ships with a full crew can sail 24 hours.");
 
     dnd::TravelPlan plan;

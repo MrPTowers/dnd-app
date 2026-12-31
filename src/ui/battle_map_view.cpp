@@ -1565,7 +1565,7 @@ void drawToolOptions(MapViewState& s) {
         ui::Tooltip("Players see only the revealed squares; you see the fog dimmed");
         ImGui::SameLine();
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
-        ImGui::SliderInt("##brush", &s.brush, 0, 6, s.brush ? "brush %d" : "1 square");
+        ui::Slider("Brush", &s.brush, 0, 6, s.brush ? "%d" : "1 square");
         ImGui::SameLine();
         if (ui::Button("Hide all")) {
             s.map.fog = true;
@@ -1624,7 +1624,7 @@ void drawToolbar(MapViewState& s) {
         }
         ImGui::SameLine();
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
-        ImGui::SliderFloat("##zoom", &s.zoom, 0.2f, 4.0f, "zoom %.1fx");
+        ui::Slider("Zoom", &s.zoom, 0.2f, 4.0f, "%.1fx");
         ui::FlowSameLine(ui::ButtonWidth(ICON_FA_CIRCLE_PLUS "  Add token..."));
         if (ui::Button(ICON_FA_CIRCLE_PLUS "  Add token...")) openTokenPopup(s, nullptr);
         ui::Tooltip("A token that isn't in initiative (an NPC, a statue, a marker), placed ahead: it's there when a "
@@ -1658,7 +1658,7 @@ void drawToolbar(MapViewState& s) {
     }
     ImGui::SameLine();
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
-    ImGui::SliderFloat("##zoom", &s.zoom, 0.2f, 4.0f, "zoom %.1fx");
+    ui::Slider("Zoom", &s.zoom, 0.2f, 4.0f, "%.1fx");
     ImGui::SameLine();
     if (ImGui::Checkbox("5/10/5 diagonals", &s.map.alternateDiagonals)) saveMap(s);
     ui::Tooltip("The optional rule: every second diagonal counts 10 ft (otherwise each is 5 ft)");

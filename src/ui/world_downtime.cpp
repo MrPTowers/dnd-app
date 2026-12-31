@@ -264,7 +264,7 @@ void DrawDowntime(ToolContext& ctx, WorldPageState& s) {
                 return false;
             });
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
-            ImGui::SliderInt("spell level", &s.draftScrollLevel, 0, 9, s.draftScrollLevel ? "%d" : "cantrip");
+            ui::Slider("Spell level", &s.draftScrollLevel, 0, 9, s.draftScrollLevel ? "%d" : "cantrip");
             const auto cost = dnd::spellScrollCost(s.draftScrollLevel, edition);
             s.draft.daysNeeded = cost.days;
             s.draft.cost = cost.cost;

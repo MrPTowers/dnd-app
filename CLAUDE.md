@@ -16,7 +16,7 @@ pages served on the LAN and through a Cloudflare Worker. Work happens directly o
   them as CSS variables in `style.css`. Theme colors come from one table, `src/core/themes.cpp` (#424): the app builds its
   palette from it, and `playerPageHtml()` fills the page's `/*@themes-css*/` and `[/*@themes-json*/]` markers from it. Buttons and list rows go through `ui::Button` / `ui::Selectable` (eased hover),
   never `ImGui::Button` / `ImGui::Selectable`; number fields through `ui::InputInt` / `ui::InputFloat` (room for
-  the number beside the step buttons). The style guide is the developer page `--page gallery`. Its server side and the
+  the number beside the step buttons); sliders through `ui::Slider` (#542). The style guide is the developer page `--page gallery`. Its server side and the
   player actions (`applyPlayerAction`, mirrored by the worker's `applyAction`) are in `src/core/player_sheet.cpp`.
 - `src/ui/characters_page.cpp` and `src/ui/characters_*.cpp`: the Characters page, one file per tab or panel;
   shared state and helpers in `src/ui/characters_page_internal.h` (namespace `MyApp::chars`).

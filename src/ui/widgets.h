@@ -112,6 +112,11 @@ bool Button(const char* label, const ImVec2& size = ImVec2(0, 0));
 bool InputInt(const char* label, int* v, int step = 1, int stepFast = 100, ImGuiInputTextFlags flags = 0);
 bool InputFloat(const char* label, float* v, float step = 0.0f, float stepFast = 0.0f, const char* format = "%.3f",
                 ImGuiInputTextFlags flags = 0);
+// A slider (#542): the label and its number above a thin line with a round handle. A click on the number types one.
+// Its width is the next item's, and it's about as tall as a button. Tooltip, IsItemActive and IsItemDeactivated after
+// it are about the whole. Never ImGui::SliderInt / SliderFloat.
+bool Slider(const char* label, float* v, float lo, float hi, const char* format = "%.0f", ImGuiSliderFlags flags = 0);
+bool Slider(const char* label, int* v, int lo, int hi, const char* format = "%d", ImGuiSliderFlags flags = 0);
 // The app's list row: ImGui::Selectable with the hover and press colors eased like Button. Rows spanning all table
 // columns (ImGuiSelectableFlags_SpanAllColumns in a table) are drawn by ImGui as before.
 bool Selectable(const char* label, bool selected = false, ImGuiSelectableFlags flags = 0,
