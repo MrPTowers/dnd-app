@@ -115,6 +115,7 @@ add_library(dnd_core STATIC
     src/core/character_pdf.cpp
     src/core/downtime.cpp
     src/core/recap.cpp
+    src/core/recents.cpp
     src/core/campaign_stats.cpp
     src/core/battle_map.cpp
     src/core/sight.cpp
@@ -355,6 +356,7 @@ if(DND_BUILD_APP)
     src/ui/map_maker_labels.cpp
         src/ui/map_maker_panel.cpp
     src/ui/map_maker_path_panel.cpp
+    src/ui/map_maker_catalog.cpp
     src/ui/map_maker_keys.cpp
     src/ui/map_maker_parts.cpp
     src/ui/map_maker_lights.cpp
@@ -597,6 +599,7 @@ if(DND_BUILD_TESTS)
     tests/test_cards.cpp
     tests/test_downtime.cpp
     tests/test_recap.cpp
+    tests/test_recents.cpp
     tests/test_campaign_stats.cpp
     tests/test_battle_map.cpp
     tests/test_sight.cpp

@@ -51,84 +51,8 @@ const std::vector<Group>& groups(bool city) {
 }
 
 // The terrains' little pictures are in one texture, eight in a row.
-constexpr int kSampleW = 120, kSampleH = 80, kSampleCols = 8,
+constexpr int kSampleW = 240, kSampleH = 160, kSampleCols = 8,
               kSampleRows = (dnd::kGroundCount + kSampleCols - 1) / kSampleCols;
-
-// Three tiles in a row, each with its name.
-void drawTiles(State& s, const std::vector<G>& grounds) {
-    const Palette& p = palette();
-    const Texture samples = sampleTexture(s, s.ed.map.paint.look, s.ed.map.paint.above, IsScreenshotMode());
-    const float gap = Px(ds::kSpace2), room = ImGui::GetContentRegionAvail().x;
-    const float w = std::floor((room - 2 * gap) / 3), h = std::floor(w * kSampleH / kSampleW);
-    const float line = ImGui::GetFontSize() * ds::kTextCaption;
-    for (std::size_t i = 0; i < grounds.size(); ++i) {
-        if (i % 3) ImGui::SameLine(0, gap);
-        const G g = grounds[i];
-        const char* name = dnd::groundInfo(g).name;
-        ImGui::PushID(static_cast<int>(g));
-        const ImVec2 at = ImGui::GetCursorScreenPos(), end(at.x + w, at.y + h);
-        const bool clicked = ImGui::InvisibleButton("##tile", ImVec2(w, h + line * 2 + 2));
-        const bool over = ImGui::IsItemHovered() || ImGui::IsItemFocused(), on = s.ground == g;
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        if (samples.valid())
-            dl->AddImageRounded(ImTextureRef(samples.id), at, end, sampleUv(g, false), sampleUv(g, true),
-                                IM_COL32_WHITE, Px(ds::kRadiusSm));
-        else
-            dl->AddRectFilled(at, end, ImGui::GetColorU32(p.surfaceRaised), Px(ds::kRadiusSm));
-        if (on || over)
-            dl->AddRect(at, end, ImGui::GetColorU32(on ? p.accent : p.borderStrong), Px(ds::kRadiusSm), 0,
-                        on ? 3.0f : 1.5f);
-        // Its name below, on two lines when one is too short.
-        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * ds::kTextCaption);
-        std::string rest = name, first;
-        if (const auto space = rest.find(' '); space != std::string::npos && ImGui::CalcTextSize(name).x > w) {
-            first = rest.substr(0, space);
-            rest.erase(0, space + 1);
-        }
-        bool cut = false;
-        float y = end.y + 1;
-        for (const std::string& part : {first, rest}) {
-            if (part.empty()) continue;
-            const float wide = std::min(w, ImGui::CalcTextSize(part.c_str()).x);
-            cut |= ui::DrawFittedText(dl, ImVec2(at.x + (w - wide) / 2, y), at.x + w,
-                                      ImGui::GetColorU32(on ? p.text : p.textMuted), part.c_str());
-            y += line;
-        }
-        ImGui::PopFont();
-        if (cut) ui::Tooltip(name);
-        if (clicked) chooseGround(s, g);
-        ImGui::PopID();
-    }
-}
-
-void drawTerrains(State& s) {
-    ui::SearchBox("##terrain", s.search, "Search terrains...");
-    // In a low window the whole panel scrolls instead of a sliver of it.
-    const bool own = ImGui::GetContentRegionAvail().y > ImGui::GetFontSize() * 12;
-    if (own) ImGui::BeginChild("##terrains", ImVec2(0, 0));
-    const std::string query = dnd::toLower(dnd::trim(s.search));
-    if (!query.empty()) {
-        std::vector<G> found;
-        for (const auto& group : groups(isCity(s)))
-            for (const G g : group.grounds)
-                if (dnd::toLower(dnd::groundInfo(g).name).find(query) != std::string::npos ||
-                    dnd::toLower(group.name).find(query) != std::string::npos)
-                    found.push_back(g);
-        if (found.empty()) ui::WrapText(palette().textMuted, "No terrain by that name.");
-        drawTiles(s, found);
-    } else {
-        ui::SectionLabel("Recent");
-        ImGui::PushID("recent");
-        drawTiles(s, std::vector<G>(s.recent)); // a copy: choosing one changes it
-        ImGui::PopID();
-        for (const auto& group : groups(isCity(s))) {
-            const bool first = &group == &groups(isCity(s)).front();
-            if (ImGui::CollapsingHeader(group.name, first ? ImGuiTreeNodeFlags_DefaultOpen : 0))
-                drawTiles(s, group.grounds);
-        }
-    }
-    if (own) ImGui::EndChild();
-}
 
 bool percent(const char* label, const char* id, double* v, const char* tip) {
     float shown = static_cast<float>(*v * 100);
@@ -264,12 +188,44 @@ bool slider(const char* label, const char* id, float* v, float lo, float hi, con
     return ui::Slider((std::string(label) + id).c_str(), v, lo, hi, format, flags);
 }
 
+dnd::Ground groundOf(const std::string& key) {
+    for (int g = 0; g < dnd::kGroundCount; ++g)
+        if (key == dnd::groundInfo(static_cast<G>(g)).key) return static_cast<G>(g);
+    return G::Grass;
+}
+
+Catalog groundCatalog(State& s) {
+    Catalog c;
+    c.title = "Terrain";
+    c.hint = "Search terrains...";
+    c.none = "No terrain by that name.";
+    c.all = "All terrains";
+    for (const Group& g : groups(isCity(s))) {
+        CatalogGroup& out = c.groups.emplace_back();
+        out.name = g.name;
+        for (const G ground : g.grounds) out.keys.emplace_back(dnd::groundInfo(ground).key);
+    }
+    c.nameOf = [](const std::string& key) -> std::string { return dnd::groundInfo(groundOf(key)).name; };
+    c.draw = [samples = sampleTexture(s, s.ed.map.paint.look, s.ed.map.paint.above, IsScreenshotMode())](
+                 const std::string& key, const ImVec2& at, const ImVec2& end) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const G g = groundOf(key);
+        if (samples.valid())
+            dl->AddImageRounded(ImTextureRef(samples.id), at, end, sampleUv(g, false), sampleUv(g, true),
+                                IM_COL32_WHITE, Px(ds::kRadiusMd));
+        else
+            dl->AddRectFilled(at, end, ImGui::GetColorU32(palette().surfaceRaised), Px(ds::kRadiusMd));
+    };
+    c.recent = &dnd::Settings::groundRecent;
+    c.favorites = &dnd::Settings::groundFavorites;
+    c.chosen = dnd::groundInfo(s.ground).key;
+    c.aspect = static_cast<float>(kSampleW) / kSampleH;
+    return c;
+}
+
 void chooseGround(State& s, dnd::Ground ground) {
     s.ground = ground;
-    // One that's there already keeps its place, so nothing moves under the mouse.
-    if (std::find(s.recent.begin(), s.recent.end(), ground) != s.recent.end()) return;
-    s.recent.pop_back();
-    s.recent.insert(s.recent.begin(), ground);
+    used(groundCatalog(s), dnd::groundInfo(ground).key);
 }
 
 Texture sampleTexture(State& s, dnd::PaintLook look, bool above, bool wait) {
@@ -380,8 +336,11 @@ void drawPanel(State& s) {
         ui::WrapText(p.textMuted, "Hold Shift while closing it to cut a lake or a bay instead. Ctrl+Z takes back the "
                                   "last part, and Esc all of it.");
         break;
-    case Tool::Terrain:
+    case Tool::Terrain: {
+        const Catalog c = groundCatalog(s);
         ui::SectionLabel("Terrain");
+        if (drawChosen(c, c.chosen)) openCatalog(s);
+        ImGui::Spacing();
         slider("Brush size", "##size", &s.groundSize, 8, 600, "%.0f px", ImGuiSliderFlags_Logarithmic);
         ui::Tooltip("[ and ] make the brush smaller and larger");
         slider("Soft edge", "##soft", &s.softness, 0, 1, "%.2f");
@@ -393,8 +352,9 @@ void drawPanel(State& s) {
         ImGui::SameLine();
         ui::HelpMarker("Shift erases back to plain ground, and Alt+click picks the terrain under the mouse. Right-drag "
                        "moves the map.");
-        drawTerrains(s);
+        if (const std::string key = drawPicks(c); !key.empty()) chooseGround(s, groundOf(key));
         break;
+    }
     case Tool::Paths:
     case Tool::Streets: drawPathPanel(s); break;
     case Tool::Buildings: drawBuildingPanel(s); break;

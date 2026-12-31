@@ -66,6 +66,7 @@ std::vector<Key> keysNow(const State& s) {
     case Tool::Terrain:
         out.push_back({"Shift", s.tool == Tool::Land ? "Back to sea" : "Erase"});
         out.push_back({"[  ]", "Brush size"});
+        if (s.tool == Tool::Terrain) out.push_back({"F", "All terrains"});
         out.push_back({"Alt+click", "Pick the terrain there"});
         break;
     case Tool::Outline:

@@ -12,7 +12,7 @@ pages: worldmaps
 later, in the map's settings. Then work through the tools on the left, in any order:
 
 1. **Land:** drag to raise land from the sea. Hold **Shift** to turn it back into sea. *Outline* draws a coast instead.
-2. **Terrain:** paint forests, deserts, hills and more.
+2. **Terrain:** paint forests, deserts, hills and more. Click the large picture, or press **F**, for all of them.
 3. **Paths:** rivers, roads, borders and regions.
 4. **Stamps:** mountains, trees, towns, ships and other pictures. Scatter many, or place them one at a time. Your own PNG
    pictures work too.
@@ -23,6 +23,9 @@ The mouse wheel zooms. **Ctrl+Z** undoes.
 An open map fills the window: the tools are at the left edge, and their options beside them. **Maps** at the top left goes
 back to your other maps and the rest of the app. **Ctrl+K** goes straight to another page, and the map is still open when
 you return. The keys of the tool you're using are under the map. The keyboard button hides them.
+
+In the catalog of terrains, choose a group at the left or type a name, and click a picture. The star on a picture keeps it
+under *Favorites*. Those and the ones you used last are also in the tool's options, on every map.
 
 The sliders button at the top has the map's own settings: its look, coastline, border and scale.
 

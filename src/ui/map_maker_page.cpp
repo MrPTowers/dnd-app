@@ -413,8 +413,13 @@ void drawHeader(State& s) {
 
 void drawEditor(State& s, ToolContext& ctx) {
     s.lastFrame = ImGui::GetFrameCount();
-    drawHeader(s);
     Editor& e = s.ed;
+    if (s.catalog && s.tool == Tool::Terrain) {
+        if (const std::string key = drawCatalog(s, groundCatalog(s)); !key.empty()) chooseGround(s, groundOf(key));
+        return;
+    }
+    s.catalog = false;
+    drawHeader(s);
     if (!e.open()) return;
     const float gap = ImGui::GetStyle().ItemSpacing.x, tools = ImGui::GetFrameHeight() * 1.3f;
     const float panel = ImGui::GetFontSize() * 17;
@@ -478,6 +483,7 @@ void drawEditor(State& s, ToolContext& ctx) {
         if (labelKeys(s)) s.escFrame = ImGui::GetFrameCount();
         if (s.escFrame == ImGui::GetFrameCount()) return;
     }
+    if (s.tool == Tool::Terrain && ImGui::IsKeyPressed(ImGuiKey_F, false) && !io.KeyCtrl) openCatalog(s);
     float& size = s.tool == Tool::Land ? s.landSize : s.groundSize;
     if (ImGui::IsKeyPressed(ImGuiKey_LeftBracket)) size = std::max(8.0f, size / 1.15f);
     if (ImGui::IsKeyPressed(ImGuiKey_RightBracket)) size = std::min(600.0f, size * 1.15f);
@@ -529,6 +535,7 @@ void DrawMapMaker(ToolContext& ctx) {
                 s.stampId = s.tool == mm::Tool::Buildings ? "cityinn"
                             : s.tool == mm::Tool::Lights  ? "cityglobe"
                                                           : "mountain";
+            if (s.toolRequest.find("+catalog") != std::string::npos) mm::openCatalog(s);
             if (s.toolRequest.find("+hand") != std::string::npos) s.lightHand = true;
             if (s.toolRequest.find("+rows") != std::string::npos) mm::chooseBuild(s, mm::State::Build::Rows);
             if (s.toolRequest.find("+blocks") != std::string::npos) mm::chooseBuild(s, mm::State::Build::Blocks);
@@ -595,6 +602,7 @@ bool MapMakerTookEsc() { return mm::state().escFrame == ImGui::GetFrameCount(); 
 
 bool MapMakerUndo() {
     if (!mm::showing()) return false;
+    if (mm::state().catalog) return true; // it's over the map
     if (!mm::undoStep(mm::state())) Toast("Nothing to undo", ToastKind::Info);
     return true;
 }

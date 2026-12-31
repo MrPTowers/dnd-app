@@ -7,10 +7,12 @@
 // Paths and regions (#262), and the streets of city maps (#263): map_maker_paths.cpp and map_maker_path_panel.cpp.
 // Their buildings: map_maker_buildings.cpp and map_maker_building_panel.cpp; their names, numbers and the list of them:
 // map_maker_names.cpp. The towns of world maps and their city maps: map_maker_city.cpp; maps of a part of a city:
-// map_maker_parts.cpp. Its lights: map_maker_lights.cpp.
+// map_maker_parts.cpp. Its lights: map_maker_lights.cpp. The full-window catalog to choose from: map_maker_catalog.cpp;
+// the keys under the map: map_maker_keys.cpp.
 
 #include "core/city_scale.h"
 #include "core/map_part.h"
+#include "core/settings.h"
 #include "core/stamp_pictures.h"
 #include "core/storage.h"
 #include "core/town_rows.h"
@@ -171,8 +173,10 @@ struct State {
     float landSize = 90, groundSize = 90, softness = 0.6f, strength = 1;
     bool vary = false;
     dnd::Ground ground = dnd::Ground::Forest;
-    std::vector<dnd::Ground> recent = {dnd::Ground::Forest, dnd::Ground::Hills, dnd::Ground::Rock}; // always three
-    std::string search;
+    // The catalog over the whole window (map_maker_catalog.cpp).
+    bool catalog = false, catalogTop = false; // it's open; scroll to the top
+    int catalogFrame = -10;                   // when it was last drawn
+    std::string catalogGroup = "Everything", catalogSearch;
     Texture samples[4]; // a tile of every terrain, painted and in ink, then both seen from above
     std::future<std::vector<std::vector<std::uint8_t>>> drawing[4];
 
@@ -418,12 +422,36 @@ bool undoStep(State& s);
 bool redoStep(State& s);
 
 void chooseGround(State& s, dnd::Ground ground); // and lists it under Recent
-void drawTools(State& s);                        // map_maker_panel.cpp
+
+// Something to choose from in pictures (#544), each with a key of its own.
+struct CatalogGroup {
+    const char* name;
+    std::vector<std::string> keys;
+};
+struct Catalog {
+    const char *title, *hint, *none,
+        *all; // "Terrain", "Search terrains...", "No terrain by that name.", "All terrains"
+    std::vector<CatalogGroup> groups;
+    std::function<std::string(const std::string&)> nameOf;
+    std::function<void(const std::string&, const ImVec2&, const ImVec2&)> draw; // the picture, in a box
+    std::string dnd::Settings::*recent, dnd::Settings::*favorites;
+    std::string chosen;
+    float aspect = 1, tile = 13; // its pictures' shape, and how wide they are at least, in letters
+};
+inline constexpr std::size_t kRecentShown = 6, kRecentKept = 18; // in the options, and in the catalog
+void openCatalog(State& s);
+std::string drawCatalog(State& s, const Catalog& c);       // the key that was clicked, or ""
+std::string drawPicks(const Catalog& c);                   // the recent ones and the favorites, in the options
+bool drawChosen(const Catalog& c, const std::string& key); // a large picture; true when it's clicked
+void used(const Catalog& c, const std::string& key);       // it goes under Recent
+Catalog groundCatalog(State& s);
+void drawTools(State& s); // map_maker_panel.cpp
 void drawPanel(State& s);
 // The value stands beside the label, where the slider's grab never covers it. Ctrl+click still types one.
 bool slider(const char* label, const char* id, float* v, float lo, float hi, const char* format,
             ImGuiSliderFlags flags = 0);
 Texture sampleTexture(State& s, dnd::PaintLook look, bool above, bool wait);
 ImVec2 sampleUv(dnd::Ground ground, bool end);
+dnd::Ground groundOf(const std::string& key);
 
 } // namespace MyApp::mm

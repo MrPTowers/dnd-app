@@ -4,6 +4,10 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 2.0.0-rc.2 - unreleased
 
+- **A catalog of terrains (#544).** Click the large picture in the Terrain options, or press F, and every terrain shows in large pictures over the whole window.
+  - Groups with their counts are on the left, and the search is on top. Enter picks the first match. Clicking a picture picks it and returns to the map.
+  - The star on a picture makes it a favorite. Favorites and the last ones you used are also in the options, in place of the long list that was there.
+  - They're the same for all maps on this computer, and they go along when you move a campaign with its settings.
 - **The map maker fills the window (#543).** Open a world or city map, and the sidebar and page title make room for it.
   - The tools are at the left edge with their options beside them. The map gets everything else.
   - A slim bar on top has the way back, undo and redo, the map's settings, help and Publish. The published map's note opens from the map's settings now.
