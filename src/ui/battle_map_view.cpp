@@ -1705,6 +1705,7 @@ void ShowWorldMapsTab() { mapsTabRequest() = 1; }
 void RequestMapsOpen(const std::string& name, const std::string& tool) {
     MapViewState& s = prepState();
     RequestPage("maps");
+    MapMakerLeave();
     mapsTabRequest() = 0;
     if (name == "generate") {
         s.genAsk = true;
@@ -2427,7 +2428,7 @@ void DrawMapsPage(ToolContext& ctx) {
         ImGui::EndTabItem();
     }
     if (ui::TabItem(ICON_FA_EARTH_AMERICAS, "World maps", "world", iconsOnly, flags(1))) { // #260
-        DrawMapMaker(ctx);
+        if (wanted != 0) DrawMapMaker(ctx); // else the other tab is about to show
         worldMapsFrame() = ImGui::GetFrameCount();
         ImGui::EndTabItem();
     }

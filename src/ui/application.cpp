@@ -422,6 +422,7 @@ std::string& pendingPage() {
 // Settings isn't a workspace tab, so it always leaves the workspace.
 void goTo(AppState& app, const char* id) {
     LeaveSetup();
+    if (std::strcmp(id, "maps") != 0) MapMakerLeave();
     // Quick Tools in workspace mode: the tool from its last tab.
     if (app.workspace && !std::strcmp(id, "quicktools")) id = settings().quickToolsTab.c_str();
     const Page* target = findPage(id);
@@ -465,6 +466,7 @@ void setTheme(AppState& app, const std::string& theme) {
 // The app page whose help the ? button and F1 open.
 std::string helpTopic(const AppState& app) {
     if (SetupOpen()) return SetupHelpTopic();
+    if (MapMakerFills()) return "worldmaps";
     if (app.workspace) return "workspace";
     if (app.current == "maps" && WorldMapsShown()) return "worldmaps";
     return app.current == "quicktools" ? settings().quickToolsTab : app.current;
@@ -783,15 +785,18 @@ void RenderUI() {
 
     if (TakeTourHome()) {
         LeaveSetup();
+        MapMakerLeave();
         app.workspace = false;
         app.current = "home";
     }
 
+    if (static bool was = app.workspace; std::exchange(was, app.workspace) != app.workspace) MapMakerLeave();
+
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     if (static bool first = true; std::exchange(first, false)) OpenSetupOnFirstStart();
     const bool setup = SetupOpen();
-    const bool fills = setup || MapMakerFills(); // the map editor hides the sidebar and the status bar (#260)
-    const float statusHeight = fills ? 0.0f : ImGui::GetFontSize() + 8.0f;
+    const bool fills = setup || MapMakerFills(); // an open map hides the sidebar and the page title (#260, #543)
+    const float statusHeight = setup ? 0.0f : ImGui::GetFontSize() + 8.0f;
     const float sidebarWidth = fills ? 0.0f : ImGui::GetFontSize() * (SidebarCollapsed() ? 3.6f : 13.0f);
     const bool customFrame = CustomFrameActive() && !IsFullscreen();
     const float titleHeight = customFrame ? std::round(ImGui::GetFontSize() * 2.0f) : 0.0f;
@@ -813,7 +818,7 @@ void RenderUI() {
         DrawSetupWindow(mainPos, mainSize);
     else
         DrawMainArea(app, ctx, mainPos, mainSize);
-    if (!fills) {
+    if (!setup) {
         ImGui::SetNextWindowViewport(vp->ID);
         DrawStatusBar(ImVec2(origin.x, origin.y + full.y - statusHeight), ImVec2(full.x, statusHeight));
     }

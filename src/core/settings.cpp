@@ -44,6 +44,7 @@ void Settings::readFrom(const Config& cfg) {
     colorblind = toBool(cfg.get("colorblind"), colorblind);
     viewports = toBool(cfg.get("viewports"), viewports);
     sidebarCollapsed = toBool(cfg.get("sidebar_collapsed"), sidebarCollapsed);
+    mapKeys = toBool(cfg.get("map_keys"), mapKeys);
     allWorlds = toBool(cfg.get("all_worlds"), allWorlds);
     windowX = toInt(cfg.get("window_x"), windowX);
     windowY = toInt(cfg.get("window_y"), windowY);
@@ -101,6 +102,7 @@ void Settings::writeTo(Config& cfg) const {
     cfg.set("colorblind", colorblind ? "1" : "0");
     cfg.set("viewports", viewports ? "1" : "0");
     cfg.set("sidebar_collapsed", sidebarCollapsed ? "1" : "0");
+    cfg.set("map_keys", mapKeys ? "1" : "0");
     cfg.set("all_worlds", allWorlds ? "1" : "0");
     cfg.set("window_x", std::to_string(windowX));
     cfg.set("window_y", std::to_string(windowY));

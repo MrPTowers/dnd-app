@@ -1,6 +1,7 @@
 // The World maps tab of the Maps page (#260): the start screen with every map, the dialogs, and the editor's frame.
 
 #include "core/text.h"
+#include "ui/app_state.h"
 #include "ui/campaign_store.h"
 #include "ui/help_panel.h"
 #include "ui/map_maker_internal.h"
@@ -13,6 +14,7 @@
 #include "ui/world_settings.h"
 
 #include <IconsFontAwesome6.h>
+#include <imgui_internal.h> // the window it is on
 #include <misc/cpp/imgui_stdlib.h>
 
 #include <algorithm>
@@ -342,7 +344,7 @@ void drawStart(State& s) {
     }
 }
 
-void drawHeader(State& s, ToolContext& ctx) {
+void drawHeader(State& s) {
     Editor& e = s.ed;
     const Palette& p = palette();
     ImGui::BeginDisabled(e.publishing.valid() && !e.map.looks.empty());
@@ -351,7 +353,6 @@ void drawHeader(State& s, ToolContext& ctx) {
     ImGui::EndDisabled();
     if (e.publishing.valid() && !e.map.looks.empty()) ui::Tooltip("Once all its pictures are drawn");
     if (back) {
-        s.full = false;
         closeMap(s);
         return;
     }
@@ -383,30 +384,36 @@ void drawHeader(State& s, ToolContext& ctx) {
         ImGui::TextColored(p.textMuted, "%s", status);
         ImGui::SameLine();
     }
-    ImGui::BeginDisabled(e.map.image.empty());
-    if (ui::IconButton(ICON_FA_BOOK_OPEN, "Open the published map's note")) {
-        s.full = false;
-        OpenNoteInBrowser(ctx, e.map.note);
+    if (ui::IconButton(ICON_FA_SLIDERS, "Map settings: look, coastline, blending, scale, border",
+                       s.tool == Tool::Settings)) {
+        if (s.tool == Tool::Settings)
+            chooseTool(s, s.before);
+        else {
+            s.before = s.tool;
+            chooseTool(s, Tool::Settings);
+        }
     }
-    ImGui::EndDisabled();
     ImGui::SameLine();
+    if (ui::IconButton(ICON_FA_CIRCLE_QUESTION, "Help", HelpOpen())) ToggleHelpFor("worldmaps");
+    ImGui::SameLine();
+    if (!s.full || s.fromPanel) { // in the workspace, or in a window of its own
+        if (ui::IconButton(s.full ? ICON_FA_DOWN_LEFT_AND_UP_RIGHT_TO_CENTER
+                                  : ICON_FA_UP_RIGHT_AND_DOWN_LEFT_FROM_CENTER,
+                           s.full ? "Back to its panel (Esc)" : "Fill the window", s.full))
+            s.full = s.fromPanel = !s.full;
+        ImGui::SameLine();
+    }
     ImGui::BeginDisabled(e.publishing.valid());
     if (ui::PrimaryButton(ICON_FA_UPLOAD "  Publish")) isCity(s) ? askLooks(s) : publish(s);
     ImGui::EndDisabled();
     ui::Tooltip("Writes the finished picture and its note to the vault, for the World page, the route window and "
                 "Obsidian. Until then they keep the last published version.");
-    ImGui::SameLine();
-    if (ui::IconButton(ICON_FA_CIRCLE_QUESTION, "Help", HelpOpen())) ToggleHelpFor("worldmaps");
-    ImGui::SameLine();
-    if (ui::IconButton(s.full ? ICON_FA_DOWN_LEFT_AND_UP_RIGHT_TO_CENTER : ICON_FA_UP_RIGHT_AND_DOWN_LEFT_FROM_CENTER,
-                       s.full ? "Back to the page (Esc)" : "Fill the window", s.full))
-        s.full = !s.full;
     ui::EndRightAligned();
 }
 
 void drawEditor(State& s, ToolContext& ctx) {
     s.lastFrame = ImGui::GetFrameCount();
-    drawHeader(s, ctx);
+    drawHeader(s);
     Editor& e = s.ed;
     if (!e.open()) return;
     const float gap = ImGui::GetStyle().ItemSpacing.x, tools = ImGui::GetFrameHeight() * 1.3f;
@@ -417,20 +424,23 @@ void drawEditor(State& s, ToolContext& ctx) {
     drawTools(s);
     ImGui::EndChild();
     ImGui::SameLine();
-    drawCanvas(s, ImVec2(std::max(ImGui::GetFontSize() * 10, room.x - tools - panel - gap * 2), height));
-    ImGui::SameLine();
-    ImGui::BeginChild("##options", ImVec2(0, height), ImGuiChildFlags_Borders);
+    ImGui::BeginChild("##options", ImVec2(panel, height), ImGuiChildFlags_Borders);
     drawPanel(s);
     ImGui::EndChild();
-    if (const std::string name = std::exchange(s.openBattle, ""); !name.empty()) {
-        s.full = false;
-        RequestMapsOpen(name);
-    }
+    ImGui::SameLine();
+    const float wide = std::max(ImGui::GetFontSize() * 10, room.x - tools - panel - gap * 2);
+    ImGui::BeginGroup();
+    const bool keys = settings().mapKeys;
+    const float bar = keys ? keyBarHeight() : 0, between = keys ? ImGui::GetStyle().ItemSpacing.y : 0;
+    drawCanvas(s, ImVec2(wide, height - bar - between));
+    if (keys) drawKeyBar(s, wide);
+    ImGui::EndGroup();
+    if (const std::string name = std::exchange(s.openBattle, ""); !name.empty()) RequestMapsOpen(name);
+    if (std::exchange(s.openPublished, false)) OpenNoteInBrowser(ctx, e.map.note);
     if (const std::string title = std::exchange(s.openNote, ""); !title.empty()) {
-        if (const auto* note = noteCalled(s, title)) {
-            s.full = false;
+        if (const auto* note = noteCalled(s, title))
             OpenNoteInBrowser(ctx, note->path);
-        } else
+        else
             Toast("There's no note called " + title, ToastKind::Error);
     }
     if (const std::string city = std::exchange(s.openCity, ""); !city.empty()) {
@@ -480,8 +490,8 @@ void drawEditor(State& s, ToolContext& ctx) {
         } else if (s.tool == Tool::Parts && e.part) {
             e.part.reset();
             s.escFrame = ImGui::GetFrameCount();
-        } else if (s.full) {
-            s.full = false;
+        } else if (s.full && s.fromPanel) {
+            s.full = s.fromPanel = false;
             s.escFrame = ImGui::GetFrameCount();
         }
     }
@@ -515,7 +525,6 @@ void DrawMapMaker(ToolContext& ctx) {
                                                  "stamps", "labels",  "guide",   "settings", "parts",   "lights"};
             for (int i = 0; i < 12; ++i)
                 if (s.toolRequest.rfind(kNames[i], 0) == 0) s.tool = static_cast<mm::Tool>(i);
-            s.full = s.toolRequest.find("+full") != std::string::npos;
             if (s.toolRequest.find("+place") != std::string::npos)
                 s.stampId = s.tool == mm::Tool::Buildings ? "cityinn"
                             : s.tool == mm::Tool::Lights  ? "cityglobe"
@@ -541,7 +550,14 @@ void DrawMapMaker(ToolContext& ctx) {
             if (s.toolRequest.find("+looks") != std::string::npos) mm::askLooks(s);
         }
     }
-    if (s.ed.open())
+    // On its page an open map takes the window from the next frame on (#543). In the workspace and in a window of its
+    // own it stays where it is.
+    const bool onPage = ImGui::GetCurrentWindow()->RootWindow == ImGui::FindWindowByName("##main");
+    if (s.ed.open() && onPage && !s.full) {
+        s.full = true;
+        s.fromPanel = false;
+        s.lastFrame = ImGui::GetFrameCount();
+    } else if (s.ed.open())
         mm::drawEditor(s, ctx);
     else
         mm::drawStart(s);
@@ -564,7 +580,7 @@ void MapMakerTick() {
         s.listDirty = true;
     }
     if (vaultStore().ready()) mm::tickFiles(s), mm::tickCityScale(s);
-    if (!mm::showing()) s.full = false; // another page
+    if (!mm::showing()) MapMakerLeave(); // another page
 }
 
 void MapMakerSave() { mm::saveNow(mm::state()); }
@@ -572,6 +588,8 @@ void MapMakerSave() { mm::saveNow(mm::state()); }
 void MapMakerClose() { mm::closeMap(mm::state()); }
 
 bool MapMakerFills() { return mm::state().full && mm::state().ed.open(); }
+
+void MapMakerLeave() { mm::state().full = mm::state().fromPanel = false; }
 
 bool MapMakerTookEsc() { return mm::state().escFrame == ImGui::GetFrameCount(); }
 

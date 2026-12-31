@@ -4,6 +4,13 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 2.0.0-rc.2 - unreleased
 
+- **The map maker fills the window (#543).** Open a world or city map, and the sidebar and page title make room for it.
+  - The tools are at the left edge with their options beside them. The map gets everything else.
+  - A slim bar on top has the way back, undo and redo, the map's settings, help and Publish. The published map's note opens from the map's settings now.
+  - The current tool's keys are listed under the map. The keyboard button hides them.
+  - Ctrl+K and the other shortcuts take you to another page, and the map is still open when you come back.
+  - "This terrain goes on the sea" shows at the top of the map now, out of the way of the options.
+  - In the workspace, or in a window of its own, a map stays in its panel until you press "Fill the window".
 - **New sliders everywhere (#542).** Every slider in the app is a thin line with a round handle now, with its name and number above it.
   - Click the number to type one. Drag, click on the line, or use the arrow keys as before.
   - In a row of buttons, such as the zoom of a battle map or the music volume, they fit the row's height.

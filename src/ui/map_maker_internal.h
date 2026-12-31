@@ -227,9 +227,11 @@ struct State {
 
     bool lightHand = false; // the Lights tool places single ones
 
-    bool full = false;   // the editor fills the window
-    int escFrame = -1;   // when Esc was last for the editor
-    int lastFrame = -10; // when the editor was last drawn
+    bool full = false;        // the editor fills the window: always on the Maps page (#543)
+    bool fromPanel = false;   // it went there from the workspace or a window of its own, and can go back
+    Tool before = Tool::Land; // the one the map settings go back to
+    int escFrame = -1;        // when Esc was last for the editor
+    int lastFrame = -10;      // when the editor was last drawn
     FilePicker guidePicker, exportPicker;
 
     // Dialogs.
@@ -253,6 +255,7 @@ struct State {
     std::string openRequest, toolRequest; // --show, by name
     std::string openBattle;               // a battle map of the campaign's, by its name
     std::string openNote;                 // to open this frame, by its title
+    bool openPublished = false;           // the published map's own note
     std::string openCity;                 // the same for another map, by its file
 };
 State& state();
@@ -298,6 +301,10 @@ inline bool isCity(const State& s) { return s.ed.map.paint.townUnit > 0; }
 inline bool isLines(Tool t) { return t == Tool::Paths || t == Tool::Streets; }
 inline constexpr const char* kCityUnits[] = {"ft", "m"};
 void chooseTool(State& s, Tool tool);
+
+// The keys of the tool at hand, under the map (map_maker_keys.cpp).
+float keyBarHeight();
+void drawKeyBar(const State& s, float width);
 
 // The painter and the picture (map_maker_canvas.cpp).
 void startPicture(Editor& e);

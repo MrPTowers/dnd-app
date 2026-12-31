@@ -82,7 +82,8 @@ void endStroke(Editor& e) {
     if (e.undo.end(e.map.paint)) touch(e);
 }
 
-void paintWithMouse(State& s, const View& v, bool hovered, bool painting) {
+// What to tell when the terrain doesn't go where the mouse is, else null.
+const char* paintWithMouse(State& s, const View& v, bool hovered, bool painting) {
     Editor& e = s.ed;
     const ImGuiIO& io = ImGui::GetIO();
     const double x = v.x(io.MousePos.x), y = v.y(io.MousePos.y);
@@ -105,7 +106,7 @@ void paintWithMouse(State& s, const View& v, bool hovered, bool painting) {
     } else {
         endStroke(e);
     }
-    if (!hovered && !painting) return;
+    if (!hovered && !painting) return nullptr;
     // The brush: its edge, and how far in it's at full strength.
     const bool idle = s.tool == Tool::Terrain && !io.KeyShift && !reaches(s, x, y);
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -117,9 +118,9 @@ void paintWithMouse(State& s, const View& v, bool hovered, bool painting) {
     dl->AddCircle(io.MousePos, r + 1, color, 0, 1.5f);
     if (s.tool == Tool::Terrain && !idle && s.softness > 0.05f)
         dl->AddCircle(io.MousePos, r * (1 - s.softness), (color & 0x00ffffff) | 0x50000000, 0, 1.0f);
-    if (idle && hovered && !painting)
-        ui::ShowTooltip(dnd::groundInfo(s.ground).sea ? "This terrain goes on the sea"
-                                                      : "This terrain goes on land: paint land first");
+    if (!idle || !hovered || painting) return nullptr;
+    return dnd::groundInfo(s.ground).sea ? "This terrain goes on the sea"
+                                         : "This terrain goes on land: paint land first";
 }
 
 void closeOutline(State& s, bool sea) {
@@ -365,6 +366,7 @@ void drawCanvas(State& s, const ImVec2& size) {
 
     const bool pressed = ImGui::IsItemClicked(ImGuiMouseButton_Left) && !space;
     const bool working = left && !panning;
+    const char* hint = nullptr;
     if (io.KeyAlt && (s.tool == Tool::Land || s.tool == Tool::Terrain) && !e.stroke) { // pick what's under the mouse
         if (hovered) {
             const double x = v.x(io.MousePos.x), y = v.y(io.MousePos.y);
@@ -378,7 +380,7 @@ void drawCanvas(State& s, const ImVec2& size) {
     } else {
         drawGuide(s, v, hovered, pressed, working);
         if (s.tool == Tool::Land || s.tool == Tool::Terrain)
-            paintWithMouse(s, v, hovered && !(active && panning), working);
+            hint = paintWithMouse(s, v, hovered && !(active && panning), working);
         else
             endStroke(e);
         if (s.tool == Tool::Outline) outlineWithMouse(s, v, hovered, pressed, working);
@@ -406,6 +408,14 @@ void drawCanvas(State& s, const ImVec2& size) {
             letGoLine(e);
             if (s.tool != Tool::Buildings) letGoDraft(e);
         }
+    }
+    if (hint) { // at the top of the map, out of the way of what's under the mouse (#543)
+        const ImVec2 text = ImGui::CalcTextSize(hint);
+        const float pad = Px(ds::kSpace2), w = std::min(text.x + pad * 2, size.x - pad * 2);
+        const ImVec2 a(std::round(centre.x - w / 2), origin.y + pad), b(a.x + w, a.y + text.y + pad);
+        dl->AddRectFilled(a, b, ImGui::GetColorU32(p.surfaceRaised), Px(ds::kRadiusMd));
+        dl->AddRect(a, b, ImGui::GetColorU32(p.borderStrong), Px(ds::kRadiusMd));
+        ui::DrawFittedText(dl, ImVec2(a.x + pad, a.y + pad / 2), b.x - pad + 1, ImGui::GetColorU32(p.text), hint);
     }
     dl->PopClipRect();
 }

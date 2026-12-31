@@ -15,6 +15,7 @@ struct Settings {
     bool colorblind = false; // the colorblind-safe palette on top of the theme (#410)
     bool viewports = true;   // allow tools to be dragged out as OS windows
     bool sidebarCollapsed = false;
+    bool mapKeys = true;    // the map maker shows its keys under the map (#543)
     bool allWorlds = false; // lists show every world of the vault, not only the open campaign's (#528)
 
     int windowX = -1, windowY = -1; // -1 = let the OS decide

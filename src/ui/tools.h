@@ -363,6 +363,7 @@ void MapMakerSave();     // now, when the app closes
 void MapMakerClose();    // saved and closed: files are about to move
 bool WorldMapsShown();   // the Maps page shows its World maps tab, or the editor
 bool MapMakerFills();    // the editor takes the whole window
+void MapMakerLeave();    // another page: the window is the app's again, and the map stays open
 bool MapMakerUndo();     // Ctrl+Z while the editor shows; false when it doesn't
 bool MapMakerTookEsc();  // this frame's Esc was for the editor
 void ShowWorldMapsTab(); // on the Maps page, the next time it's drawn

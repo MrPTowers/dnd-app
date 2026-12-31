@@ -9,7 +9,7 @@ pages: worldmaps
 ## Start one
 
 **New map** asks for a world or a city, a size and a look: *Painted* or *Ink on parchment*. The look can be changed
-later. Then work through the tools on the left, in any order:
+later, in the map's settings. Then work through the tools on the left, in any order:
 
 1. **Land:** drag to raise land from the sea. Hold **Shift** to turn it back into sea. *Outline* draws a coast instead.
 2. **Terrain:** paint forests, deserts, hills and more.
@@ -19,6 +19,12 @@ later. Then work through the tools on the left, in any order:
 5. **Labels:** names that can curve and follow the land.
 
 The mouse wheel zooms. **Ctrl+Z** undoes.
+
+An open map fills the window: the tools are at the left edge, and their options beside them. **Maps** at the top left goes
+back to your other maps and the rest of the app. **Ctrl+K** goes straight to another page, and the map is still open when
+you return. The keys of the tool you're using are under the map. The keyboard button hides them.
+
+The sliders button at the top has the map's own settings: its look, coastline, border and scale.
 
 ## City maps
 

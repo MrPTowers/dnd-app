@@ -355,6 +355,7 @@ if(DND_BUILD_APP)
     src/ui/map_maker_labels.cpp
         src/ui/map_maker_panel.cpp
     src/ui/map_maker_path_panel.cpp
+    src/ui/map_maker_keys.cpp
     src/ui/map_maker_parts.cpp
     src/ui/map_maker_lights.cpp
     src/ui/map_maker_paths.cpp

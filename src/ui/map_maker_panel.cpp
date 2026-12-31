@@ -1,6 +1,7 @@
 // The map maker's tools on the left and the chosen tool's options on the right, with the terrains (#260).
 
 #include "core/text.h"
+#include "ui/app_state.h"
 #include "ui/application.h"
 #include "ui/map_maker_internal.h"
 #include "ui/theme.h"
@@ -240,6 +241,10 @@ void drawSettings(State& s) {
     char size[64];
     std::snprintf(size, sizeof(size), "%d x %d pixels", m.width, m.height);
     ImGui::TextColored(p.textMuted, "%s", size);
+    ImGui::BeginDisabled(e.map.image.empty());
+    if (ui::Button(ICON_FA_BOOK_OPEN "  Open its note")) s.openPublished = true;
+    ImGui::EndDisabled();
+    ui::Tooltip(e.map.image.empty() ? "Publish the map first" : "The note of the published map");
     ImGui::BeginDisabled(e.exporting.valid());
     if (ui::Button(ICON_FA_FILE_EXPORT "  Save as a PNG...")) {
         if (FilePicker::available())
@@ -324,8 +329,12 @@ void drawTools(State& s) {
         {Tool::Labels, ICON_FA_FONT, "Labels: names on the map"},
         {Tool::Guide, ICON_FA_IMAGE, "Guide: a picture to trace over"},
         {Tool::Parts, ICON_FA_CROP_SIMPLE, "District maps: a larger map of a part of the city"},
-        {Tool::Settings, ICON_FA_SLIDERS, "Map settings: look, coastline, blending, scale, border"},
     };
+    // Closer together in a low window, so that all of them fit.
+    const float button = ImGui::GetFrameHeight(), count = isCity(s) ? 15 : 11;
+    const float gap = std::floor((ImGui::GetWindowHeight() - button * count - Px(2)) / (count + 3));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x,
+                                                          std::clamp(gap, 1.0f, ImGui::GetStyle().ItemSpacing.y)));
     for (const auto& t : kTools) {
         if ((t.tool == Tool::Streets || t.tool == Tool::Buildings || t.tool == Tool::Lights || t.tool == Tool::Parts) &&
             !isCity(s))
@@ -345,6 +354,11 @@ void drawTools(State& s) {
         s.ed.zoom = 1;
         s.ed.pan = {0, 0};
     }
+    if (ui::IconButton(ICON_FA_KEYBOARD, "Show the keys under the map", settings().mapKeys)) {
+        settings().mapKeys = !settings().mapKeys;
+        saveSettings();
+    }
+    ImGui::PopStyleVar();
 }
 
 void drawPanel(State& s) {
