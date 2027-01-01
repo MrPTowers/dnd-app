@@ -25,9 +25,7 @@ bool isChosen(const Editor& e, std::size_t i) {
 }
 
 // Its picture at the wanted size, or meanwhile at whatever size there is.
-const StampTexture* bestTexture(State& s, const dnd::MapStamp& m, double pixels) {
-    const Editor& e = s.ed;
-    dnd::StampKey key = dnd::stampKey(m, e.map.paint.look, e.map.paint.above, e.map.scale, pixels);
+const StampTexture* bestTexture(State& s, dnd::StampKey key) {
     if (const StampTexture* t = stampTexture(s, key, true)) return t;
     const int wanted = key.scale;
     for (const int scale : {4, 2, 1, 8, 16}) {
@@ -42,7 +40,19 @@ const StampTexture* bestTexture(State& s, const dnd::MapStamp& m, double pixels)
 }
 
 void drawOne(State& s, const View& v, dnd::MapStamp m, ImU32 tint = IM_COL32_WHITE) {
-    const StampTexture* t = bestTexture(s, m, m.size * static_cast<double>(v.k));
+    const dnd::WorldMapFile& map = s.ed.map;
+    const double pixels = m.size * static_cast<double>(v.k);
+    const auto alpha = static_cast<ImU32>(std::lround((tint >> IM_COL32_A_SHIFT & 255) * m.opacity));
+    tint = (tint & ~IM_COL32_A_MASK) | alpha << IM_COL32_A_SHIFT;
+    if (const auto key = dnd::shadowKey(m, map.paint.look, map.paint.above, map.scale, pixels))
+        if (const StampTexture* t = bestTexture(s, *key); t && t->texture.valid()) {
+            const auto c = dnd::shadowCorners(dnd::shadowed(m, t->wide, t->tall), dnd::shadowRoom(m), map.paint.above);
+            const auto at = [&](std::size_t i) { return v.at(c[i].first, c[i].second); };
+            ImGui::GetWindowDrawList()->AddImageQuad(ImTextureRef(t->texture.id), at(0), at(1), at(2), at(3),
+                                                     ImVec2(0, 0), ImVec2(1, 0), ImVec2(1, 1), ImVec2(0, 1),
+                                                     IM_COL32(255, 255, 255, alpha));
+        }
+    const StampTexture* t = bestTexture(s, dnd::stampKey(m, map.paint.look, map.paint.above, map.scale, pixels));
     if (!t || !t->texture.valid()) return;
     dnd::fitPicture(m, t->wide, t->tall, t->corner);
     const auto corner = [&](double x, double y) {
@@ -439,6 +449,8 @@ dnd::MapStamp newStamp(State& s, const std::string& id, int variant) {
     m.turn = static_cast<double>(s.stampTurn) * kPi / 180;
     m.flip = s.stampFlip;
     m.layer = s.stampLayer;
+    m.opacity = static_cast<double>(s.stampOpacity);
+    m.shadow = s.stampShadow;
     if (const auto* kind = dnd::findStamp(id)) {
         m.variant = variant % kind->variants;
         const auto it = s.stampColors.find(id);
@@ -625,7 +637,11 @@ void drawStamps(State& s, const View& v, const ImVec2& from, const ImVec2& to) {
     for (const dnd::MapStamp* one : shown) {
         const dnd::MapStamp& m = *one;
         if (dnd::isNumberList(m) || !view.shows(m)) continue;
-        const dnd::StampBox box = dnd::stampBox(m);
+        dnd::StampBox box = dnd::stampBox(m);
+        if (m.shadow >= dnd::MapStamp::Shadow::Soft) { // it may reach where the stamp doesn't
+            const double far = (box.y1 - box.y0) * 1.3 + 20 * m.size;
+            box = {box.x0 - far, box.y0 - far, box.x1 + far, box.y1 + far};
+        }
         const ImVec2 lo = v.at(box.x0, box.y0), hi = v.at(box.x1, box.y1);
         if (hi.x < a.x || hi.y < a.y || lo.x > b.x || lo.y > b.y) continue;
         const auto at = static_cast<std::size_t>(one - e.map.stamps.data());
@@ -637,7 +653,8 @@ void drawStamps(State& s, const View& v, const ImVec2& from, const ImVec2& to) {
         } else
             drawOne(s, v, m);
         if (m.id == "scalebar" || !m.text.empty())
-            drawLetters(s, v, dnd::stampLetters(m, e.map.paint.look, e.map.scale));
+            drawLetters(s, v, dnd::stampLetters(m, e.map.paint.look, e.map.scale),
+                        static_cast<int>(std::lround(m.opacity * 255)));
     }
     for (const std::size_t i : order)
         if (view.shows(e.map.stamps[i]))
@@ -686,6 +703,8 @@ void stampsWithMouse(State& s, const View& v, bool hovered, bool pressed, bool d
                     s.stampFlip = m.flip;
                     s.stampLayer = m.layer;
                 }
+                s.stampOpacity = static_cast<float>(m.opacity);
+                s.stampShadow = m.shadow;
                 e.chosen.clear();
             }
         }

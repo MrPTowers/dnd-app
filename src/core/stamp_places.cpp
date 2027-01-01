@@ -1160,6 +1160,7 @@ Model::Picture Stamp::draw(float scale, bool parchment, std::uint32_t c, int var
     if (dress.lantern) doorLanterns(m, dress.lantern);
     Model::Finish f = finish;
     f.weather = dress.weather;
+    if (dress.bare) f.ground = 0;
     f.light = dress.light;
     f.windows = dress.windows;
     f.parchment = parchment;

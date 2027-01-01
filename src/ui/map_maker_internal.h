@@ -194,6 +194,8 @@ struct State {
     std::map<std::string, std::uint32_t> stampColors; // where it's not the usual one
     float stampSize = 1, stampTurn = 0;
     bool stampFlip = false;
+    float stampOpacity = 1; // of what's placed next, buildings and lights too (#547)
+    dnd::MapStamp::Shadow stampShadow = dnd::MapStamp::Shadow::Usual;
     int stampLayer = dnd::kUsualLayer;
     dnd::ScatterBrush scatterBrush;
     std::uint32_t scatterSeed = 1;

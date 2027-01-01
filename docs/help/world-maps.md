@@ -34,6 +34,9 @@ drawing each time you place it. The arrows on the large picture in the options g
 To scatter stamps, tick the ones to mix and press **Done**. Click one in the mix to take it out. The buildings of a
 neighborhood and the lights along the streets work the same way.
 
+Each stamp, building and light has an *Opacity* and a *Shadow*. *Usual* is the little shade that mountains, trees and
+buildings have at their foot. Choose *None*, a *Soft* one all around, or a *Long* one that falls over the ground.
+
 **Layers** at the right lists what's on the map, from the border on top to the land. The eye hides one while you work, and
 the lock keeps it from changing. Stamps are also listed by their layer number: click a number to select everything on it.
 Publish always draws everything, also what's hidden here. The layers button at the top closes the list. In a small window

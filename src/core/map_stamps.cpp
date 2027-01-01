@@ -42,7 +42,7 @@ bool MapStamp::operator==(const MapStamp& o) const {
            tall == o.tall && midX == o.midX && midY == o.midY && text == o.text && font == o.font &&
            textColor == o.textColor && name == o.name && note == o.note && showName == o.showName &&
            number == o.number && hidden == o.hidden && columns == o.columns && battles == o.battles && city == o.city &&
-           windows == o.windows && lantern == o.lantern;
+           windows == o.windows && lantern == o.lantern && opacity == o.opacity && shadow == o.shadow;
 }
 
 const stamps::Stamp* findStamp(const std::string& id) {
@@ -178,6 +178,30 @@ std::pair<double, double> toMap(const MapStamp& s, double u, double v) {
     const double a = (s.flip ? s.wide / 2 - u : u - s.wide / 2) * s.size, b = (v - s.tall / 2) * s.size;
     const double c = std::cos(s.turn), n = std::sin(s.turn);
     return {s.x + a * c - b * n, s.y + a * n + b * c};
+}
+
+std::array<std::pair<double, double>, 4> shadowCorners(const MapStamp& s, double room, bool above) {
+    std::array<std::pair<double, double>, 4> out = {toMap(s, -room, -room), toMap(s, s.wide + room, -room),
+                                                    toMap(s, s.wide + room, s.tall + room),
+                                                    toMap(s, -room, s.tall + room)};
+    const double unit = s.size;
+    if (s.shadow == MapStamp::Shadow::Soft) { // all around, a little to the lower right
+        for (auto& [x, y] : out) x += 5 * unit, y += 5 * unit;
+        return out;
+    }
+    if (above) {
+        const double far = std::min(14.0, std::min(s.wide, s.tall) * 0.2) * unit;
+        for (auto& [x, y] : out) x += far, y += far * 0.8;
+        return out;
+    }
+    // Laid down on the ground from its foot, away from the light: to the right, and a little up.
+    const StampBox box = solidBox(s);
+    const double foot = s.building() ? s.y : box.y1 - shadeRoom(s.id) * 0.9 * unit - (box.y1 - box.y0) * 0.12;
+    for (auto& [x, y] : out) {
+        const double high = foot - y;
+        x += high * 1.2, y = foot - high * 0.53;
+    }
+    return out;
 }
 
 StampBox stampBox(const MapStamp& s) {

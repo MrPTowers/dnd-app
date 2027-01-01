@@ -272,3 +272,73 @@ TEST(a_whole_map_with_stamps_and_border) {
     CHECK(differs(320, 260) && differs(320, 3) && differs(3, 240) && differs(636, 240) && differs(320, 477));
     CHECK(!differs(320, 60) && !differs(100, 240));
 }
+
+TEST(stamp_opacity_and_shadow_in_file) { // #547
+    WorldMapFile f;
+    f.paint = newWorldPaint(320, 240, 3);
+    f.stamps = {stamp("mountain", 20, 30)};
+    const std::string plain = serializeWorldMap(f);
+    CHECK(plain.find("opacity") == std::string::npos && plain.find("shadow") == std::string::npos);
+    for (const auto shadow : {MapStamp::Shadow::None, MapStamp::Shadow::Soft, MapStamp::Shadow::Long}) {
+        f.stamps[0].shadow = shadow;
+        f.stamps[0].opacity = 0.35;
+        const auto r = parseWorldMap(serializeWorldMap(f));
+        CHECK(r && r->stamps == f.stamps);
+    }
+}
+
+TEST(stamp_opacity_lets_the_map_through) {
+    const StampPicture p = stampPicture(std::vector<std::uint8_t>(20 * 20 * 4, 255), 20, 20, 1);
+    std::vector<std::uint8_t> map(100 * 100 * 4, 0);
+    MapStamp s = stamp("ship", 50, 50);
+    s.opacity = 0.5;
+    placeStamp(map, {0, 0, 100, 100}, 1, s, p);
+    const int seen = map[(50 * 100 + 50) * 4];
+    CHECK(seen > 120 && seen < 136);
+}
+
+TEST(stamp_shadows) {
+    StampPictures pictures(1);
+    MapStamp s = stamp("mountain", 200, 200);
+    const auto usual = stampKey(s, PaintLook::Painted, false, {}, 1);
+    CHECK(!usual.bare && !shadowKey(s, PaintLook::Painted, false, {}, 1));
+    s.shadow = MapStamp::Shadow::None;
+    const auto none = stampKey(s, PaintLook::Painted, false, {}, 1);
+    CHECK(none.bare && none.text() != usual.text() && !shadowKey(s, PaintLook::Painted, false, {}, 1));
+    const auto covered = [](const StampPicture& p) {
+        long sum = 0;
+        for (std::size_t i = 3; i < p.level[0].size(); i += 4) sum += p.level[0][i];
+        return sum;
+    };
+    const auto a = pictures.get(usual), b = pictures.get(none);
+    CHECK(a->w == b->w && a->h == b->h && covered(*b) < covered(*a));
+
+    // A long one falls to the right of the stamp, a soft one stays around it.
+    const auto darkened = [&](MapStamp::Shadow shadow, int x, int y) {
+        s.shadow = shadow;
+        std::vector<std::uint8_t> map(400 * 400 * 4, 255);
+        placeShadow(map, {0, 0, 400, 400}, 1, s, *pictures.get(*shadowKey(s, PaintLook::Painted, false, {}, 1)), false);
+        return map[static_cast<std::size_t>(y * 400 + x) * 4] < 200;
+    };
+    CHECK(darkened(MapStamp::Shadow::Soft, 200, 205) && !darkened(MapStamp::Shadow::Soft, 270, 205));
+    bool right = false, left = false;
+    for (int y = 150; y < 260; ++y)
+        right = right || darkened(MapStamp::Shadow::Long, 262, y),
+        left = left || darkened(MapStamp::Shadow::Long, 138, y);
+    CHECK(right && !left);
+}
+
+TEST(stamp_shadows_at_night) {
+    StampPictures pictures(1);
+    const auto night = [&](MapStamp::Shadow shadow) {
+        WorldPaint m = newWorldPaint(320, 240, 3);
+        m.townUnit = 1;
+        MapStamp s = stamp("cityinn", 150, 130);
+        s.shadow = shadow;
+        measureBuilding(s, false);
+        std::vector<std::uint8_t> map(320 * 240 * 4, 200);
+        drawOverPaint(map, 320, 240, 1, m, {s}, {}, {}, {}, pictures, {Weather::Plain, true, 1});
+        return map;
+    };
+    CHECK(night(MapStamp::Shadow::Long) != night(MapStamp::Shadow::None));
+}

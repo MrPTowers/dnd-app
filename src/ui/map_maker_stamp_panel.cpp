@@ -124,6 +124,31 @@ bool layerSlider(int* layer) {
     return moved;
 }
 
+bool opacitySlider(float* opacity) {
+    float shown = *opacity * 100;
+    const bool moved =
+        slider("Opacity", "##opacity", &shown, static_cast<float>(dnd::kFaintestStamp * 100), 100, "%.0f%%");
+    ui::Tooltip("Lower lets the map show through, and its shadow fades with it");
+    if (moved) *opacity = shown / 100;
+    return moved;
+}
+
+// `shadow`: as in MapStamp::Shadow, -1 when several differ.
+bool shadowChoice(int* shadow) {
+    static const char* const kNames[] = {"Usual", "None", "Soft", "Long"};
+    ImGui::TextColored(palette().textMuted, "Shadow");
+    const bool changed = ui::SegmentedControl("##shadow", kNames, 4, shadow, ImGui::GetContentRegionAvail().x);
+    ui::Tooltip("Usual is a little shade at the foot of mountains, trees and buildings. Flat drawings and your own "
+                "pictures have none");
+    return changed && *shadow >= 0;
+}
+
+void fadeOptions(State& s) { // of what's placed next
+    opacitySlider(&s.stampOpacity);
+    int shadow = static_cast<int>(s.stampShadow);
+    if (shadowChoice(&shadow)) s.stampShadow = static_cast<dnd::MapStamp::Shadow>(shadow);
+}
+
 } // namespace
 
 bool sizeSlider(float* size, const char* tip) {
@@ -151,6 +176,7 @@ void placeOptions(State& s, const Catalog& c) {
         sizeSlider(&s.buildSize, "100% is as large as the map's scale says. [ and ] make it smaller and larger");
         slider("Turn", "##turn", &s.buildTurn, -180, 180, "%.0f°");
         ui::Tooltip("R turns it on, Shift+R back");
+        fadeOptions(s);
         if (s.stampId == "citycanal")
             ui::WrapText(palette().textMuted, "Near a drawn canal the basin goes to its end and the lock onto it, as "
                                               "wide as it is. Hold Alt to stop that.");
@@ -161,6 +187,7 @@ void placeOptions(State& s, const Catalog& c) {
     sizeSlider(&s.stampSize, "[ and ] make it smaller and larger");
     slider("Turn", "##turn", &s.stampTurn, -180, 180, "%.0f°");
     layerSlider(&s.stampLayer);
+    fadeOptions(s);
     ImGui::Checkbox("Flipped", &s.stampFlip);
     ImGui::SameLine();
     ui::HelpMarker("Click on the map to place it, as often as you like. Esc lets go of it, and then clicks select "
@@ -180,6 +207,7 @@ void scatterOptions(State& s) {
     sizeSlider(&s.stampSize);
     if (slider("Vary the size", "##vary", &vary, 0, 80, "%.0f%%")) b.sizeVary = static_cast<double>(vary) / 100;
     layerSlider(&s.stampLayer);
+    fadeOptions(s);
     ui::CheckboxWrapped("Keep to land or sea", &b.keepHome, ImGui::GetFrameHeight());
     ui::Tooltip("Trees, houses and mountains only on land, ships and storms only on the sea");
     ImGui::SameLine();
@@ -308,6 +336,17 @@ void chosenOptions(State& s, const Catalog& c) {
             for (const std::size_t i : e.chosen) e.map.stamps[i].layer = layer;
         }
     });
+    asOneStep(e, [&] {
+        auto opacity = static_cast<float>(first.opacity);
+        if (opacitySlider(&opacity)) {
+            beginChange(e);
+            for (const std::size_t i : e.chosen) e.map.stamps[i].opacity = static_cast<double>(opacity);
+        }
+    });
+    int shadow =
+        all([&](const dnd::MapStamp& m) { return m.shadow == first.shadow; }) ? static_cast<int>(first.shadow) : -1;
+    if (shadowChoice(&shadow))
+        forEachChosen(e, [&](dnd::MapStamp& m) { m.shadow = static_cast<dnd::MapStamp::Shadow>(shadow); });
     if (!all([](const dnd::MapStamp& m) { return !m.own(); }) && e.map.paint.look == dnd::PaintLook::Ink) {
         bool keep = all([](const dnd::MapStamp& m) { return !m.own() || m.ownColors; });
         if (ui::CheckboxWrapped("Keep its own colors", &keep))

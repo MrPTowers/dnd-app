@@ -4,6 +4,12 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 2.0.0-rc.2 - unreleased
 
+- **Opacity and shadows for stamps (#547).** The options of a stamp, a building or a light have both, for the ones you selected and for the next one you place or scatter.
+  - Opacity goes from 5% to 100%. The shadow, and the text on a banner, fade with the stamp.
+  - Shadow is Usual, None, Soft or Long. Usual is how it has always been: a little shade at the foot of mountains, trees and buildings, and none under flat drawings and your own pictures.
+  - Soft and Long work for everything, your own PNGs too. A long shadow falls to the right, away from the light the stamps are drawn in. On a city seen from above it falls to the lower right.
+  - Both are saved with the map. Maps you already have look the same.
+  - Rows and blocks of buildings are placed as usual. Select them to change their opacity or shadow.
 - **Layers (#546).** A list at the right of an open map: border, labels, stamps, paths, regions, terrain and land.
   - The eye hides a layer while you work. The lock keeps it from changing: you can't select, move, paint or delete what's on it. What's hidden can't change either.
   - Stamps are also listed by the layer numbers in use, each with its own eye and lock. Click a number to select everything on it. Buildings and lights count as stamps.

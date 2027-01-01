@@ -16,6 +16,7 @@ struct Dress {
     Model::Finish::Light light = Model::Finish::Light::No;
     float windows = 0.72f;     // the share that's lit
     std::uint32_t lantern = 0; // at its doors, 0 for none
+    bool bare = false;         // without the shade at its foot (#547)
 };
 
 struct Stamp {

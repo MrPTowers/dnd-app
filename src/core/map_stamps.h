@@ -7,6 +7,7 @@
 #include "core/stamps.h"
 #include "core/world_paint.h"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -17,6 +18,7 @@ namespace dnd {
 
 inline constexpr int kLowestLayer = 1, kHighestLayer = 20, kUsualLayer = 10;
 inline constexpr double kSmallestStamp = 0.15, kLargestStamp = 12;
+inline constexpr double kFaintestStamp = 0.05;
 inline constexpr const char* kOwnStamp = "own:"; // then the file's name in the vault's Stamps folder
 
 struct MapStamp {
@@ -41,6 +43,9 @@ struct MapStamp {
     int columns = 1;                  // of a list of the numbers
     std::vector<std::string> battles; // its battle maps, one for each campaign (building_maps.h)
     enum class Windows { AsMap, Dark, Lit } windows = Windows::AsMap; // at night (#264)
+    double opacity = 1;                                               // of it and its shadow (#547)
+    // Usual: the shade a model has at its foot; drawings and the user's pictures have none.
+    enum class Shadow { Usual, None, Soft, Long } shadow = Shadow::Usual;
     std::uint32_t lantern = 0; // not saved: the light at its doors, 0 for none (city_lights.h)
     std::string city;          // of a town on a world map: its city map, picked by hand (MapPlace::city)
 
@@ -78,6 +83,10 @@ std::vector<std::size_t> stampOrder(const std::vector<MapStamp>& all);
 // A place on the map as a place in the stamp's drawing (0 to `wide`, 0 to `tall`), and back.
 std::pair<double, double> toDrawing(const MapStamp& s, double x, double y);
 std::pair<double, double> toMap(const MapStamp& s, double u, double v);
+
+// Where a shadow of its own falls (#547): the corners of its picture on the map, from the top left around. That picture
+// has `room` units around the stamp's, which `s` is as large as. The light is the one the models are drawn in.
+std::array<std::pair<double, double>, 4> shadowCorners(const MapStamp& s, double room, bool above);
 
 struct StampBox {
     double x0 = 0, y0 = 0, x1 = 0, y1 = 0;

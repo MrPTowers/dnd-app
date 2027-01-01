@@ -111,6 +111,11 @@ nlohmann::json stampJson(const MapStamp& s) {
     if (s.showName) j["showName"] = true;
     if (s.number > 0) j["number"] = s.number;
     if (s.hidden) j["hidden"] = true;
+    if (s.opacity < 1) j["opacity"] = round(s.opacity, 100);
+    if (s.shadow != MapStamp::Shadow::Usual)
+        j["shadow"] = s.shadow == MapStamp::Shadow::None   ? "none"
+                      : s.shadow == MapStamp::Shadow::Soft ? "soft"
+                                                           : "long";
     if (s.columns > 1) j["columns"] = s.columns;
     if (s.windows != MapStamp::Windows::AsMap) j["windows"] = s.windows == MapStamp::Windows::Lit ? "lit" : "dark";
     return j;
@@ -140,6 +145,12 @@ MapStamp readStamp(const nlohmann::json& j) {
     s.showName = j.value("showName", false);
     s.number = std::max(0, j.value("number", 0));
     s.hidden = j.value("hidden", false);
+    s.opacity = std::clamp(j.value("opacity", 1.0), kFaintestStamp, 1.0);
+    const std::string shadow = j.value("shadow", "");
+    s.shadow = shadow == "none"   ? MapStamp::Shadow::None
+               : shadow == "soft" ? MapStamp::Shadow::Soft
+               : shadow == "long" ? MapStamp::Shadow::Long
+                                  : MapStamp::Shadow::Usual;
     s.columns = std::clamp(j.value("columns", 1), 1, kMostColumns);
     const std::string windows = j.value("windows", "");
     s.windows = windows == "lit"    ? MapStamp::Windows::Lit

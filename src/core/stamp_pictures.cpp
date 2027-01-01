@@ -63,6 +63,7 @@ StampPicture drawUsual(const StampKey& key, const std::string& folder) {
     dress.light = static_cast<stamps::Model::Finish::Light>(key.light);
     dress.windows = static_cast<float>(key.windows) / 100;
     dress.lantern = key.lantern;
+    dress.bare = key.bare;
     stamps::Model::Picture p =
         key.parts > 0 ? stamps::scaleBar(key.length, key.parts, key.color, key.variant).draw(scale, key.ink)
                       : s->draw(scale, key.ink, key.color, std::clamp(key.variant, 0, s->variants - 1), key.above,
@@ -73,7 +74,54 @@ StampPicture drawUsual(const StampKey& key, const std::string& folder) {
     return out;
 }
 
+constexpr double kSoftRoom = 15, kLongRoom = 6; // units around a shadow's picture, for its blurred edge
+
+// What the stamp covers, blurred and in the color of shade.
+StampPicture drawCast(const StampKey& key, const std::string& folder) {
+    const StampPicture from = drawUsual(key, folder);
+    if (from.w <= 0) return {};
+    std::size_t l = 0; // a blurred one needs few pixels
+    while (l + 1 < from.level.size() && from.scale / static_cast<double>(1 << l) > 2.5) ++l;
+    const int fw = std::max(1, from.w >> l), fh = std::max(1, from.h >> l);
+    const double scale = fw / from.wide(), room = key.cast == 1 ? kSoftRoom : kLongRoom;
+    const int pad = static_cast<int>(std::lround(room * scale)), w = fw + 2 * pad, h = fh + 2 * pad;
+    const auto spot = [](int x, int y, int wide) {
+        return static_cast<std::size_t>(y) * static_cast<std::size_t>(wide) + static_cast<std::size_t>(x);
+    };
+    std::vector<float> a(static_cast<std::size_t>(w) * static_cast<std::size_t>(h), 0.0f), b(a.size());
+    for (int y = 0; y < fh; ++y)
+        for (int x = 0; x < fw; ++x)
+            a[spot(x + pad, y + pad, w)] = static_cast<float>(from.level[l][at(x, y, fw) + 3]) / 255;
+    // Three passes each way come close to a round blur, and together they don't reach past the room.
+    const int reach = std::max(1, static_cast<int>(room * scale / 3.2));
+    const auto blur = [&](std::vector<float>& in, std::vector<float>& out, int lines, int length, auto index) {
+        for (int i = 0; i < lines; ++i) {
+            float sum = 0;
+            for (int n = 0; n < std::min(reach, length); ++n) sum += in[index(i, n)];
+            for (int n = 0; n < length; ++n) {
+                if (n + reach < length) sum += in[index(i, n + reach)];
+                if (n - reach - 1 >= 0) sum -= in[index(i, n - reach - 1)];
+                out[index(i, n)] = std::max(0.0f, sum) / static_cast<float>(2 * reach + 1);
+            }
+        }
+        in.swap(out);
+    };
+    for (int pass = 0; pass < 3; ++pass) {
+        blur(a, b, h, w, [&](int i, int n) { return spot(n, i, w); });
+        blur(a, b, w, h, [&](int i, int n) { return spot(i, n, w); });
+    }
+    const std::uint32_t color = key.ink ? 0x5a3a22 : 0x17110c;
+    const float strength = key.cast == 1 ? 0.85f : 0.5f;
+    std::vector<std::uint8_t> rgba(a.size() * 4);
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        for (std::size_t c = 0; c < 3; ++c) rgba[i * 4 + c] = static_cast<std::uint8_t>(color >> (16 - 8 * c) & 255);
+        rgba[i * 4 + 3] = static_cast<std::uint8_t>(std::lround(std::min(1.0f, a[i]) * 255 * strength));
+    }
+    return stampPicture(std::move(rgba), w, h, scale);
+}
+
 StampPicture drawStamp(const StampKey& key, const std::string& folder) {
+    if (key.cast > 0) return drawCast(key, folder);
     StampPicture p = drawUsual(key, folder);
     const auto* kind = findStamp(key.id);
     if (key.light > 0 && !(kind && kind->build)) // a flat one doesn't shine, but hides what does
@@ -108,7 +156,8 @@ std::string StampKey::text() const {
         t.append("|").append(std::to_string(v));
     for (const long long v :
          {static_cast<long long>(weather), static_cast<long long>(night), static_cast<long long>(light),
-          static_cast<long long>(light > 0 ? windows : 0), static_cast<long long>(lantern)})
+          static_cast<long long>(light > 0 ? windows : 0), static_cast<long long>(lantern),
+          static_cast<long long>(bare), static_cast<long long>(cast)})
         t.append("|").append(std::to_string(v));
     return t;
 }
@@ -134,7 +183,10 @@ StampKey stampKey(const MapStamp& s, PaintLook look, bool above, const MapScale&
         return k;
     }
     k.color = s.color;
-    if (const auto* kind = findStamp(s.id); kind && kind->build) k.above = above; // drawings stay as they are
+    if (const auto* kind = findStamp(s.id); kind && kind->build) { // drawings stay as they are
+        k.above = above;
+        k.bare = s.shadow != MapStamp::Shadow::Usual;
+    }
     if (s.building()) k.turn = turnStep(s.turn);
     k.lantern = s.lantern;
     if (s.id == "scalebar") { // as long as round numbers make it
@@ -146,6 +198,24 @@ StampKey stampKey(const MapStamp& s, PaintLook look, bool above, const MapScale&
         }
     }
     return k;
+}
+
+std::optional<StampKey> shadowKey(const MapStamp& s, PaintLook look, bool above, const MapScale& scale, double pixels) {
+    if (s.shadow != MapStamp::Shadow::Soft && s.shadow != MapStamp::Shadow::Long) return std::nullopt;
+    StampKey k = stampKey(s, look, above, scale, pixels);
+    k.cast = s.shadow == MapStamp::Shadow::Soft ? 1 : 2;
+    k.color = 0; // one serves all colors
+    k.lantern = 0;
+    k.scale = std::min(k.scale, 2);
+    return k;
+}
+
+double shadowRoom(const MapStamp& s) { return s.shadow == MapStamp::Shadow::Soft ? kSoftRoom : kLongRoom; }
+
+MapStamp shadowed(MapStamp s, double wide, double tall) {
+    const double room = shadowRoom(s);
+    fitPicture(s, wide - 2 * room, tall - 2 * room);
+    return s;
 }
 
 StampPictures::StampPictures(int threads) {
@@ -308,27 +378,28 @@ StampPicture stampPicture(std::vector<std::uint8_t> rgba, int w, int h, double s
     return p;
 }
 
-void placeStamp(std::vector<std::uint8_t>& rgba, const PaintRect& part, double k, const MapStamp& s,
-                const StampPicture& picture, const std::uint32_t* color) {
-    if (picture.w <= 0) return;
-    MapStamp m = s; // as large as its picture says
-    fitPicture(m, picture.wide(), picture.tall(), picture.corner);
-    const StampBox box = stampBox(m);
+namespace {
+
+// Lays a picture on a part of the map's. `spot`: where a place on the map lies in it, each way from 0 to 1; `shrink`:
+// how many of its pixels go in one.
+template <typename Spot>
+void layPicture(std::vector<std::uint8_t>& rgba, const PaintRect& part, double k, const StampBox& box,
+                const StampPicture& picture, double shrink, float opacity, const std::uint32_t* color,
+                const Spot& spot) {
     const int x0 = std::max(part.x, static_cast<int>(std::floor(box.x0 * k)) - 1),
               x1 = std::min(part.x + part.w, static_cast<int>(std::ceil(box.x1 * k)) + 1),
               y0 = std::max(part.y, static_cast<int>(std::floor(box.y0 * k)) - 1),
               y1 = std::min(part.y + part.h, static_cast<int>(std::ceil(box.y1 * k)) + 1);
     if (x0 >= x1 || y0 >= y1) return;
     // The copy nearest to the size it's wanted at, never much smaller.
-    const double shrink = picture.scale / (s.size * k);
     const std::size_t l = std::min(picture.level.size() - 1,
                                    static_cast<std::size_t>(std::max(0.0, std::floor(std::log2(shrink) + 0.35))));
     const int w = std::max(1, picture.w >> l), h = std::max(1, picture.h >> l);
     const auto& from = picture.level[l];
     for (int y = y0; y < y1; ++y)
         for (int x = x0; x < x1; ++x) {
-            const auto [u, v] = toDrawing(m, (x + 0.5) / k, (y + 0.5) / k);
-            const double px = u / m.wide * w - 0.5, py = v / m.tall * h - 0.5;
+            const auto [u, v] = spot((x + 0.5) / k, (y + 0.5) / k);
+            const double px = u * w - 0.5, py = v * h - 0.5;
             if (px <= -1 || py <= -1 || px >= w || py >= h) continue;
             const int ix = static_cast<int>(std::floor(px)), iy = static_cast<int>(std::floor(py));
             const auto fx = static_cast<float>(px - ix), fy = static_cast<float>(py - iy);
@@ -343,8 +414,44 @@ void placeStamp(std::vector<std::uint8_t>& rgba, const PaintRect& part, double k
                 }
             if (color)
                 for (int c = 0; c < 3; ++c) sum[c] = sum[3] * static_cast<float>(*color >> (16 - 8 * c) & 255) / 255;
+            if (opacity < 1)
+                for (float& c : sum) c *= opacity;
             if (sum[3] > 0.002f) lay(&rgba[at(x - part.x, y - part.y, part.w)], sum);
         }
+}
+
+} // namespace
+
+void placeStamp(std::vector<std::uint8_t>& rgba, const PaintRect& part, double k, const MapStamp& s,
+                const StampPicture& picture, const std::uint32_t* color) {
+    if (picture.w <= 0) return;
+    MapStamp m = s; // as large as its picture says
+    fitPicture(m, picture.wide(), picture.tall(), picture.corner);
+    layPicture(rgba, part, k, stampBox(m), picture, picture.scale / (s.size * k), static_cast<float>(s.opacity), color,
+               [&](double x, double y) {
+                   const auto [u, v] = toDrawing(m, x, y);
+                   return std::pair{u / m.wide, v / m.tall};
+               });
+}
+
+void placeShadow(std::vector<std::uint8_t>& rgba, const PaintRect& part, double k, const MapStamp& s,
+                 const StampPicture& picture, bool above) {
+    if (picture.w <= 0) return;
+    const auto c = shadowCorners(shadowed(s, picture.wide(), picture.tall()), shadowRoom(s), above);
+    StampBox box{c[0].first, c[0].second, c[0].first, c[0].second};
+    for (const auto& [x, y] : c) {
+        box.x0 = std::min(box.x0, x), box.x1 = std::max(box.x1, x);
+        box.y0 = std::min(box.y0, y), box.y1 = std::max(box.y1, y);
+    }
+    // Along its top and down its side.
+    const double ax = c[1].first - c[0].first, ay = c[1].second - c[0].second, bx = c[3].first - c[0].first,
+                 by = c[3].second - c[0].second, area = ax * by - ay * bx;
+    if (std::fabs(area) < 1e-9) return;
+    layPicture(rgba, part, k, box, picture, picture.scale / (s.size * k), static_cast<float>(s.opacity), nullptr,
+               [&](double x, double y) {
+                   const double dx = x - c[0].first, dy = y - c[0].second;
+                   return std::pair{(dx * by - dy * bx) / area, (ax * dy - ay * dx) / area};
+               });
 }
 
 std::vector<BorderPart> drawMapBorder(int width, int height, PaintLook look, const MapBorder& border) {
@@ -384,7 +491,9 @@ void drawOverPaint(std::vector<std::uint8_t>& rgba, int width, int height, doubl
         const bool drawing = s.id == "scalebar" || s.id == "compass" || takesText(s.id);
         auto& to = !plain && drawing ? over : city;
         to.push_back({s, {}});
+        const std::size_t first = to.size();
         letters(to, stampLetters(s, map.look, scale));
+        for (std::size_t n = first; n < to.size(); ++n) to[n].at.opacity = s.opacity;
     }
     for (const std::size_t i : order) letters(over, nameLetters(all[i], map.townUnit, map.look));
     for (const MapLabel& l : labels) letters(over, labelLetters(l, map.look));
@@ -408,10 +517,16 @@ void drawOverPaint(std::vector<std::uint8_t>& rgba, int width, int height, doubl
         }
         return key;
     };
+    const auto shadow = [&](std::vector<std::uint8_t>& to, const MapStamp& s) {
+        if (const auto key = shadowKey(s, map.look, map.above, scale, s.size * k))
+            placeShadow(to, whole, k, s, *pictures.get(*key), map.above);
+    };
     const auto lay = [&](std::vector<std::uint8_t>& to, const std::vector<Laid>& laid, int light) {
         for (const Laid& l : laid) pictures.ready(keyOf(l, light)); // all threads draw
-        for (const Laid& l : laid)
+        for (const Laid& l : laid) {
+            if (light == 0) shadow(to, l.at);
             placeStamp(to, whole, k, l.at, *pictures.get(keyOf(l, light)), l.color ? &*l.color : nullptr);
+        }
     };
     lay(rgba, city, 0);
     if (!plain) {
@@ -428,7 +543,10 @@ void drawOverPaint(std::vector<std::uint8_t>& rgba, int width, int height, doubl
     }
     const auto usual = [&](const Laid& l) { return stampKey(l.at, map.look, map.above, scale, l.at.size * k); };
     for (const Laid& l : over) pictures.ready(usual(l));
-    for (const Laid& l : over) placeStamp(rgba, whole, k, l.at, *pictures.get(usual(l)), l.color ? &*l.color : nullptr);
+    for (const Laid& l : over) {
+        shadow(rgba, l.at);
+        placeStamp(rgba, whole, k, l.at, *pictures.get(usual(l)), l.color ? &*l.color : nullptr);
+    }
     for (const BorderPart& part : drawMapBorder(width, height, map.look, border))
         for (int y = 0; y < part.rect.h; ++y)
             for (int x = 0; x < part.rect.w; ++x) {

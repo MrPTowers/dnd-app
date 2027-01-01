@@ -45,11 +45,19 @@ struct StampKey {
     int light = 0;    // 1: only what shines, 2: only the light it throws
     int windows = 72; // how many are lit, in percent
     std::uint32_t lantern = 0;
+    bool bare = false; // a model without the shade at its foot (#547)
+    int cast = 0;      // not the stamp but a shadow of its own: 1 soft, 2 long
     std::string text() const;
 };
 // `pixels`: how large it'll be shown, in pixels for one unit.
 // `above`: the map is seen from straight above.
 StampKey stampKey(const MapStamp& s, PaintLook look, bool above, const MapScale& scale, double pixels);
+
+// Of the shadow a stamp has instead of its usual one; empty without one.
+std::optional<StampKey> shadowKey(const MapStamp& s, PaintLook look, bool above, const MapScale& scale, double pixels);
+double shadowRoom(const MapStamp& s); // how much its picture has around the stamp's, in units
+// The stamp as large as it was when that picture, so many units wide and tall, was made.
+MapStamp shadowed(MapStamp s, double wide, double tall);
 
 class StampPictures {
 public:
@@ -89,6 +97,9 @@ StampPicture stampPicture(std::vector<std::uint8_t> rgba, int w, int h, double s
 // Lays a stamp on a part of the map's picture, which is `k` times the map's own size.
 void placeStamp(std::vector<std::uint8_t>& rgba, const PaintRect& part, double k, const MapStamp& s,
                 const StampPicture& picture, const std::uint32_t* color = nullptr); // `color`: of a letter
+
+void placeShadow(std::vector<std::uint8_t>& rgba, const PaintRect& part, double k, const MapStamp& s,
+                 const StampPicture& picture, bool above);
 
 struct BorderPart {
     PaintRect rect;
