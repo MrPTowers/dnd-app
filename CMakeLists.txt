@@ -128,6 +128,7 @@ add_library(dnd_core STATIC
     src/core/map_names.cpp
     src/core/map_part.cpp
     src/core/map_paths.cpp
+    src/core/map_layers.cpp
     src/core/map_stamps.cpp
     src/core/town_rows.cpp
     src/core/stamp_decoration.cpp
@@ -358,6 +359,7 @@ if(DND_BUILD_APP)
     src/ui/map_maker_path_panel.cpp
     src/ui/map_maker_catalog.cpp
     src/ui/map_maker_keys.cpp
+    src/ui/map_maker_layers.cpp
     src/ui/map_maker_parts.cpp
     src/ui/map_maker_lights.cpp
     src/ui/map_maker_paths.cpp
@@ -600,6 +602,7 @@ if(DND_BUILD_TESTS)
     tests/test_downtime.cpp
     tests/test_recap.cpp
     tests/test_recents.cpp
+    tests/test_map_layers.cpp
     tests/test_campaign_stats.cpp
     tests/test_battle_map.cpp
     tests/test_sight.cpp

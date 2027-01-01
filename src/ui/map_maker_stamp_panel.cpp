@@ -300,7 +300,10 @@ void chosenOptions(State& s, const Catalog& c) {
     });
     asOneStep(e, [&] {
         int layer = first.layer;
-        if (layerSlider(&layer)) {
+        dnd::MapStamp there;
+        there.layer = layer;
+        if (layerSlider(&there.layer) && e.map.view.free(there)) { // not onto one that's hidden or locked
+            layer = there.layer;
             beginChange(e);
             for (const std::size_t i : e.chosen) e.map.stamps[i].layer = layer;
         }
@@ -385,9 +388,10 @@ bool colorChoice(State& s, const char* id, std::uint32_t& color, std::uint32_t u
     return changed;
 }
 
-void keepChosen(Editor& e) { // those that are still there
+void keepChosen(Editor& e) { // those that are still there, and may be changed
     e.chosen.erase(
-        std::remove_if(e.chosen.begin(), e.chosen.end(), [&](std::size_t i) { return i >= e.map.stamps.size(); }),
+        std::remove_if(e.chosen.begin(), e.chosen.end(),
+                       [&](std::size_t i) { return i >= e.map.stamps.size() || !e.map.view.free(e.map.stamps[i]); }),
         e.chosen.end());
 }
 

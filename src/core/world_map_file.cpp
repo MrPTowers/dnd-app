@@ -347,6 +347,14 @@ std::string serializeWorldMap(const WorldMapFile& map) {
         }
     }
     if (map.border.style >= 0) head["border"] = {{"style", map.border.style}, {"color", map.border.color}};
+    for (const auto& [name, set] : {std::pair{"hidden", &map.view.hidden}, {"locked", &map.view.locked}}) {
+        if (!set->any()) continue;
+        auto& out = head["view"][name] = nlohmann::json::array(); // names, and the numbers of stamps
+        for (int i = 0; i < kMapLayers; ++i)
+            if (set->has(static_cast<MapLayer>(i))) out.push_back(mapLayer(static_cast<MapLayer>(i)).key);
+        for (int n = kLowestLayer; n <= kHighestLayer; ++n)
+            if (set->has(n)) out.push_back(n);
+    }
     std::string raw;
     auto& layers = head["layers"] = nlohmann::json::array();
     packLayer(raw, m.land);
@@ -446,6 +454,16 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
             }
         if (const auto it = head.find("border"); it != head.end())
             map.border = {it->value("style", -1), it->value("color", map.border.color) & 0xffffff};
+        if (const auto it = head.find("view"); it != head.end())
+            for (const auto& [name, set] : {std::pair{"hidden", &map.view.hidden}, {"locked", &map.view.locked}})
+                for (const auto& j : it->value(name, nlohmann::json::array())) {
+                    if (j.is_number_integer()) {
+                        if (const int n = j; n >= kLowestLayer && n <= kHighestLayer) set->numbers |= 1u << n;
+                        continue;
+                    }
+                    for (int i = 0; i < kMapLayers; ++i)
+                        if (j == mapLayer(static_cast<MapLayer>(i)).key) set->layers |= 1u << i;
+                }
         const auto& shot = head.at("preview");
         const std::size_t shotSize = shot.at(2), dataSize = head.at("data"), start = end + 1;
         if (shotSize > bytes.size() - start || dataSize != bytes.size() - start - shotSize) return std::nullopt;

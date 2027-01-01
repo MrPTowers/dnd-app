@@ -5,6 +5,7 @@
 
 #include "core/city_lights.h"
 #include "core/map_labels.h"
+#include "core/map_layers.h"
 #include "core/map_names.h"
 #include "core/map_route.h"
 #include "core/map_stamps.h"
@@ -56,6 +57,7 @@ struct WorldMapFile {
     WorldPaint paint;
     std::vector<MapStamp> stamps; // (#261)
     MapBorder border;
+    LayerView view; // what's hidden or locked in the editor (#546)
     std::vector<MapLabel> labels;
     std::vector<MapPlace> placed; // what the linked labels made in the note when it was last published
 };

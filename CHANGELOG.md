@@ -4,6 +4,13 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 2.0.0-rc.2 - unreleased
 
+- **Layers (#546).** A list at the right of an open map: border, labels, stamps, paths, regions, terrain and land.
+  - The eye hides a layer while you work. The lock keeps it from changing: you can't select, move, paint or delete what's on it. What's hidden can't change either.
+  - Stamps are also listed by the layer numbers in use, each with its own eye and lock. Click a number to select everything on it. Buildings and lights count as stamps.
+  - When the tool you're using works on a hidden or locked layer, the map and the options say so.
+  - Publish always draws everything. What you hid or locked is kept with the map.
+  - Undo still works on a locked layer.
+  - The layers button at the top closes the list. In a small window it opens the list instead.
 - **The catalog has stamps, buildings and lights too (#545).** F opens it for the tool you're using.
   - A number on a picture says how many drawings it has. A click unfolds them, and one more picks one. The dice gives you another drawing each time. Any new stamp with several drawings works like this.
   - The options show a large picture of what you're placing or have selected, with arrows through its drawings.

@@ -56,6 +56,7 @@ int lightAt(const Editor& e, double x, double y, double slack) {
     double least = 1e18;
     for (std::size_t i = 0; i < e.lights.size(); ++i) {
         const dnd::MapStamp& m = e.lights[i].stamp;
+        if (!e.map.view.free(m)) continue;
         const dnd::StampBox b = dnd::solidBox(m);
         if (x < b.x0 - slack || y < b.y0 - slack || x > b.x1 + slack || y > b.y1 + slack) continue;
         if (const double d = std::hypot(x - b.midX(), y - b.midY()); d < least) least = d, best = static_cast<int>(i);

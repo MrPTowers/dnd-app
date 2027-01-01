@@ -124,6 +124,8 @@ void drawSettings(State& s) {
         restyled(e);
     if (percent("Blending", "##blend", &m.blend, "How far neighbouring terrains fade into each other")) restyled(e);
     ui::SectionLabel("Border");
+    const bool locked = !e.map.view.free(dnd::MapLayer::Border);
+    ImGui::BeginDisabled(locked);
     int border = e.map.border.style;
     if (ImGui::RadioButton("None", &border, -1) | ImGui::RadioButton("Checkered", &border, 0) |
         ImGui::RadioButton("Curled corners", &border, 1) | ImGui::RadioButton("Rope", &border, 2)) {
@@ -134,6 +136,8 @@ void drawSettings(State& s) {
         touch(e);
     }
     if (border >= 0 && colorChoice(s, "##border", e.map.border.color, dnd::borderColor(border))) touch(e);
+    ImGui::EndDisabled();
+    if (locked) ui::WrapText(p.textMuted, "It's hidden or locked in the layers.");
     ui::SectionLabel("Scale");
     static const char* const kUnits[] = {"mi", "km"};
     const bool city = isCity(s);
@@ -324,6 +328,13 @@ void drawTools(State& s) {
 void drawPanel(State& s) {
     const Palette& p = palette();
     drawScaleOffer(s);
+    const bool closed = layerClosed(s);
+    if (closed) {
+        const std::string why = lockedWhy(s) + ".";
+        ui::WrapText(p.warning, why.c_str());
+        ImGui::Spacing();
+    }
+    ImGui::BeginDisabled(closed);
     switch (s.tool) {
     case Tool::Land:
         ui::SectionLabel("Land");
@@ -370,6 +381,7 @@ void drawPanel(State& s) {
         break;
     case Tool::Settings: drawSettings(s); break;
     }
+    ImGui::EndDisabled();
 }
 
 } // namespace MyApp::mm

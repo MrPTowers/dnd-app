@@ -15,7 +15,8 @@ struct Settings {
     bool colorblind = false; // the colorblind-safe palette on top of the theme (#410)
     bool viewports = true;   // allow tools to be dragged out as OS windows
     bool sidebarCollapsed = false;
-    bool mapKeys = true; // the map maker shows its keys under the map (#543)
+    bool mapLayers = true; // and its layers beside it (#546)
+    bool mapKeys = true;   // the map maker shows its keys under the map (#543)
     // The map maker's last used ones and favorites, by key (recents.h, #544, #545).
     std::string groundRecent = "forest|hills|rock", groundFavorites;
     std::string stampRecent = "mountain|roundtree|village", stampFavorites;

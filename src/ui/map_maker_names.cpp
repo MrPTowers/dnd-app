@@ -166,6 +166,7 @@ void numberListOptions(State& s, std::size_t which) {
         if (!within) endChange(e);
     };
     ui::SectionLabel("The list on the picture");
+    ImGui::BeginDisabled(!e.map.view.free(e.map.stamps[which]));
     textField(e, which, &dnd::MapStamp::text, "##listtitle", "A title for it");
     static const char* const kLooks[] = {"Parchment", "Text only"};
     int look = e.map.stamps[which].variant == 0 ? 0 : 1;
@@ -191,6 +192,7 @@ void numberListOptions(State& s, std::size_t which) {
         e.chosen.clear();
         endChange(e);
     }
+    ImGui::EndDisabled();
 }
 
 void drawNumbers(State& s) {
@@ -206,7 +208,9 @@ void drawNumbers(State& s) {
     int from = 0, to = 0;
     for (const std::size_t i : numbers) drawRow(s, i, &from, &to);
     if (numbers.size() > 1) ui::WrapText(p.textMuted, "Drag one to another place in the list. Hidden ones come last.");
-    if (from > 0 && from != to) {
+    const bool free =
+        std::all_of(numbers.begin(), numbers.end(), [&](std::size_t i) { return e.map.view.free(e.map.stamps[i]); });
+    if (from > 0 && from != to && free) {
         beginChange(e);
         dnd::moveNumber(e.map.stamps, from, to, e.map.paint);
         endChange(e);

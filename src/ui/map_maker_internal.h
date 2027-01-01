@@ -308,6 +308,13 @@ inline bool isLines(Tool t) { return t == Tool::Paths || t == Tool::Streets; }
 inline constexpr const char* kCityUnits[] = {"ft", "m"};
 void chooseTool(State& s, Tool tool);
 
+// The layers (map_maker_layers.cpp).
+void drawLayers(State& s);
+std::string
+lockedWhy(State& s); // why the tool at hand can't change the map: its layer is hidden or locked. "" if it can
+bool layerClosed(const State& s); // nothing in the tool's options can change the map either
+void repaint(Editor& e);          // all of the picture, when other layers show
+
 // The keys of the tool at hand, under the map (map_maker_keys.cpp).
 float keyBarHeight();
 void drawKeyBar(const State& s, float width);

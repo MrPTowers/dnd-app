@@ -45,6 +45,7 @@ void Settings::readFrom(const Config& cfg) {
     viewports = toBool(cfg.get("viewports"), viewports);
     sidebarCollapsed = toBool(cfg.get("sidebar_collapsed"), sidebarCollapsed);
     mapKeys = toBool(cfg.get("map_keys"), mapKeys);
+    mapLayers = toBool(cfg.get("map_layers"), mapLayers);
     groundRecent = cfg.get("ground_recent", groundRecent);
     groundFavorites = cfg.get("ground_favorites", groundFavorites);
     stampRecent = cfg.get("stamp_recent", stampRecent);
@@ -111,6 +112,7 @@ void Settings::writeTo(Config& cfg) const {
     cfg.set("viewports", viewports ? "1" : "0");
     cfg.set("sidebar_collapsed", sidebarCollapsed ? "1" : "0");
     cfg.set("map_keys", mapKeys ? "1" : "0");
+    cfg.set("map_layers", mapLayers ? "1" : "0");
     cfg.set("ground_recent", groundRecent);
     cfg.set("ground_favorites", groundFavorites);
     cfg.set("stamp_recent", stampRecent);

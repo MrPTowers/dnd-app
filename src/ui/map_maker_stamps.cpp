@@ -92,7 +92,9 @@ void drawBorder(State& s, const View& v) {
 }
 
 // Whether the open tool selects such a one: the Lights tool only lights.
-bool takes(const State& s, const dnd::MapStamp& m) { return s.tool != Tool::Lights || dnd::isLight(m.id); }
+bool takes(const State& s, const dnd::MapStamp& m) {
+    return (s.tool != Tool::Lights || dnd::isLight(m.id)) && s.ed.map.view.free(m);
+}
 
 // The frontmost one with something to see there, or -1. `slack`: how far beside it still counts, in map pixels.
 int stampAt(State& s, double x, double y, double slack) {
@@ -167,7 +169,7 @@ void scatterDab(State& s, double x, double y, bool erase) {
     auto& all = e.map.stamps;
     if (erase) { // of the kinds that are ticked
         const auto gone = [&](const dnd::MapStamp& m) {
-            return std::find(s.stampMix.begin(), s.stampMix.end(), m.id) != s.stampMix.end() &&
+            return e.map.view.free(m) && std::find(s.stampMix.begin(), s.stampMix.end(), m.id) != s.stampMix.end() &&
                    std::hypot(m.x - x, m.foot() - y) < s.scatterBrush.radius;
         };
         all.erase(std::remove_if(all.begin(), all.end(), gone), all.end());
@@ -557,6 +559,7 @@ void pasteStamps(State& s, double dx, double dy) {
     beginChange(e);
     e.chosen.clear();
     for (dnd::MapStamp m : s.copied) {
+        if (!e.map.view.free(m)) continue;
         m.x = std::clamp(m.x + dx, 0.0, static_cast<double>(e.map.paint.width));
         m.y = std::clamp(m.y + dy, 0.0, static_cast<double>(e.map.paint.height));
         if (m.building()) {
@@ -618,9 +621,10 @@ void drawStamps(State& s, const View& v, const ImVec2& from, const ImVec2& to) {
     };
     for (const dnd::StreetLight& l : e.lights) shown.push_back(&l.stamp);
     if (!e.lights.empty()) std::stable_sort(shown.begin(), shown.end(), before);
+    const dnd::LayerView& view = e.map.view;
     for (const dnd::MapStamp* one : shown) {
         const dnd::MapStamp& m = *one;
-        if (dnd::isNumberList(m)) continue;
+        if (dnd::isNumberList(m) || !view.shows(m)) continue;
         const dnd::StampBox box = dnd::stampBox(m);
         const ImVec2 lo = v.at(box.x0, box.y0), hi = v.at(box.x1, box.y1);
         if (hi.x < a.x || hi.y < a.y || lo.x > b.x || lo.y > b.y) continue;
@@ -636,14 +640,15 @@ void drawStamps(State& s, const View& v, const ImVec2& from, const ImVec2& to) {
             drawLetters(s, v, dnd::stampLetters(m, e.map.paint.look, e.map.scale));
     }
     for (const std::size_t i : order)
-        drawLetters(s, v, dnd::nameLetters(e.map.stamps[i], e.map.paint.townUnit, e.map.paint.look));
-    drawLabels(s, v);
+        if (view.shows(e.map.stamps[i]))
+            drawLetters(s, v, dnd::nameLetters(e.map.stamps[i], e.map.paint.townUnit, e.map.paint.look));
+    if (view.shows(dnd::MapLayer::Labels)) drawLabels(s, v);
     for (const std::size_t i : order)
-        if (const dnd::MapStamp& m = e.map.stamps[i]; dnd::isNumberList(m)) {
+        if (const dnd::MapStamp& m = e.map.stamps[i]; dnd::isNumberList(m) && view.shows(m)) {
             drawOne(s, v, m);
             drawLetters(s, v, dnd::listLetters(m, e.map.stamps, e.map.paint.look));
         }
-    drawBorder(s, v);
+    if (view.shows(dnd::MapLayer::Border)) drawBorder(s, v);
     dl->PopClipRect();
 }
 

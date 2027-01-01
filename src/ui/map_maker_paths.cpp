@@ -128,12 +128,13 @@ bool chooseUnder(State& s, double x, double y, double slack) {
     const dnd::WorldPaint& m = s.ed.map.paint;
     int line = -1, region = -1;
     double least = 1e9;
-    for (std::size_t i = 0; i < m.paths.size(); ++i) {
+    const dnd::LayerView& view = s.ed.map.view;
+    for (std::size_t i = 0; i < m.paths.size() && view.free(dnd::MapLayer::Paths); ++i) {
         const dnd::MapPath& p = m.paths[i];
         const double d = dnd::besidePath(p, x, y);
         if (d < slack && d < least) least = d, line = static_cast<int>(i);
     }
-    if (line < 0) {
+    if (line < 0 && view.free(dnd::MapLayer::Regions)) {
         least = slack;
         for (std::size_t i = 0; i < m.regions.size(); ++i)
             if (const double d = dnd::nearPath(m.regions[i].points, true, x, y).dist; d < least)
@@ -316,7 +317,12 @@ void sendPaths(Editor& e) {
     if (!e.live || (m.paths == e.shownPaths && m.regions == e.shownRegions)) return;
     // While something is dragged, the next picture waits for the last.
     if (e.changing && e.live->waiting() > 0) return;
-    e.live->repath(m, dnd::pathsRedraw(m, e.shownPaths, e.shownRegions));
+    const dnd::LayerView& v = e.map.view;
+    const auto where = dnd::pathsRedraw(m, e.shownPaths, e.shownRegions);
+    if (v.shows(dnd::MapLayer::Paths) && v.shows(dnd::MapLayer::Regions))
+        e.live->repath(m, where);
+    else
+        e.live->repath(dnd::shownPaint(m, v), where);
     e.shownPaths = m.paths;
     e.shownRegions = m.regions;
 }

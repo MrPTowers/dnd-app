@@ -24,10 +24,12 @@ void takeTiles(Editor& e) {
     if (!e.live) return;
     if (IsScreenshotMode()) // the finished picture
         while (e.live->waiting() > 0) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    const bool whole = !e.map.view.hidesPaint(); // the small picture has every layer
     for (const auto& t : e.live->take()) {
         for (int l = 0; l < dnd::LivePaint::kLevels; ++l)
             UpdateDrawnTexture(e.texture, l, t.rect.x >> l, t.rect.y >> l, std::max(1, t.rect.w >> l),
                                std::max(1, t.rect.h >> l), t.level[static_cast<std::size_t>(l)].data());
+        if (!whole) continue;
         const auto& small = t.level[static_cast<std::size_t>(e.miniLevel)];
         const int w = t.rect.w >> e.miniLevel, h = t.rect.h >> e.miniLevel;
         const int x0 = t.rect.x >> e.miniLevel, y0 = t.rect.y >> e.miniLevel;
@@ -239,15 +241,21 @@ void pickGround(State& s, double x, double y) {
 
 } // namespace
 
+void repaint(Editor& e) {
+    const dnd::WorldPaint& m = e.map.paint;
+    e.live = e.map.view.hidesPaint() ? std::make_unique<dnd::LivePaint>(dnd::shownPaint(m, e.map.view))
+                                     : std::make_unique<dnd::LivePaint>(m);
+    e.shownPaths = m.paths;
+    e.shownRegions = m.regions;
+}
+
 void startPicture(Editor& e) {
     const dnd::WorldPaint& m = e.map.paint;
     if (e.texture.width != m.width || e.texture.height != m.height) {
         FreeDrawnTexture(e.texture);
         e.texture = CreateDrawnTexture(m.width, m.height, dnd::LivePaint::kLevels);
     }
-    e.live = std::make_unique<dnd::LivePaint>(m);
-    e.shownPaths = m.paths;
-    e.shownRegions = m.regions;
+    repaint(e);
     // About 256 pixels wide, whatever the map's size.
     e.miniLevel = previewLevel(m);
     const int w = m.width >> e.miniLevel, h = m.height >> e.miniLevel;
@@ -257,7 +265,12 @@ void startPicture(Editor& e) {
 }
 
 void changed(Editor& e, const dnd::PaintRect& rect) {
-    if (e.live && !rect.empty()) e.live->changed(e.map.paint, rect);
+    if (!e.live || rect.empty()) return;
+    const dnd::LayerView& v = e.map.view;
+    if (v.shows(dnd::MapLayer::Land) && v.shows(dnd::MapLayer::Terrain))
+        e.live->changed(e.map.paint, rect);
+    else
+        e.live->changed(dnd::shownPaint(e.map.paint, v), rect);
 }
 
 void restyled(Editor& e) {
@@ -364,9 +377,11 @@ void drawCanvas(State& s, const ImVec2& size) {
     dl->AddImage(ImTextureRef(e.texture.id), v.min, v.at(width, height));
     drawStamps(s, v, origin, end);
 
-    const bool pressed = ImGui::IsItemClicked(ImGuiMouseButton_Left) && !space;
-    const bool working = left && !panning;
-    const char* hint = nullptr;
+    const std::string why = lockedWhy(s);
+    const bool can = why.empty(), over = hovered && can;
+    const bool pressed = ImGui::IsItemClicked(ImGuiMouseButton_Left) && !space && can;
+    const bool working = left && !panning && can;
+    const char* hint = can || !hovered ? nullptr : why.c_str();
     if (io.KeyAlt && (s.tool == Tool::Land || s.tool == Tool::Terrain) && !e.stroke) { // pick what's under the mouse
         if (hovered) {
             const double x = v.x(io.MousePos.x), y = v.y(io.MousePos.y);
@@ -378,36 +393,38 @@ void drawCanvas(State& s, const ImVec2& size) {
         }
         drawGuide(s, v, false, false, false);
     } else {
-        drawGuide(s, v, hovered, pressed, working);
+        const char* paintHint = nullptr;
+        drawGuide(s, v, over, pressed, working);
         if (s.tool == Tool::Land || s.tool == Tool::Terrain)
-            hint = paintWithMouse(s, v, hovered && !(active && panning), working);
+            paintHint = paintWithMouse(s, v, over && !(active && panning), working);
         else
             endStroke(e);
-        if (s.tool == Tool::Outline) outlineWithMouse(s, v, hovered, pressed, working);
+        if (s.tool == Tool::Outline) outlineWithMouse(s, v, over, pressed, working);
         if (s.tool == Tool::Stamps)
-            stampsWithMouse(s, v, hovered && !(active && panning), pressed, working);
+            stampsWithMouse(s, v, over && !(active && panning), pressed, working);
         else if (s.tool == Tool::Buildings)
-            buildingsWithMouse(s, v, hovered && !(active && panning), pressed, working);
+            buildingsWithMouse(s, v, over && !(active && panning), pressed, working);
         else if (s.tool == Tool::Lights)
-            lightsWithMouse(s, v, hovered && !(active && panning), pressed, working);
+            lightsWithMouse(s, v, over && !(active && panning), pressed, working);
         else
             letGo(e);
         if (s.tool != Tool::Lights) e.lightGrab = false, e.light = -1;
         if (s.tool != Tool::Buildings) e.rowPath = -1;
         if (s.tool == Tool::Parts)
-            partsWithMouse(s, v, hovered && !(active && panning), pressed, working);
+            partsWithMouse(s, v, over && !(active && panning), pressed, working);
         else
             e.partGrab = 0;
         if (s.tool == Tool::Labels)
-            labelsWithMouse(s, v, hovered && !(active && panning), pressed, working);
+            labelsWithMouse(s, v, over && !(active && panning), pressed, working);
         else
             letGoLabel(e);
         if (isLines(s.tool))
-            linesWithMouse(s, v, hovered && !(active && panning), pressed, working);
+            linesWithMouse(s, v, over && !(active && panning), pressed, working);
         else {
             letGoLine(e);
             if (s.tool != Tool::Buildings) letGoDraft(e);
         }
+        if (can && paintHint) hint = paintHint;
     }
     if (hint) { // at the top of the map, out of the way of what's under the mouse (#543)
         const ImVec2 text = ImGui::CalcTextSize(hint);

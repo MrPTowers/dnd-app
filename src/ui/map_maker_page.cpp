@@ -344,6 +344,12 @@ void drawStart(State& s) {
     }
 }
 
+// The layers stand at the right of the map, or in a popup when that leaves too little of it.
+float layersWidth() { return ImGui::GetFontSize() * 15; }
+bool roomForLayers() {
+    return ImGui::GetWindowWidth() > ImGui::GetFrameHeight() * 1.3f + ImGui::GetFontSize() * (17 + 24) + layersWidth();
+}
+
 void drawHeader(State& s) {
     Editor& e = s.ed;
     const Palette& p = palette();
@@ -394,6 +400,22 @@ void drawHeader(State& s) {
         }
     }
     ImGui::SameLine();
+    const bool popup = !roomForLayers();
+    if (ui::IconButton(ICON_FA_LAYER_GROUP, "Layers: show, hide and lock what's on the map",
+                       !popup && settings().mapLayers)) {
+        if (popup)
+            ImGui::OpenPopup("##layers");
+        else {
+            settings().mapLayers = !settings().mapLayers;
+            saveSettings();
+        }
+    }
+    ImGui::SetNextWindowSize(ImVec2(layersWidth(), 0));
+    if (ImGui::BeginPopup("##layers")) {
+        drawLayers(s);
+        ImGui::EndPopup();
+    }
+    ImGui::SameLine();
     if (ui::IconButton(ICON_FA_CIRCLE_QUESTION, "Help", HelpOpen())) ToggleHelpFor("worldmaps");
     ImGui::SameLine();
     if (!s.full || s.fromPanel) { // in the workspace, or in a window of its own
@@ -439,13 +461,21 @@ void drawEditor(State& s, ToolContext& ctx) {
     drawPanel(s);
     ImGui::EndChild();
     ImGui::SameLine();
-    const float wide = std::max(ImGui::GetFontSize() * 10, room.x - tools - panel - gap * 2);
+    const bool layers = settings().mapLayers && roomForLayers();
+    const float wide =
+        std::max(ImGui::GetFontSize() * 10, room.x - tools - panel - gap * 2 - (layers ? layersWidth() + gap : 0));
     ImGui::BeginGroup();
     const bool keys = settings().mapKeys;
     const float bar = keys ? keyBarHeight() : 0, between = keys ? ImGui::GetStyle().ItemSpacing.y : 0;
     drawCanvas(s, ImVec2(wide, height - bar - between));
     if (keys) drawKeyBar(s, wide);
     ImGui::EndGroup();
+    if (layers) {
+        ImGui::SameLine();
+        ImGui::BeginChild("##layers", ImVec2(0, height), ImGuiChildFlags_Borders);
+        drawLayers(s);
+        ImGui::EndChild();
+    }
     if (const std::string name = std::exchange(s.openBattle, ""); !name.empty()) RequestMapsOpen(name);
     if (std::exchange(s.openPublished, false)) OpenNoteInBrowser(ctx, e.map.note);
     if (const std::string title = std::exchange(s.openNote, ""); !title.empty()) {
@@ -466,6 +496,7 @@ void drawEditor(State& s, ToolContext& ctx) {
         ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z))
         redoStep(s);
     if (ImGui::IsKeyPressed(ImGuiKey_F, false) && !io.KeyCtrl && !io.KeyAlt && catalogNow(s)) openCatalog(s);
+    if (!lockedWhy(s).empty() && !ImGui::IsKeyPressed(ImGuiKey_Escape, false)) return; // Esc still lets go
     if (s.tool == Tool::Stamps) {
         if (stampKeys(s)) s.escFrame = ImGui::GetFrameCount();
         if (s.escFrame == ImGui::GetFrameCount()) return;
@@ -538,6 +569,11 @@ void DrawMapMaker(ToolContext& ctx) {
                             : s.tool == mm::Tool::Lights  ? "cityglobe"
                                                           : "mountain";
             if (s.toolRequest.find("+catalog") != std::string::npos) mm::openCatalog(s);
+            if (s.toolRequest.find("+hide") != std::string::npos) {
+                s.ed.map.view.hidden.flip(dnd::MapLayer::Terrain);
+                s.ed.map.view.locked.flip(dnd::MapLayer::Stamps);
+                mm::repaint(s.ed);
+            }
             if (s.toolRequest.find("+hand") != std::string::npos) s.lightHand = true;
             if (s.toolRequest.find("+rows") != std::string::npos) mm::chooseBuild(s, mm::State::Build::Rows);
             if (s.toolRequest.find("+blocks") != std::string::npos) mm::chooseBuild(s, mm::State::Build::Blocks);
