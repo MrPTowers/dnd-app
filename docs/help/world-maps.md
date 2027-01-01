@@ -15,7 +15,7 @@ later, in the map's settings. Then work through the tools on the left, in any or
 2. **Terrain:** paint forests, deserts, hills and more. Click the large picture, or press **F**, for all of them.
 3. **Paths:** rivers, roads, borders and regions.
 4. **Stamps:** mountains, trees, towns, ships and other pictures. Scatter many, or place them one at a time. Your own PNG
-   pictures work too.
+   pictures work too: add them under *Your own* in the catalog.
 5. **Labels:** names that can curve and follow the land.
 
 The mouse wheel zooms. **Ctrl+Z** undoes.
@@ -24,8 +24,15 @@ An open map fills the window: the tools are at the left edge, and their options 
 back to your other maps and the rest of the app. **Ctrl+K** goes straight to another page, and the map is still open when
 you return. The keys of the tool you're using are under the map. The keyboard button hides them.
 
-In the catalog of terrains, choose a group at the left or type a name, and click a picture. The star on a picture keeps it
-under *Favorites*. Those and the ones you used last are also in the tool's options, on every map.
+**F** opens the catalog of the tool you're using: terrains, stamps, buildings or lights. Choose a group at the left or type
+a name, and click a picture. The star on a picture keeps it under *Favorites*. Those and the ones you used last are also in
+the tool's options, on every map.
+
+A number on a picture says how many drawings it has. Click it to see them, and then click one. The dice picks another
+drawing each time you place it. The arrows on the large picture in the options go through them too.
+
+To scatter stamps, tick the ones to mix and press **Done**. Click one in the mix to take it out. The buildings of a
+neighborhood and the lights along the streets work the same way.
 
 The sliders button at the top has the map's own settings: its look, coastline, border and scale.
 
@@ -51,7 +58,7 @@ or send it to an encounter. Only you see that it's there, and each campaign has 
 
 The **Lights** tool (the flame) puts lights along the streets and around the squares. They stand there by day too, unlit.
 
-- Tick one kind or several, which then take turns: lamps, torches, fire baskets, lanterns at doors, or magical ones in any
+- Choose one kind or several, which then take turns: lamps, torches, fire baskets, lanterns at doors, or magical ones in any
   color. A new map has none.
 - Click a street or a square on the map to give it its own, or none. Alleys only get lights that way.
 - **One by one** places single lights. Click one that's already there to move it or take it away.

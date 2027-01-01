@@ -27,10 +27,14 @@ TEST(recents_in_settings) {
     dnd::Settings s;
     s.groundRecent = "forest|hills";
     s.groundFavorites = "swamp";
+    s.stampRecent = "tree|own:My tower, old.png";
+    s.buildingFavorites = "cityinn";
+    s.lightRecent = "citylamp";
     dnd::Config cfg;
     s.writeTo(cfg);
     dnd::Settings back;
     back.readFrom(cfg);
     CHECK(back.groundRecent == s.groundRecent && back.groundFavorites == "swamp");
+    CHECK(back.stampRecent == s.stampRecent && back.buildingFavorites == "cityinn" && back.lightRecent == "citylamp");
     CHECK(dnd::isMovableSetting("ground_recent") && dnd::isMovableSetting("ground_favorites")); // they move along
 }

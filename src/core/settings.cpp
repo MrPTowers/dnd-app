@@ -47,6 +47,12 @@ void Settings::readFrom(const Config& cfg) {
     mapKeys = toBool(cfg.get("map_keys"), mapKeys);
     groundRecent = cfg.get("ground_recent", groundRecent);
     groundFavorites = cfg.get("ground_favorites", groundFavorites);
+    stampRecent = cfg.get("stamp_recent", stampRecent);
+    stampFavorites = cfg.get("stamp_favorites", stampFavorites);
+    buildingRecent = cfg.get("building_recent", buildingRecent);
+    buildingFavorites = cfg.get("building_favorites", buildingFavorites);
+    lightRecent = cfg.get("light_recent", lightRecent);
+    lightFavorites = cfg.get("light_favorites", lightFavorites);
     allWorlds = toBool(cfg.get("all_worlds"), allWorlds);
     windowX = toInt(cfg.get("window_x"), windowX);
     windowY = toInt(cfg.get("window_y"), windowY);
@@ -107,6 +113,12 @@ void Settings::writeTo(Config& cfg) const {
     cfg.set("map_keys", mapKeys ? "1" : "0");
     cfg.set("ground_recent", groundRecent);
     cfg.set("ground_favorites", groundFavorites);
+    cfg.set("stamp_recent", stampRecent);
+    cfg.set("stamp_favorites", stampFavorites);
+    cfg.set("building_recent", buildingRecent);
+    cfg.set("building_favorites", buildingFavorites);
+    cfg.set("light_recent", lightRecent);
+    cfg.set("light_favorites", lightFavorites);
     cfg.set("all_worlds", allWorlds ? "1" : "0");
     cfg.set("window_x", std::to_string(windowX));
     cfg.set("window_y", std::to_string(windowY));

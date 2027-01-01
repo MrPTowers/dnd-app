@@ -744,8 +744,14 @@ void addOwnStamp(State& s, const std::string& file) {
     s.ownChecked = -10;
     s.ownTime = -1;
     refreshOwnStamps(s);
-    s.scatter = false;
-    s.stampId = dnd::kOwnStamp + name;
+    const std::string id = dnd::kOwnStamp + name;
+    if (s.scatter)
+        s.stampMix.push_back(id);
+    else {
+        s.stampId = id;
+        s.catalog = false;
+    }
+    used(&dnd::Settings::stampRecent, id);
     s.ed.chosen.clear();
     vaultStore().refreshSoon();
 }

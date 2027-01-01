@@ -79,13 +79,10 @@ void takeAway(Editor& e, const dnd::StreetLight& l) {
     if (l.path < e.map.paint.paths.size()) e.map.paint.paths[l.path].dark.emplace_back(l.stamp.x, l.stamp.y);
 }
 
-// The ticks and the color of one choice. True when it changed.
+// The mix and the color of one choice. True when the color changed; the mix is kept by its catalog.
 bool choiceOptions(State& s, dnd::LightChoice& c) {
     const dnd::LightChoice was = c;
-    ui::SectionLabel("Ordinary");
-    drawTiles(s, ordinary(), &c.kinds);
-    ui::SectionLabel("Magical");
-    drawTiles(s, magical(), &c.kinds);
+    if (const auto mix = streetLightCatalog(s)) drawMix(s, *mix);
     if (std::any_of(c.kinds.begin(), c.kinds.end(), dnd::isMagicLight)) {
         std::uint32_t color = c.color.value_or(kEachItsOwn);
         if (colorChoice(s, "##lightcolor", color, kEachItsOwn, "Color of the magical ones", true))
@@ -125,8 +122,8 @@ void drawStreet(State& s, dnd::MapPath& p) {
     }
     if (own == 2 && p.lights) {
         dnd::LightChoice c = *p.lights;
-        if (c.kinds.empty()) ui::WrapText(palette().textMuted, "Tick one or more. Several take turns.");
-        if (choiceOptions(s, c)) change([&] { p.lights = c; });
+        if (c.kinds.empty()) ui::WrapText(palette().textMuted, "Choose one or more. Several take turns.");
+        if (choiceOptions(s, c)) change([&] { p.lights->color = c.color; });
     }
     if (!p.dark.empty()) {
         ImGui::Spacing();
@@ -142,9 +139,14 @@ void drawStreet(State& s, dnd::MapPath& p) {
 void drawWhole(State& s) {
     Editor& e = s.ed;
     const Palette& p = palette();
-    ui::WrapText(p.textMuted, "Tick what stands along the streets and around the squares. Several take turns. Click a "
-                              "street or a square on the map to give it others, or none.");
-    if (choiceOptions(s, e.map.lights.streets)) touch(e);
+    ui::WrapText(p.textMuted,
+                 "Choose what stands along the streets and around the squares. Several take turns. Click a "
+                 "street or a square on the map to give it others, or none.");
+    dnd::LightChoice c = e.map.lights.streets;
+    if (choiceOptions(s, c)) {
+        e.map.lights.streets.color = c.color;
+        touch(e);
+    }
     ui::SectionLabel("Candles in windows at night");
     static constexpr std::array<double, 4> kShares = {dnd::CityLights::kNoWindows, dnd::CityLights::kFewWindows,
                                                       dnd::CityLights::kMostWindows, dnd::CityLights::kAllWindows};
@@ -178,6 +180,30 @@ void drawByHand(State& s) {
 }
 
 } // namespace
+
+std::optional<Catalog> streetLightCatalog(State& s) {
+    Editor& e = s.ed;
+    const dnd::MapPath* own = chosenStreet(e);
+    if (own && (!own->lights || (own->lights->kinds.empty() && !e.ownLights)))
+        return std::nullopt; // as the map, or none
+    Catalog c = lightCatalog(s);
+    c.title = own ? "Lights of this street" : "Lights along the streets";
+    c.all = "Choose lights";
+    c.groups = {{"Ordinary", ordinary()}, {"Magical", magical()}};
+    mixInto(c, own ? own->lights->kinds : e.map.lights.streets.kinds, [&s](std::vector<std::string> now) {
+        Editor& ed = s.ed;
+        if (dnd::MapPath* p = chosenStreet(ed); p && p->lights) {
+            ed.ownLights = true;
+            beginChange(ed);
+            p->lights->kinds = std::move(now);
+            endChange(ed);
+        } else if (!p) {
+            ed.map.lights.streets.kinds = std::move(now);
+            touch(ed);
+        }
+    });
+    return c;
+}
 
 void refreshLights(State& s) {
     Editor& e = s.ed;

@@ -213,7 +213,7 @@ void scatterWithMouse(State& s, const View& v, bool hovered, bool pressed, bool 
                   : io.KeyShift      ? IM_COL32(255, 120, 100, 255)
                                      : IM_COL32(255, 255, 255, 255),
                   0, 1.5f);
-    if (s.stampMix.empty() && hovered) ui::ShowTooltip("Tick one or more stamps in the list to scatter");
+    if (s.stampMix.empty() && hovered) ui::ShowTooltip("Choose one or more stamps to scatter (F)");
 }
 
 struct Frame {
@@ -661,6 +661,9 @@ void stampsWithMouse(State& s, const View& v, bool hovered, bool pressed, bool d
             if (pressed) {
                 s.scatter = false;
                 s.stampId = m.id;
+                used(m.building() ? dnd::isLight(m.id) ? &dnd::Settings::lightRecent : &dnd::Settings::buildingRecent
+                                  : &dnd::Settings::stampRecent,
+                     m.id);
                 if (!m.own()) {
                     s.stampColors[m.id] = m.color;
                     s.stampVariant = m.variant;

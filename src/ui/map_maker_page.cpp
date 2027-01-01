@@ -414,10 +414,16 @@ void drawHeader(State& s) {
 void drawEditor(State& s, ToolContext& ctx) {
     s.lastFrame = ImGui::GetFrameCount();
     Editor& e = s.ed;
-    if (s.catalog && s.tool == Tool::Terrain) {
-        if (const std::string key = drawCatalog(s, groundCatalog(s)); !key.empty()) chooseGround(s, groundOf(key));
-        return;
-    }
+    std::string file;
+    if (s.guidePicker.done(file) && !file.empty()) setGuide(s, file);
+    if (s.stampPicker.done(file) && !file.empty()) addOwnStamp(s, file);
+    if (s.exportPicker.done(file) && !file.empty()) exportPicture(s, file);
+    if (s.catalog)
+        if (const auto c = catalogNow(s)) {
+            refreshOwnStamps(s);
+            drawCatalog(s, *c);
+            return;
+        }
     s.catalog = false;
     drawHeader(s);
     if (!e.open()) return;
@@ -452,10 +458,6 @@ void drawEditor(State& s, ToolContext& ctx) {
         openMap(s, city);
         return;
     }
-    std::string file;
-    if (s.guidePicker.done(file) && !file.empty()) setGuide(s, file);
-    if (s.stampPicker.done(file) && !file.empty()) addOwnStamp(s, file);
-    if (s.exportPicker.done(file) && !file.empty()) exportPicture(s, file);
 
     // Keys, unless a text field or a popup has them.
     const ImGuiIO& io = ImGui::GetIO();
@@ -463,6 +465,7 @@ void drawEditor(State& s, ToolContext& ctx) {
     if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Y) ||
         ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z))
         redoStep(s);
+    if (ImGui::IsKeyPressed(ImGuiKey_F, false) && !io.KeyCtrl && !io.KeyAlt && catalogNow(s)) openCatalog(s);
     if (s.tool == Tool::Stamps) {
         if (stampKeys(s)) s.escFrame = ImGui::GetFrameCount();
         if (s.escFrame == ImGui::GetFrameCount()) return;
@@ -483,7 +486,6 @@ void drawEditor(State& s, ToolContext& ctx) {
         if (labelKeys(s)) s.escFrame = ImGui::GetFrameCount();
         if (s.escFrame == ImGui::GetFrameCount()) return;
     }
-    if (s.tool == Tool::Terrain && ImGui::IsKeyPressed(ImGuiKey_F, false) && !io.KeyCtrl) openCatalog(s);
     float& size = s.tool == Tool::Land ? s.landSize : s.groundSize;
     if (ImGui::IsKeyPressed(ImGuiKey_LeftBracket)) size = std::max(8.0f, size / 1.15f);
     if (ImGui::IsKeyPressed(ImGuiKey_RightBracket)) size = std::min(600.0f, size * 1.15f);
@@ -544,6 +546,8 @@ void DrawMapMaker(ToolContext& ctx) {
                 s.scatter = true;
                 s.stampMix = {"roundtree", "firtree"};
             }
+            if (s.toolRequest.find("+unfold") != std::string::npos)
+                s.unfolded = s.tool == mm::Tool::Buildings ? "citytownhouse" : "mountain";
             if (s.toolRequest.find("+chosen") != std::string::npos && !s.ed.map.stamps.empty()) s.ed.chosen = {0};
             if (s.toolRequest.find("+label") != std::string::npos && !s.ed.map.labels.empty()) s.ed.label = 0;
             if (s.toolRequest.find("+draw") != std::string::npos)

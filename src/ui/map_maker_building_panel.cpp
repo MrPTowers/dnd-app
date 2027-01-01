@@ -14,7 +14,7 @@ namespace MyApp::mm {
 namespace {
 
 // What the rows and blocks are made of.
-void drawMix(State& s) {
+void rowOptions(State& s) {
     const Palette& p = palette();
     const auto& all = dnd::neighborhoods();
     fillNeighborhoods(s);
@@ -37,7 +37,6 @@ void drawMix(State& s) {
     std::vector<std::string> usual;
     for (const auto& [id, often] : all[now].kinds) usual.push_back(id);
     auto& ticked = s.ticked[now];
-    ui::SectionLabel("Buildings in it");
     if (!std::is_permutation(usual.begin(), usual.end(), ticked.begin(), ticked.end()) ||
         std::abs(s.gaps[now] - static_cast<float>(all[now].gap)) > 0.01f) {
         if (ui::Button(ICON_FA_ROTATE_LEFT "  As it was")) {
@@ -45,13 +44,30 @@ void drawMix(State& s) {
             s.gaps[now] = static_cast<float>(all[now].gap);
         }
     }
-    if (ticked.empty()) ui::WrapText(p.warning, "Tick one or more to fill with.");
-    std::vector<std::string> ids;
-    for (const auto& [id, often] : dnd::rowKinds()) ids.push_back(id);
-    drawTiles(s, ids, &ticked);
+    if (ticked.empty()) ui::WrapText(p.warning, "Choose one or more to fill with.");
+    const Catalog c = rowCatalog(s);
+    drawMix(s, c);
 }
 
 } // namespace
+
+Catalog rowCatalog(State& s) {
+    fillNeighborhoods(s);
+    const auto now = static_cast<std::size_t>(s.neighborhood);
+    Catalog c = buildingCatalog(s);
+    c.title = "Buildings in it";
+    c.all = "Choose buildings";
+    std::vector<CatalogGroup> groups; // only those that go in rows
+    for (CatalogGroup& g : c.groups) {
+        CatalogGroup some{g.name, {}};
+        for (const auto& [id, often] : dnd::rowKinds())
+            if (std::find(g.keys.begin(), g.keys.end(), id) != g.keys.end()) some.keys.push_back(id);
+        if (!some.keys.empty()) groups.push_back(std::move(some));
+    }
+    c.groups = std::move(groups);
+    mixInto(c, s.ticked[now], [&s, now](std::vector<std::string> all) { s.ticked[now] = std::move(all); });
+    return c;
+}
 
 void drawBuildingPanel(State& s) {
     const Palette& p = palette();
@@ -94,7 +110,7 @@ void drawBuildingPanel(State& s) {
         ui::WrapText(p.textMuted, "Click the corners of the block. The first corner again, a double click or Enter "
                                   "fills it.");
     }
-    drawMix(s);
+    rowOptions(s);
 }
 
 } // namespace MyApp::mm

@@ -4,6 +4,12 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 2.0.0-rc.2 - unreleased
 
+- **The catalog has stamps, buildings and lights too (#545).** F opens it for the tool you're using.
+  - A number on a picture says how many drawings it has. A click unfolds them, and one more picks one. The dice gives you another drawing each time. Any new stamp with several drawings works like this.
+  - The options show a large picture of what you're placing or have selected, with arrows through its drawings.
+  - To scatter, tick what to mix. The catalog stays open, the mix is at the bottom, and Done goes back to the map. The buildings of a neighborhood and the lights along the streets are chosen the same way.
+  - Your own PNGs are a group of their own. Add new ones there.
+  - Stamps, buildings and lights each have their own recents and favorites.
 - **A catalog of terrains (#544).** Click the large picture in the Terrain options, or press F, and every terrain shows in large pictures over the whole window.
   - Groups with their counts are on the left, and the search is on top. Enter picks the first match. Clicking a picture picks it and returns to the map.
   - The star on a picture makes it a favorite. Favorites and the last ones you used are also in the options, in place of the long list that was there.

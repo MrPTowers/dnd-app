@@ -61,12 +61,14 @@ void lineKeysShown(const State& s, std::vector<Key>& out) {
 std::vector<Key> keysNow(const State& s) {
     const Editor& e = s.ed;
     std::vector<Key> out;
+    if (s.tool == Tool::Terrain || s.tool == Tool::Stamps || s.tool == Tool::Lights ||
+        (s.tool == Tool::Buildings && s.build != State::Build::List))
+        out.push_back({"F", "Catalog"});
     switch (s.tool) {
     case Tool::Land:
     case Tool::Terrain:
         out.push_back({"Shift", s.tool == Tool::Land ? "Back to sea" : "Erase"});
         out.push_back({"[  ]", "Brush size"});
-        if (s.tool == Tool::Terrain) out.push_back({"F", "All terrains"});
         out.push_back({"Alt+click", "Pick the terrain there"});
         break;
     case Tool::Outline:

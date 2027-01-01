@@ -24,6 +24,7 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <functional>
@@ -177,7 +178,8 @@ struct State {
     bool catalog = false, catalogTop = false; // it's open; scroll to the top
     int catalogFrame = -10;                   // when it was last drawn
     std::string catalogGroup = "Everything", catalogSearch;
-    Texture samples[4]; // a tile of every terrain, painted and in ink, then both seen from above
+    std::string unfolded; // the one whose drawings show (#545)
+    Texture samples[4];   // a tile of every terrain, painted and in ink, then both seen from above
     std::future<std::vector<std::vector<std::uint8_t>>> drawing[4];
 
     // Stamps: what the next ones look like.
@@ -412,8 +414,6 @@ void asOneStep(Editor& e, const Draw& draw) {
 void drawStampPanel(State& s); // map_maker_stamp_panel.cpp
 void drawSingleBuilding(State& s);
 void drawSingleLight(State& s);
-// Tiles to choose the stamp to place, or to tick several for a mix.
-void drawTiles(State& s, const std::vector<std::string>& ids, std::vector<std::string>* mix);
 bool sizeSlider(float* size, const char* tip = nullptr);
 inline constexpr std::uint32_t kEachItsOwn = 0x1000000; // for colorChoice: several with a color each
 bool colorChoice(State& s, const char* id, std::uint32_t& color, std::uint32_t usual, const char* label = "Color",
@@ -427,25 +427,51 @@ void chooseGround(State& s, dnd::Ground ground); // and lists it under Recent
 struct CatalogGroup {
     const char* name;
     std::vector<std::string> keys;
+    std::function<void()> head = {}; // drawn above them
 };
 struct Catalog {
-    const char *title, *hint, *none,
-        *all; // "Terrain", "Search terrains...", "No terrain by that name.", "All terrains"
+    // "Terrain", "Search terrains...", "No terrain by that name.", "All terrains"
+    const char *title = "", *hint = "", *none = "", *all = "";
     std::vector<CatalogGroup> groups;
     std::function<std::string(const std::string&)> nameOf;
-    std::function<void(const std::string&, const ImVec2&, const ImVec2&)> draw; // the picture, in a box
-    std::string dnd::Settings::*recent, dnd::Settings::*favorites;
+    // The picture in a box: which of its drawings, from 0.
+    std::function<void(const std::string&, int, const ImVec2&, const ImVec2&)> draw;
+    std::function<int(const std::string&)> drawings; // how many it has (#545); unset: one each
+    std::function<int(const std::string&)> usual;    // the one that's picked with it, -1: another each time
+    std::function<void(const std::string&, int)> pick;
+    std::string dnd::Settings::*recent = nullptr, dnd::Settings::*favorites = nullptr;
     std::string chosen;
     float aspect = 1, tile = 13; // its pictures' shape, and how wide they are at least, in letters
+    // Several are ticked instead, and it stays open until Done. `pick` puts one in or takes it out.
+    bool mixing = false;
+    std::vector<std::string> mix;
+    std::function<void()> clear;
+
+    bool mixed(const std::string& key) const { return std::find(mix.begin(), mix.end(), key) != mix.end(); }
+    int count(const std::string& key) const { return drawings && !mixing ? drawings(key) : 1; }
+    void pickUsual(const std::string& key) const { pick(key, usual ? usual(key) : 0); }
 };
 inline constexpr std::size_t kRecentShown = 6, kRecentKept = 18; // in the options, and in the catalog
+std::optional<Catalog> catalogNow(State& s);                     // what the tool at hand chooses from
 void openCatalog(State& s);
-std::string drawCatalog(State& s, const Catalog& c);       // the key that was clicked, or ""
-std::string drawPicks(const Catalog& c);                   // the recent ones and the favorites, in the options
-bool drawChosen(const Catalog& c, const std::string& key); // a large picture; true when it's clicked
-void used(const Catalog& c, const std::string& key);       // it goes under Recent
+void drawCatalog(State& s, const Catalog& c);
+void drawPicks(State& s, const Catalog& c); // the recent ones and the favorites, in the options
+void drawMix(State& s, const Catalog& c);   // what's ticked, in the options, and the way to the catalog
+void openButton(State& s, const Catalog& c);
+// A large picture of the chosen one, which opens the catalog. With `variant`, arrows go through its drawings, and with
+// `any` a dice picks another one each time (-1), of which `next` comes first. True when the variant changed.
+bool drawChosen(State& s, const Catalog& c, const std::string& key, int* variant = nullptr, bool any = false,
+                int next = 0);
+void used(std::string dnd::Settings::*recent, const std::string& key); // it goes under Recent
 Catalog groundCatalog(State& s);
-void drawTools(State& s); // map_maker_panel.cpp
+Catalog stampCatalog(State& s);
+Catalog buildingCatalog(State& s);
+Catalog lightCatalog(State& s);
+// The same with ticks, of what `keep` puts away.
+void mixInto(Catalog& c, const std::vector<std::string>& mix, std::function<void(std::vector<std::string>)> keep);
+std::optional<Catalog> streetLightCatalog(State& s); // of the whole map or the chosen street (map_maker_lights.cpp)
+Catalog rowCatalog(State& s);                        // of the neighborhood (map_maker_building_panel.cpp)
+void drawTools(State& s);                            // map_maker_panel.cpp
 void drawPanel(State& s);
 // The value stands beside the label, where the slider's grab never covers it. Ctrl+click still types one.
 bool slider(const char* label, const char* id, float* v, float lo, float hi, const char* format,

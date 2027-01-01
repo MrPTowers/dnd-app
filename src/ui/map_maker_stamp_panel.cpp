@@ -71,62 +71,41 @@ ImU32 paper(const State& s) { // what the pictures are drawn to stand on
     return s.ed.map.paint.look == dnd::PaintLook::Ink ? IM_COL32(226, 206, 166, 255) : IM_COL32(158, 170, 112, 255);
 }
 
-} // namespace
+int drawingsOf(const std::string& id) {
+    const auto* kind = dnd::findStamp(id);
+    return kind ? kind->variants : 1;
+}
+// A lock: the pieces of a canal aren't each other's likes.
+int usualDrawing(const std::string& id) { return id == "citycanal" ? 3 : -1; }
 
-void drawTiles(State& s, const std::vector<std::string>& ids, std::vector<std::string>* mix) {
-    const Palette& p = palette();
-    const float gap = Px(ds::kSpace2), room = ImGui::GetContentRegionAvail().x;
-    const float w = std::floor((room - 2 * gap) / 3), line = ImGui::GetFontSize() * ds::kTextCaption;
-    for (std::size_t i = 0; i < ids.size(); ++i) {
-        if (i % 3) ImGui::SameLine(0, gap);
-        const std::string& id = ids[i];
-        const std::string name = nameOf(id);
-        ImGui::PushID(id.c_str());
-        const ImVec2 at = ImGui::GetCursorScreenPos(), end(at.x + w, at.y + w);
-        const bool clicked = ImGui::InvisibleButton("##stamp", ImVec2(w, w + line + 3));
-        const bool over = ImGui::IsItemHovered() || ImGui::IsItemFocused();
-        const bool on = mix ? std::find(mix->begin(), mix->end(), id) != mix->end() : s.stampId == id;
-        if (ImGui::IsItemVisible()) {
-            ImDrawList* dl = ImGui::GetWindowDrawList();
-            dl->AddRectFilled(at, end, paper(s), Px(ds::kRadiusSm));
-            const float in = 4;
-            drawIn(s, ImVec2(at.x + in, at.y + in), ImVec2(end.x - in, end.y - in), id, 0, colorOf(s, id));
-            if (on || over)
-                dl->AddRect(at, end, ImGui::GetColorU32(on ? p.accent : p.borderStrong), Px(ds::kRadiusSm), 0,
-                            on ? 3.0f : 1.5f);
-            if (mix) { // a tick box in the corner
-                const float side = ImGui::GetFontSize() * 1.1f;
-                const ImVec2 a(end.x - side - 4, at.y + 4), b(end.x - 4, at.y + 4 + side);
-                dl->AddRectFilled(a, b, ImGui::GetColorU32(on ? p.accent : p.surfaceRaised), 3);
-                dl->AddRect(a, b, IM_COL32(0, 0, 0, 120), 3);
-                if (on) ui::DrawCenteredIcon(ICON_FA_CHECK, a, b, IM_COL32_WHITE);
-            }
-            ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * ds::kTextCaption);
-            const float wide = std::min(w, ImGui::CalcTextSize(name.c_str()).x);
-            const bool cut = ui::DrawFittedText(dl, ImVec2(at.x + (w - wide) / 2, end.y + 1), at.x + w,
-                                                ImGui::GetColorU32(on ? p.text : p.textMuted), name.c_str());
-            ImGui::PopFont();
-            if (cut) ui::Tooltip(name.c_str());
-        }
-        if (clicked) {
-            if (!mix || s.tool != Tool::Lights) s.ed.chosen.clear();
-            if (mix) {
-                if (on)
-                    mix->erase(std::find(mix->begin(), mix->end(), id));
-                else
-                    mix->push_back(id);
-            } else {
-                s.stampId = on ? "" : id;
-                s.stampVariant = id == "citycanal" ? 3 : -1; // a lock: its pieces aren't each other's likes
-            }
-        }
-        ImGui::PopID();
+Catalog kinds(State& s, const std::vector<dnd::StampGroup>& groups) {
+    Catalog c;
+    for (const auto& g : groups) {
+        CatalogGroup& out = c.groups.emplace_back();
+        out.name = g.name;
+        for (const auto* kind : g.all) out.keys.emplace_back(kind->id);
     }
+    c.nameOf = nameOf;
+    c.draw = [&s](const std::string& id, int variant, const ImVec2& at, const ImVec2& end) {
+        ImGui::GetWindowDrawList()->AddRectFilled(at, end, paper(s), Px(ds::kRadiusMd));
+        const float in = Px(ds::kSpace1);
+        drawIn(s, ImVec2(at.x + in, at.y + in), ImVec2(end.x - in, end.y - in), id, variant, colorOf(s, id));
+    };
+    c.drawings = drawingsOf;
+    c.usual = usualDrawing;
+    c.tile = 11;
+    c.chosen = s.stampId;
+    return c;
 }
 
-namespace {
+void place(State& s, const std::string& id, int variant) {
+    s.ed.chosen.clear();
+    s.stampId = id;
+    s.stampVariant = variant;
+    s.catalog = false;
+}
 
-void drawOwn(State& s) {
+void ownHead(State& s) {
     ui::WrapText(palette().textMuted, "PNG pictures in the vault's Stamps folder, for all your worlds.");
     if (ui::Button(ICON_FA_PLUS "  Add a PNG")) {
         if (FilePicker::available())
@@ -134,73 +113,7 @@ void drawOwn(State& s) {
         else
             Toast("This system has no file dialog", ToastKind::Error);
     }
-    drawTiles(s, s.ownStamps, s.scatter ? &s.stampMix : nullptr);
-}
-
-void drawList(State& s, const std::vector<dnd::StampGroup>& groups, bool buildings) {
-    std::vector<std::string>* mix = s.scatter ? &s.stampMix : nullptr;
-    ui::SearchBox("##stamps", s.stampSearch, buildings ? "Search buildings..." : "Search stamps...");
-    const bool own = ImGui::GetContentRegionAvail().y > ImGui::GetFontSize() * 12;
-    if (own) ImGui::BeginChild("##stamplist", ImVec2(0, 0));
-    const std::string query = dnd::toLower(dnd::trim(s.stampSearch));
-    const auto matches = [&](const std::string& name) { return dnd::toLower(name).find(query) != std::string::npos; };
-    std::vector<std::string> ids;
-    if (!query.empty()) {
-        for (const auto& g : groups)
-            for (const auto* kind : g.all)
-                if (matches(kind->name) || matches(g.name)) ids.push_back(kind->id);
-        for (const std::string& id : s.ownStamps)
-            if (!buildings && matches(nameOf(id))) ids.push_back(id);
-        if (ids.empty())
-            ui::WrapText(palette().textMuted, buildings ? "No building by that name." : "No stamp by that name.");
-        drawTiles(s, ids, mix);
-    } else {
-        for (const auto& g : groups) {
-            const bool first = &g == &groups.front();
-            if (!ImGui::CollapsingHeader(g.name, first ? ImGuiTreeNodeFlags_DefaultOpen : 0)) continue;
-            ids.clear();
-            for (const auto* kind : g.all) ids.push_back(kind->id);
-            drawTiles(s, ids, mix);
-        }
-        if (!buildings && ImGui::CollapsingHeader("Your own")) drawOwn(s);
-    }
-    if (own) ImGui::EndChild();
-}
-
-// The variants in a row; -1 is "another each time" (with `any`). True when one was clicked.
-bool variantRow(State& s, const std::string& id, std::uint32_t color, int* variant, bool any) {
-    const auto* kind = dnd::findStamp(id);
-    if (!kind || kind->variants < 2) return false;
-    const Palette& p = palette();
-    const int from = any ? -1 : 0, count = kind->variants - from;
-    const float gap = Px(ds::kSpace1), room = ImGui::GetContentRegionAvail().x;
-    const float w = std::floor(std::min(ImGui::GetFontSize() * 3.4f,
-                                        (room - gap * static_cast<float>(count - 1)) / static_cast<float>(count)));
-    bool clicked = false;
-    for (int i = from; i < kind->variants; ++i) {
-        if (i > from) ImGui::SameLine(0, gap);
-        ImGui::PushID(i);
-        const ImVec2 at = ImGui::GetCursorScreenPos(), end(at.x + w, at.y + w);
-        if (ImGui::InvisibleButton("##variant", ImVec2(w, w))) {
-            *variant = i;
-            clicked = true;
-        }
-        const bool over = ImGui::IsItemHovered() || ImGui::IsItemFocused(), on = *variant == i;
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        dl->AddRectFilled(at, end, i < 0 ? ImGui::GetColorU32(p.surfaceRaised) : paper(s), Px(ds::kRadiusSm));
-        if (i < 0)
-            ui::DrawCenteredIcon(ICON_FA_SHUFFLE, at, end, ImGui::GetColorU32(p.text));
-        else
-            drawIn(s, ImVec2(at.x + 2, at.y + 2), ImVec2(end.x - 2, end.y - 2), id, i, color);
-        dl->AddRect(at, end,
-                    ImGui::GetColorU32(on     ? p.accent
-                                       : over ? p.borderStrong
-                                              : p.border),
-                    Px(ds::kRadiusSm), 0, on ? 3.0f : 1.5f);
-        if (i < 0) ui::Tooltip("Another one each time");
-        ImGui::PopID();
-    }
-    return clicked;
+    ImGui::Spacing();
 }
 
 bool layerSlider(int* layer) {
@@ -224,12 +137,11 @@ bool sizeSlider(float* size, const char* tip) {
 
 namespace {
 
-void placeOptions(State& s) {
+void placeOptions(State& s, const Catalog& c) {
     const auto* kind = dnd::findStamp(s.stampId);
-    ui::FitText(nameOf(s.stampId));
+    drawChosen(s, c, s.stampId, &s.stampVariant, usualDrawing(s.stampId) < 0, s.nextVariant);
     if (kind) {
         std::uint32_t color = colorOf(s, kind->id);
-        variantRow(s, kind->id, color, &s.stampVariant, true);
         if (colored(kind->id) && colorChoice(s, "##color", color, kind->color, "Color", dnd::isLight(kind->id)))
             s.stampColors[kind->id] = color;
     }
@@ -271,8 +183,9 @@ void scatterOptions(State& s) {
     ui::CheckboxWrapped("Keep to land or sea", &b.keepHome, ImGui::GetFrameHeight());
     ui::Tooltip("Trees, houses and mountains only on land, ships and storms only on the sea");
     ImGui::SameLine();
-    ui::HelpMarker("Tick what to mix, then drag over the map. Shift takes the ticked kinds away again. Right-drag "
-                   "moves the map.");
+    ui::HelpMarker(
+        "Choose what to mix, then drag over the map. Shift takes the kinds in the mix away again. Right-drag "
+        "moves the map.");
 }
 
 void windowOptions(State& s) { // of the buildings that are chosen (#264)
@@ -287,7 +200,7 @@ void windowOptions(State& s) { // of the buildings that are chosen (#264)
         forEachChosen(e, [&](dnd::MapStamp& m) { m.windows = static_cast<dnd::MapStamp::Windows>(now); });
 }
 
-void chosenOptions(State& s) {
+void chosenOptions(State& s, const Catalog& c) {
     Editor& e = s.ed;
     const std::size_t count = e.chosen.size();
     const dnd::MapStamp first = e.map.stamps[e.chosen.front()];
@@ -300,23 +213,22 @@ void chosenOptions(State& s) {
     };
     const bool same = all([&](const dnd::MapStamp& m) { return m.id == first.id; });
     const bool mine = all([](const dnd::MapStamp& m) { return m.own(); });
-    ui::FitText(count == 1
-                    ? nameOf(first.id)
-                    : std::to_string(count) + (same ? " x " + nameOf(first.id)
-                                                    : std::string(s.tool == Tool::Buildings ? " chosen" : " stamps")));
-    const dnd::StampBox box = dnd::solidBox(e.map.stamps, e.chosen);
-    const bool light = all([](const dnd::MapStamp& m) { return dnd::isLight(m.id); });
-    if (count == 1 && first.building() && isCity(s) && !light) nameOptions(s);
-    if (!light && isCity(s) && all([](const dnd::MapStamp& m) { return m.building(); })) windowOptions(s);
-    if (count == 1 && isTown(first) && !isCity(s)) townOptions(s);
-    if (same && !first.own()) {
-        int variant = all([&](const dnd::MapStamp& m) { return m.variant == first.variant; }) ? first.variant : -1;
-        if (variantRow(s, first.id, first.color, &variant, false))
+    if (count > 1)
+        ui::FitText(std::to_string(count) +
+                    (same ? " x " + nameOf(first.id) : std::string(s.tool == Tool::Buildings ? " chosen" : " stamps")));
+    if (same) {
+        int variant = first.variant;
+        if (drawChosen(s, c, first.id, &variant))
             forEachChosen(e, [&](dnd::MapStamp& m) {
                 m.variant = variant;
                 measure(s, m);
             });
     }
+    const dnd::StampBox box = dnd::solidBox(e.map.stamps, e.chosen);
+    const bool light = all([](const dnd::MapStamp& m) { return dnd::isLight(m.id); });
+    if (count == 1 && first.building() && isCity(s) && !light) nameOptions(s);
+    if (!light && isCity(s) && all([](const dnd::MapStamp& m) { return m.building(); })) windowOptions(s);
+    if (count == 1 && isTown(first) && !isCity(s)) townOptions(s);
     if (!mine && all([](const dnd::MapStamp& m) { return colored(m.id); })) {
         std::uint32_t color = first.color;
         for (const std::size_t i : e.chosen)
@@ -479,31 +391,85 @@ void keepChosen(Editor& e) { // those that are still there
         e.chosen.end());
 }
 
+Catalog buildingCatalog(State& s) {
+    Catalog c = kinds(s, dnd::buildingGroups());
+    c.title = "Buildings";
+    c.hint = "Search buildings...";
+    c.none = "No building by that name.";
+    c.all = "All buildings";
+    c.recent = &dnd::Settings::buildingRecent;
+    c.favorites = &dnd::Settings::buildingFavorites;
+    c.pick = [&s](const std::string& id, int variant) {
+        place(s, id, variant);
+        used(&dnd::Settings::buildingRecent, id);
+    };
+    return c;
+}
+
+Catalog lightCatalog(State& s) {
+    Catalog c = kinds(s, {});
+    c.title = "Lights";
+    c.hint = "Search lights...";
+    c.none = "No light by that name.";
+    c.all = "All lights";
+    CatalogGroup ordinary{"Ordinary", {}}, magical{"Magical", {}};
+    for (const auto* kind : dnd::lightKinds())
+        (dnd::isMagicLight(kind->id) ? magical : ordinary).keys.emplace_back(kind->id);
+    c.groups = {ordinary, magical};
+    c.recent = &dnd::Settings::lightRecent;
+    c.favorites = &dnd::Settings::lightFavorites;
+    c.pick = [&s](const std::string& id, int variant) {
+        place(s, id, variant);
+        used(&dnd::Settings::lightRecent, id);
+    };
+    return c;
+}
+
+Catalog stampCatalog(State& s) {
+    Catalog c = kinds(s, dnd::stampGroups());
+    c.title = s.scatter ? "Stamps to scatter" : "Stamps";
+    c.hint = "Search stamps...";
+    c.none = "No stamp by that name.";
+    c.all = s.scatter ? "Choose stamps" : "All stamps";
+    c.groups.push_back({"Your own", s.ownStamps, [&s] { ownHead(s); }});
+    c.recent = &dnd::Settings::stampRecent;
+    c.favorites = &dnd::Settings::stampFavorites;
+    if (s.scatter)
+        mixInto(c, s.stampMix, [&s](std::vector<std::string> now) { s.stampMix = std::move(now); });
+    else
+        c.pick = [&s](const std::string& id, int variant) {
+            place(s, id, variant);
+            used(&dnd::Settings::stampRecent, id);
+        };
+    return c;
+}
+
+namespace {
+// What's placed next, or what's selected on the map, or `hint`; then the last ones and the favorites.
+void singleOptions(State& s, const Catalog& c, const char* hint) {
+    if (!s.stampId.empty())
+        placeOptions(s, c);
+    else if (!s.ed.chosen.empty())
+        chosenOptions(s, c);
+    else {
+        openButton(s, c);
+        ui::WrapText(palette().textMuted, hint);
+    }
+    ImGui::Spacing();
+    drawPicks(s, c);
+}
+} // namespace
+
 void drawSingleBuilding(State& s) {
     keepChosen(s.ed);
-    if (!s.stampId.empty())
-        placeOptions(s);
-    else if (!s.ed.chosen.empty())
-        chosenOptions(s);
-    else
-        ui::WrapText(palette().textMuted, "Choose a building below to place it, or click one on the map to change it. "
-                                          "Drag a box to select several.");
-    ImGui::Spacing();
-    drawList(s, dnd::buildingGroups(), true);
+    singleOptions(s, buildingCatalog(s),
+                  "Choose a building to place it, or click one on the map to change it. Drag a box to select several.");
 }
 
 void drawSingleLight(State& s) {
-    if (!s.stampId.empty())
-        placeOptions(s);
-    else if (!s.ed.chosen.empty())
-        chosenOptions(s);
-    else
-        ui::WrapText(palette().textMuted, "Choose a light below and click where it goes. Click one on the map to move "
-                                          "it or take it away, also one that stands there by itself.");
-    ImGui::Spacing();
-    std::vector<std::string> ids;
-    for (const auto* kind : dnd::lightKinds()) ids.push_back(kind->id);
-    drawTiles(s, ids, nullptr);
+    singleOptions(s, lightCatalog(s),
+                  "Choose a light and click where it goes. Click one on the map to move it or take it away, also one "
+                  "that stands there by itself.");
 }
 
 void drawStampPanel(State& s) {
@@ -516,17 +482,16 @@ void drawStampPanel(State& s) {
         s.scatter = mode == 1;
         e.chosen.clear();
     }
-    if (s.scatter)
+    const Catalog c = stampCatalog(s);
+    if (s.scatter) {
+        drawMix(s, c);
+        ImGui::Spacing();
         scatterOptions(s);
-    else if (!s.stampId.empty())
-        placeOptions(s);
-    else if (!e.chosen.empty())
-        chosenOptions(s);
-    else
-        ui::WrapText(palette().textMuted, "Choose a stamp below to place it, or click one on the map to change it. "
-                                          "Drag a box to select several.");
-    ImGui::Spacing();
-    drawList(s, dnd::stampGroups(), false);
+        drawPicks(s, c);
+        return;
+    }
+    singleOptions(s, c,
+                  "Choose a stamp to place it, or click one on the map to change it. Drag a box to select several.");
 }
 
 } // namespace MyApp::mm

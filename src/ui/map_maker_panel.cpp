@@ -207,7 +207,7 @@ Catalog groundCatalog(State& s) {
     }
     c.nameOf = [](const std::string& key) -> std::string { return dnd::groundInfo(groundOf(key)).name; };
     c.draw = [samples = sampleTexture(s, s.ed.map.paint.look, s.ed.map.paint.above, IsScreenshotMode())](
-                 const std::string& key, const ImVec2& at, const ImVec2& end) {
+                 const std::string& key, int, const ImVec2& at, const ImVec2& end) {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const G g = groundOf(key);
         if (samples.valid())
@@ -215,6 +215,10 @@ Catalog groundCatalog(State& s) {
                                 IM_COL32_WHITE, Px(ds::kRadiusMd));
         else
             dl->AddRectFilled(at, end, ImGui::GetColorU32(palette().surfaceRaised), Px(ds::kRadiusMd));
+    };
+    c.pick = [&s](const std::string& key, int) {
+        chooseGround(s, groundOf(key));
+        s.catalog = false;
     };
     c.recent = &dnd::Settings::groundRecent;
     c.favorites = &dnd::Settings::groundFavorites;
@@ -225,7 +229,7 @@ Catalog groundCatalog(State& s) {
 
 void chooseGround(State& s, dnd::Ground ground) {
     s.ground = ground;
-    used(groundCatalog(s), dnd::groundInfo(ground).key);
+    used(&dnd::Settings::groundRecent, dnd::groundInfo(ground).key);
 }
 
 Texture sampleTexture(State& s, dnd::PaintLook look, bool above, bool wait) {
@@ -339,7 +343,7 @@ void drawPanel(State& s) {
     case Tool::Terrain: {
         const Catalog c = groundCatalog(s);
         ui::SectionLabel("Terrain");
-        if (drawChosen(c, c.chosen)) openCatalog(s);
+        drawChosen(s, c, c.chosen);
         ImGui::Spacing();
         slider("Brush size", "##size", &s.groundSize, 8, 600, "%.0f px", ImGuiSliderFlags_Logarithmic);
         ui::Tooltip("[ and ] make the brush smaller and larger");
@@ -352,7 +356,7 @@ void drawPanel(State& s) {
         ImGui::SameLine();
         ui::HelpMarker("Shift erases back to plain ground, and Alt+click picks the terrain under the mouse. Right-drag "
                        "moves the map.");
-        if (const std::string key = drawPicks(c); !key.empty()) chooseGround(s, groundOf(key));
+        drawPicks(s, c);
         break;
     }
     case Tool::Paths:

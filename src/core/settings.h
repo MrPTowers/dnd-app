@@ -16,7 +16,11 @@ struct Settings {
     bool viewports = true;   // allow tools to be dragged out as OS windows
     bool sidebarCollapsed = false;
     bool mapKeys = true; // the map maker shows its keys under the map (#543)
-    std::string groundRecent = "forest|hills|rock", groundFavorites; // its terrains, by key (recents.h, #544)
+    // The map maker's last used ones and favorites, by key (recents.h, #544, #545).
+    std::string groundRecent = "forest|hills|rock", groundFavorites;
+    std::string stampRecent = "mountain|roundtree|village", stampFavorites;
+    std::string buildingRecent = "citytownhouse|citycottage|cityinn", buildingFavorites;
+    std::string lightRecent, lightFavorites;
     bool allWorlds = false; // lists show every world of the vault, not only the open campaign's (#528)
 
     int windowX = -1, windowY = -1; // -1 = let the OS decide
