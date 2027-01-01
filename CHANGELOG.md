@@ -2,7 +2,7 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
-## 2.0.0-rc.2 - unreleased
+## 2.0.0-rc.2 - 2026-12-31
 
 - **Opacity and shadows for stamps (#547).** The options of a stamp, a building or a light have both, for the ones you selected and for the next one you place or scatter.
   - Opacity goes from 5% to 100%. The shadow, and the text on a banner, fade with the stamp.
