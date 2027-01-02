@@ -66,21 +66,22 @@ TEST(world_paint_outline_fills) {
 }
 
 TEST(world_paint_any_piece_matches_the_whole) {
-    for (const auto look : {dnd::PaintLook::Painted, dnd::PaintLook::Ink}) {
-        auto m = island();
-        m.look = look;
-        m.coast = dnd::CoastStyle::Ripples;
-        m.blend = 1;
-        dnd::PaintBrush b;
-        dnd::paintGround(m, 300, 330, Ground::Farmland, b);
-        dnd::paintGround(m, 210, 180, Ground::MixedWoods, b);
-        dnd::paintGround(m, 420, 180, Ground::PineForest, b);
-        dnd::paintGround(m, 400, 340, Ground::Jungle, b);
-        const auto whole = dnd::drawWorldPaint(m, {0, 0, m.width, m.height}, 1);
-        CHECK(whole == dnd::drawWorldPaint(m, {0, 0, m.width, m.height}, 5));
-        for (const dnd::PaintRect r : {dnd::PaintRect{0, 0, 128, 128}, {203, 171, 150, 97}, {511, 350, 129, 130}})
-            CHECK(dnd::drawWorldPaint(m, r) == crop(whole, m.width, r));
-    }
+    for (const auto look : {dnd::PaintLook::Painted, dnd::PaintLook::Ink})
+        for (const auto coast : {dnd::CoastStyle::Ripples, dnd::CoastStyle::Lines}) {
+            auto m = island();
+            m.look = look;
+            m.coast = coast;
+            m.blend = 1;
+            dnd::PaintBrush b;
+            dnd::paintGround(m, 300, 330, Ground::Farmland, b);
+            dnd::paintGround(m, 210, 180, Ground::MixedWoods, b);
+            dnd::paintGround(m, 420, 180, Ground::PineForest, b);
+            dnd::paintGround(m, 400, 340, Ground::Jungle, b);
+            const auto whole = dnd::drawWorldPaint(m, {0, 0, m.width, m.height}, 1);
+            CHECK(whole == dnd::drawWorldPaint(m, {0, 0, m.width, m.height}, 5));
+            for (const dnd::PaintRect r : {dnd::PaintRect{0, 0, 128, 128}, {203, 171, 150, 97}, {511, 350, 129, 130}})
+                CHECK(dnd::drawWorldPaint(m, r) == crop(whole, m.width, r));
+        }
 }
 
 TEST(world_paint_blends_terrains) {

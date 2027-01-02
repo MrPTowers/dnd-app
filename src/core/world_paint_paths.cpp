@@ -128,7 +128,7 @@ PathArt::PathArt(const WorldPaint& m, const PaintRect& piece) : m_(m), r_(piece)
                                   static_cast<std::size_t>(x - r_.x)];
                 const float close = std::max(0.0f, 5 - std::abs(in - w.in)); // two rivers run into each other
                 const float both = std::max(in, w.in) + close * close / 20;
-                if (in > w.in) w = {in, n.half, n.along, n.side};
+                if (in > w.in) w = {in, n.half, n.along, n.side, l.path->color};
                 w.in = both;
             }
     }
@@ -150,7 +150,9 @@ Rgb PathArt::river(float x, float y, const Water& w) const {
         return mix(wash, rgb(kInk), ramp(0.74f, 0.9f, flow) * ramp(2.5f, 5, w.in) * 0.45f);
     }
     const float deep = ramp(0, 7, w.in);
-    const Rgb c = mix(rgb(0x5f9bb0), rgb(0x33708f), deep);
+    const Rgb own = rgb(w.color);
+    const Rgb c =
+        w.color ? mix(lit(mix(own, rgb(0xffffff), 0.12f), 1.08f), own, deep) : mix(rgb(0x5f9bb0), rgb(0x33708f), deep);
     return lit(c, 1 + (flow - 0.5f) * 0.26f * ramp(0.5f, 3, w.in));
 }
 
@@ -318,11 +320,15 @@ void PathArt::road(Canvas& out, const Line& l, const Field& f, bool edges) const
             Rgb c;
             if (main) { // pale paving, worn in the middle
                 const Cells stone = cells(m_.seed + 435, px / 3.4f, py / 3.4f);
-                c = lit(mix(rgb(0xcdb68c), rgb(0xe0cda4), ramp(0, n.half, in)), 1 + (unitOf(stone.id) - 0.5f) * 0.16f);
+                const Rgb own = l.path->color ? rgb(l.path->color) : rgb(0xe0cda4),
+                          side = l.path->color ? lit(own, 0.88f) : rgb(0xcdb68c);
+                c = lit(mix(side, own, ramp(0, n.half, in)), 1 + (unitOf(stone.id) - 0.5f) * 0.16f);
                 c = lit(c, 1 - 0.14f * (1 - ramp(0.02f, 0.2f, stone.edge)));
             } else { // two ruts in the dirt
                 const float rut = std::abs(n.dist - n.half * 0.5f);
-                c = lit(mix(rgb(0xb08d5c), rgb(0x8d6b41), 1 - ramp(0.3f, 1.3f, rut)), 1 + grain * 0.2f);
+                const Rgb own = l.path->color ? rgb(l.path->color) : rgb(0xb08d5c),
+                          worn = l.path->color ? lit(own, 0.78f) : rgb(0x8d6b41);
+                c = lit(mix(own, worn, 1 - ramp(0.3f, 1.3f, rut)), 1 + grain * 0.2f);
             }
             put(out, cx, cy, c, inside(in));
         }
@@ -599,7 +605,7 @@ void PathArt::dashes(Canvas& out, const Line& l) const {
     Rgb color = rgb(l.path->color), around = rgb(0x1f1812);
     float under = 0.6f;
     if (kind == PathKind::Trail) {
-        color = ink_ ? rgb(kInk) : rgb(0xf0dfb4);
+        color = ink_ ? rgb(kInk) : l.path->color ? rgb(l.path->color) : rgb(0xf0dfb4);
         around = ink_ ? rgb(0xeadcb4) : rgb(0x3a2a18);
         under = ink_ ? 0.45f : 0.8f;
     } else if (kind == PathKind::SeaRoute) {

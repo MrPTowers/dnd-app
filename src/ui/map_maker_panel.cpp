@@ -117,7 +117,7 @@ void drawSettings(State& s) {
     ui::SectionLabel("Coastline");
     int coast = static_cast<int>(m.coast);
     if (ImGui::RadioButton("Shallow glow", &coast, 0) | ImGui::RadioButton("Ripples", &coast, 1) |
-        ImGui::RadioButton("Plain", &coast, 2)) {
+        ImGui::RadioButton("Thin lines", &coast, 3) | ImGui::RadioButton("Plain", &coast, 2)) {
         m.coast = static_cast<dnd::CoastStyle>(coast);
         restyled(e);
     }

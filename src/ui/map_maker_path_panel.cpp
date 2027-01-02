@@ -208,6 +208,11 @@ void drawPath(State& s) {
     if (colored && !(p.kind == Kind::SeaRoute && e.map.paint.look == dnd::PaintLook::Ink))
         if (std::uint32_t color = p.color; colorChoice(s, "##color", color, dnd::pathKind(p.kind).color))
             change(e, [&] { p.color = color; });
+    // Rivers and roads have one of their own only when it's chosen; an ink map draws them all in ink.
+    if (const std::uint32_t usual = dnd::usualPathColor(p.kind);
+        usual && !isCity(s) && e.map.paint.look == dnd::PaintLook::Painted)
+        if (std::uint32_t color = p.color ? p.color : usual; colorChoice(s, "##color", color, usual))
+            change(e, [&] { p.color = color == usual ? 0 : color; });
     if (p.kind == Kind::Wall) {
         if (ui::Button(ICON_FA_DUNGEON "  Add a gate")) s.addGate = !s.addGate;
         ui::Tooltip("A gate where you like, without a road");

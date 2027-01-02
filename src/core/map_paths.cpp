@@ -42,6 +42,16 @@ bool MapRegion::operator==(const MapRegion& o) const {
            std::tie(o.points, o.color, o.strength, o.reach, o.onLand, o.name, o.note);
 }
 
+std::uint32_t usualPathColor(PathKind kind) {
+    switch (kind) {
+    case PathKind::River: return 0x33708f;
+    case PathKind::MainRoad: return 0xe0cda4;
+    case PathKind::DirtRoad: return 0xb08d5c;
+    case PathKind::Trail: return 0xf0dfb4;
+    default: return 0;
+    }
+}
+
 MapPath newPath(PathKind kind) {
     const PathKindInfo& info = pathKind(kind);
     MapPath p;

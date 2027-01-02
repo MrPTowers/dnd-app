@@ -83,7 +83,7 @@ struct GroundInfo {
 const GroundInfo& groundInfo(Ground ground);
 
 enum class PaintLook { Painted, Ink };
-enum class CoastStyle { Glow, Ripples, Plain };
+enum class CoastStyle { Glow, Ripples, Plain, Lines };
 
 inline constexpr int kPaintCell = 4; // the data has one value for each 4 x 4 pixels
 

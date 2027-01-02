@@ -35,6 +35,7 @@ public:
     struct Water {
         float in = -1000; // how far inside a river, in pixels; under 0 outside
         float half = 1, along = 0, side = 0;
+        std::uint32_t color = 0; // the river's own, 0 for the usual
     };
     const Water& waterAt(float x, float y) const; // only on the piece
     Rgb river(float x, float y, const Water& w) const;

@@ -279,3 +279,24 @@ TEST(streets_are_as_wide_as_the_city_map_needs) {
     CHECK(townWidth(PathKind::Alley, 3) < townWidth(PathKind::DirtStreet, 3));
     CHECK(townWidth(PathKind::River, 12) == kWidestPath);
 }
+
+TEST(rivers_and_roads_take_a_color) {
+    WorldPaint m = newWorldPaint(240, 240, 3);
+    std::fill(m.land.begin(), m.land.end(), static_cast<std::uint8_t>(255));
+    for (const PathKind kind : {PathKind::River, PathKind::MainRoad, PathKind::DirtRoad, PathKind::Trail}) {
+        MapPath p = newPath(kind);
+        CHECK(p.color == 0 && usualPathColor(kind) != 0);
+        p.points = {{20, 120}, {220, 120}};
+        p.width = p.widthEnd = 20;
+        const auto red = [&](std::uint32_t color) { // how much redder than blue the map is
+            p.color = color;
+            m.paths = {p};
+            const auto px = drawWorldPaint(m, {0, 0, 240, 240});
+            double sum = 0;
+            for (std::size_t i = 0; i < px.size(); i += 4) sum += px[i] - px[i + 2];
+            return sum;
+        };
+        CHECK(red(0xc02020) > red(0) && red(0) > red(0x2020c0));
+    }
+    CHECK(usualPathColor(PathKind::Wall) == 0);
+}

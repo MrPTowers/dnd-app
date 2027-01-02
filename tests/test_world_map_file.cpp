@@ -21,6 +21,17 @@ dnd::WorldPaint island() {
 }
 } // namespace
 
+TEST(world_map_file_keeps_every_coast) {
+    for (const auto coast :
+         {dnd::CoastStyle::Glow, dnd::CoastStyle::Ripples, dnd::CoastStyle::Plain, dnd::CoastStyle::Lines}) {
+        dnd::WorldMapFile f;
+        f.paint = island();
+        f.paint.coast = coast;
+        const auto r = dnd::parseWorldMap(dnd::serializeWorldMap(f));
+        CHECK(r && r->paint.coast == coast);
+    }
+}
+
 TEST(world_map_file_round_trip) {
     dnd::WorldMapFile f;
     f.name = "Sagar \"North\"";

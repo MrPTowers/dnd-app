@@ -4,6 +4,9 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 2.0.0-rc.3 - unreleased
 
+- **What rebuilding two large maps turned up (#557).**
+  - A fourth coastline, Thin lines: three thin lines along the shore, a wide soft glow on the water, and land that gets darker toward a pale edge. The other coastlines are as they were.
+  - Rivers and the roads and trails of a world map can have a color of their own, each by itself. Without one they look as before. Ink maps and streets in city maps keep theirs.
 - **Stamps: sea and fog (#556).** Seven new ones with 21 drawings, in the Sea group.
   - Fog bank is soft and half see-through. It lies over the other stamps on its layer by itself, on land too.
   - Sea rocks: one alone, a long back, three together or a whole reef.

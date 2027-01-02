@@ -238,8 +238,9 @@ void Piece::measureCoast() {
         }
     const std::vector<float> toSea = distances(land, 0), toLand = distances(land, 1);
     std::vector<float> raw(W * H);
+    const float most = m_.coast == CoastStyle::Lines ? 38.0f : 20.0f; // cells; its glow goes farther out
     for (std::size_t i = 0; i < raw.size(); ++i)
-        raw[i] = std::clamp(land[i] ? toSea[i] - 0.5f : 0.5f - toLand[i], -20.0f, 20.0f) * kCell;
+        raw[i] = std::clamp(land[i] ? toSea[i] - 0.5f : 0.5f - toLand[i], -most, most) * kCell;
     coast_ = raw; // smoothed, so the coast isn't made of little squares
     for (std::size_t y = 1; y + 1 < H; ++y)
         for (std::size_t x = 1; x + 1 < W; ++x) {
@@ -410,6 +411,10 @@ Rgb Piece::pixel(float x, float y) const {
     // The shoreline itself.
     const float line = ink ? 1.7f : 1.4f;
     const float dark = std::clamp(line + 0.5f - std::abs(shore), 0.0f, 1.0f);
+    if (!ink && m_.coast == CoastStyle::Lines) { // a pale edge, and the land gets darker toward it
+        if (shore > 0) out = mix(out, lit(mix(out, rgb(0x6b4f2c), 0.3f), 0.78f), 1 - ramp(0, 32, shore));
+        return mix(out, rgb(0xb29a78), dark * 0.85f);
+    }
     return mix(out, ink ? rgb(kInk) : rgb(0x3a3c2c), dark * (ink ? 0.92f : 0.7f));
 }
 
@@ -496,6 +501,15 @@ Rgb Piece::sea(float x, float y, float shore) const {
         }
         if (!ink) c = mix(c, rgb(0x4f8fa6), std::exp(-out / 34) * 0.6f * clear);
         c = mix(c, ink ? rgb(kInk) : rgb(0xc4e4e6), line * (ink ? 0.8f : 0.7f));
+    } else if (m_.coast == CoastStyle::Lines) {
+        // A wide, soft glow, and three thin lines that follow the coast, each fainter than the one before it.
+        const float near = 1 - std::clamp(out / 148, 0.0f, 1.0f);
+        c = mix(c, ink ? rgb(0x7f938a) : rgb(0x8fb8b8), (0.55f * near + 0.45f * near * near) * (ink ? 0.4f : 0.46f));
+        for (int i = 0; i < 3; ++i) {
+            const float d = std::abs(out - 9 - 9 * static_cast<float>(i));
+            c = mix(c, ink ? rgb(kInk) : rgb(0xbfe0de),
+                    std::clamp(1.5f - d, 0.0f, 1.0f) * (0.75f - 0.2f * static_cast<float>(i)) * (ink ? 0.8f : 1.0f));
+        }
     }
     return c;
 }

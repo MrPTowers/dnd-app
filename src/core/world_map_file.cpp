@@ -298,7 +298,10 @@ std::string serializeWorldMap(const WorldMapFile& map) {
     head["height"] = m.height;
     head["seed"] = m.seed;
     head["look"] = m.look == PaintLook::Ink ? "ink" : "painted";
-    head["coast"] = m.coast == CoastStyle::Ripples ? "ripples" : m.coast == CoastStyle::Plain ? "plain" : "glow";
+    head["coast"] = m.coast == CoastStyle::Ripples ? "ripples"
+                    : m.coast == CoastStyle::Plain ? "plain"
+                    : m.coast == CoastStyle::Lines ? "lines"
+                                                   : "glow";
     head["rough"] = m.rough;
     head["blend"] = m.blend;
     if (m.townUnit > 0) head["city"] = {{"view", m.above ? "above" : "corner"}, {"unit", m.townUnit}};
@@ -405,6 +408,7 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
         const std::string coast = head.value("coast", "");
         map.paint.coast = coast == "ripples" ? CoastStyle::Ripples
                           : coast == "plain" ? CoastStyle::Plain
+                          : coast == "lines" ? CoastStyle::Lines
                                              : CoastStyle::Glow;
         map.paint.rough = std::clamp(head.value("rough", 0.5), 0.0, 1.0);
         map.paint.blend = std::clamp(head.value("blend", 0.75), 0.0, 1.0);

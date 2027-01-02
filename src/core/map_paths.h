@@ -57,7 +57,7 @@ struct MapPath {
     PathKind kind = PathKind::River;
     MapPoints points; // a river's from its source
     double width = 3, widthEnd = 16;
-    std::uint32_t color = 0;           // borders and sea routes
+    std::uint32_t color = 0;           // of borders and sea routes; of rivers and roads 0 is the usual one
     MapPoints plain;                   // crossings without their bridge, ford or gate
     MapPoints gates;                   // of a wall, where no road needs to go through
     std::optional<LightChoice> lights; // of a street or a square; the whole map's without it (#264)
@@ -65,6 +65,8 @@ struct MapPath {
     bool operator==(const MapPath& o) const;
 };
 MapPath newPath(PathKind kind);
+// The color that rivers and a world map's roads have when none is chosen; 0 for the other kinds.
+std::uint32_t usualPathColor(PathKind kind);
 
 struct MapRegion {
     MapPoints points; // closed
