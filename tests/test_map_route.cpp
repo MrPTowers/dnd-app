@@ -69,9 +69,9 @@ TEST(map_route_saved_route_note) {
     const std::string text = dnd::routeNoteText(r, {0.5, "mi"});
     CHECK(text.find("  - route") != std::string::npos && text.find("map: \"[[Maps/Sagar.png]]\"") != std::string::npos);
     CHECK(text.find("![[Maps/Sagar.png]]") != std::string::npos);
-    CHECK(text.find("| 1 | [[Oakvale]] | Waypoint 2 | 25.0 |") != std::string::npos); // 50 px * 0.5
+    CHECK(text.find("| 1 | Oakvale | Waypoint 2 | 25.0 |") != std::string::npos); // 50 px * 0.5
     CHECK(text.find("**Total:** 55.2 miles") != std::string::npos);
-    CHECK(text.find("**Stops:** [[Oakvale]], [[Ravenmoor]]") != std::string::npos);
+    CHECK(text.find("**Stops:** Oakvale, Ravenmoor") != std::string::npos);
     const auto found = dnd::findRouteBlock(text);
     CHECK(found && found->points.size() == 3);
     CHECK(!dnd::parseRouteBlock("name: x\nmap: m.png\n")); // no points
@@ -86,7 +86,7 @@ TEST(map_route_places_and_markers) {
     CHECK(back && back->map == m.map && back->places.size() == 2);
     CHECK(back->places[0].note == "Ravenmoor" && back->places[1].at.x == 20.5 && back->places[1].note.empty());
     const std::string text = dnd::mapNoteText(m);
-    CHECK(text.find("- [[Ravenmoor]]") != std::string::npos && text.find("- Old Mill") != std::string::npos);
+    CHECK(text.find("- Ravenmoor") != std::string::npos && text.find("- Old Mill") != std::string::npos);
     CHECK(dnd::findMapBlock(text) && dnd::findMapBlock(text)->places.size() == 2);
     CHECK(!back->hideNames && dnd::serializeMapBlock(m).find("names:") == std::string::npos);
     m.hideNames = true; // #484: the map has its names printed on it

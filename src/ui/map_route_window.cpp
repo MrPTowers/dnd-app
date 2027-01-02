@@ -11,6 +11,7 @@
 #include "core/note.h"
 #include "core/note_links.h"
 #include "core/rng.h"
+#include "core/routes_note.h"
 #include "core/storage.h"
 #include "core/text.h"
 #include "core/user_paths.h"
@@ -374,6 +375,7 @@ void savePlaces(MapRouteState& s) {
     }
     if (s.placesNote.empty()) Toast("Places and terrain are kept in " + rel, ToastKind::Success);
     s.placesNote = rel;
+    WantRoutesNote();
     vaultStore().refreshSoon();
 }
 
@@ -409,6 +411,7 @@ void saveRoute(MapRouteState& s, bool quiet) {
     if (!quiet) Toast((s.editing.empty() ? "Created " : "Saved ") + rel, ToastKind::Success);
     s.editing = rel;
     s.routeColor = route.color;
+    WantRoutesNote();
     vaultStore().refreshSoon();
 }
 
@@ -451,6 +454,39 @@ void withMapInVault(MapRouteState& s, const std::string& why, const std::functio
 }
 
 } // namespace mr
+
+namespace {
+bool routesNoteWanted = false;
+}
+
+void WantRoutesNote() { routesNoteWanted = true; }
+
+void KeepRoutesNote() {
+    static int seen = -1;
+    VaultStore& store = vaultStore();
+    if (!store.ready() || store.busy()) return;
+    const dnd::VaultIndex& vault = store.index();
+    if (vault.generation() == seen) return; // what was just saved is in the next one
+    seen = vault.generation();
+    std::string rel = dnd::findRoutesNote(vault), existing;
+    if (!rel.empty()) {
+        const auto text = dnd::readFile(vault.absolutePath(rel));
+        if (!text || text->empty()) return;
+        existing = *text;
+    } else if (!routesNoteWanted) {
+        return;
+    } else {
+        const std::string folder = LayoutFolder("route"), at = folder.empty() ? "" : folder + "/";
+        rel = at + "Routes.md";
+        if (dnd::fileStamp(vault.absolutePath(rel)).exists) rel = at + "Routes and maps.md"; // a note of the user's own
+        if (dnd::fileStamp(vault.absolutePath(rel)).exists) return;
+    }
+    const std::string text = dnd::routesNoteText(existing, vault, rel);
+    if (text.empty()) return; // the saved note isn't read yet
+    routesNoteWanted = false;
+    if (text == existing) return;
+    if (SaveOrToast(vault.absolutePath(rel), text, "the note of all routes")) store.refreshSoon();
+}
 
 using namespace mr;
 

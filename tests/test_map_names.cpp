@@ -169,7 +169,7 @@ TEST(numbered_places_in_the_maps_note) {
     CHECK(back->places[1].number == 2 && back->places[1].hidden && back->places[1].note == "Thieves' den");
     CHECK(back->places[2].number == 1 && !back->places[2].hidden && back->places[2].note.empty());
     CHECK(back->places[0].number == 0);
-    CHECK(note.find("1. Inn\n2. [[Thieves' den|Den]] (hidden from players)\n") != std::string::npos);
+    CHECK(note.find("1. Inn\n2. Den (hidden from players)\n") != std::string::npos);
     CHECK(note.find("- Gate\n") != std::string::npos && note.find("- Inn") == std::string::npos);
     const std::string safe = playerSafeText(note);
     CHECK(safe.find("Inn") != std::string::npos && safe.find("Den") == std::string::npos);

@@ -177,6 +177,7 @@ add_library(dnd_core STATIC
     src/core/note_templates.cpp
     src/core/link_text.cpp
     src/core/note_links.cpp
+    src/core/routes_note.cpp
     src/core/note_move.cpp
     src/core/note_ids.cpp
     src/core/note_picker.cpp
@@ -626,6 +627,7 @@ if(DND_BUILD_TESTS)
     tests/test_help.cpp
     tests/test_tour.cpp
     tests/test_note_links.cpp
+    tests/test_routes_note.cpp
     tests/test_note_move.cpp
     tests/test_note_ids.cpp
     tests/test_note_picker.cpp

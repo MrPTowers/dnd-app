@@ -1,6 +1,7 @@
 #include "core/note_links.h"
 
 #include "core/handout.h"
+#include "core/map_route.h"
 #include "core/note.h"
 #include "core/session_prep.h"
 #include "core/storage.h"
@@ -131,6 +132,7 @@ RelinkedFiles relinkVault(const VaultIndex& vault, const MovedFiles& moved) {
         if (!text) continue;
         int count = 0;
         std::string fresh = editNoteLinks(*text, editFor(n.path, count));
+        if (count > 0) fresh = renameRouteStops(*text, fresh);
         fresh = moveMarkdownLinks(fresh, n.path, now(n.path), moved, &count);
         if (n.title == "Campaign" && n.folder.size() >= 11 &&
             n.folder.compare(n.folder.size() - 11, 11, "DnD Toolbox") == 0) {

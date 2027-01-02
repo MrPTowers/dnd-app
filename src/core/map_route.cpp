@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <map>
 #include <sstream>
 
 namespace dnd {
@@ -391,13 +392,59 @@ std::optional<SavedRoute> findRouteBlock(const std::string& markdown) {
     return parseRouteBlock(markdown.substr(body + 1, end == std::string::npos ? std::string::npos : end - body - 1));
 }
 
+namespace {
+// What a note's text calls a stop: its title, also when the route names it by its path. Never a link, so that routes
+// stay apart from the places in Obsidian's graph (#549).
+std::string stopText(const std::string& stop) { return stop.substr(stop.rfind('/') + 1); }
+constexpr const char* kStopsLine = "**Stops:** ";
+std::string stopsLine(const std::vector<std::string>& stops) {
+    std::vector<std::string> places;
+    for (const auto& s : stops)
+        if (!s.empty() && std::find(places.begin(), places.end(), stopText(s)) == places.end())
+            places.push_back(stopText(s));
+    std::string out;
+    for (const auto& name : places) out += (out.empty() ? kStopsLine : ", ") + name;
+    return out;
+}
+} // namespace
+
+std::string renameRouteStops(const std::string& was, const std::string& now) {
+    const auto before = findRouteBlock(was), after = findRouteBlock(now);
+    if (!before || !after || before->stops == after->stops || before->stops.size() != after->stops.size()) return now;
+    std::map<std::string, std::string> cells;
+    for (std::size_t i = 0; i < before->stops.size(); ++i)
+        if (!before->stops[i].empty()) cells[stopText(before->stops[i])] = stopText(after->stops[i]);
+    const std::string line = stopsLine(before->stops);
+    std::string out;
+    bool fence = false;
+    for (std::size_t at = 0; at < now.size();) {
+        const std::size_t end = std::min(now.size(), now.find('\n', at));
+        std::string l = now.substr(at, end - at);
+        if (trim(l).rfind("```", 0) == 0) fence = !fence;
+        if (!fence && trim(l) == line) {
+            l = stopsLine(after->stops);
+        } else if (!fence && l.rfind("| ", 0) == 0) {
+            for (std::size_t from = 2; from < l.size();) {
+                const std::size_t to = l.find(" |", from);
+                if (to == std::string::npos) break;
+                const auto cell = cells.find(l.substr(from, to - from));
+                if (cell != cells.end()) l.replace(from, to - from, cell->second);
+                from += (cell != cells.end() ? cell->second.size() : to - from) + 3;
+            }
+        }
+        out += l + (end < now.size() ? "\n" : "");
+        at = end + 1;
+    }
+    return out;
+}
+
 std::string routeNoteText(const SavedRoute& route, const MapScale& scale, const TravelSpeeds& speeds) {
     Note note = Note::parse("");
     note.setList("tags", {"route", "dnd-toolbox/route"});
     note.set("map", "[[" + route.map + "]]");
     const bool named = route.stops.size() == route.points.size();
     auto stop = [&](std::size_t i) {
-        if (named && !route.stops[i].empty()) return "[[" + route.stops[i] + "]]";
+        if (named && !route.stops[i].empty()) return stopText(route.stops[i]);
         return i == 0                         ? std::string("Start")
                : i + 1 == route.points.size() ? "End"
                                               : "Waypoint " + std::to_string(i + 1);
@@ -453,15 +500,7 @@ std::string routeNoteText(const SavedRoute& route, const MapScale& scale, const 
             body += "\n";
         }
     }
-    std::vector<std::string> places;
-    if (named)
-        for (const auto& name : route.stops)
-            if (!name.empty() && std::find(places.begin(), places.end(), name) == places.end()) places.push_back(name);
-    if (!places.empty()) {
-        body += "\n**Stops:** ";
-        for (std::size_t i = 0; i < places.size(); ++i) body += (i ? ", [[" : "[[") + places[i] + "]]";
-        body += "\n";
-    }
+    if (const std::string line = named ? stopsLine(route.stops) : ""; !line.empty()) body += "\n" + line + "\n";
     if (route.journey) {
         body += "\n## Journey\n\nDay " + std::to_string(route.journeyDay) + " of the journey.\n\n";
         for (const auto& entry : route.journeyLog) body += "- " + entry + "\n";
@@ -653,10 +692,9 @@ std::string setMapBlock(const std::string& markdown, const MapPlaces& places) {
 
 namespace {
 
-std::string placeLink(const MapPlace& p) {
-    return (p.note.empty() ? p.name : "[[" + p.note + (p.note == p.name ? "" : "|" + p.name) + "]]") +
-           (p.hidden ? std::string(" ") + kHiddenMark : "");
-}
+// A place as the map calls it. Its note is in the block: a link here would tie the map to it in Obsidian's graph
+// (#549).
+std::string placeText(const MapPlace& p) { return p.name + (p.hidden ? std::string(" ") + kHiddenMark : ""); }
 
 std::vector<std::string> numberedLines(const std::vector<MapPlace>& places) {
     std::vector<const MapPlace*> all;
@@ -665,18 +703,14 @@ std::vector<std::string> numberedLines(const std::vector<MapPlace>& places) {
     std::sort(all.begin(), all.end(), [](const auto* a, const auto* b) { return a->number < b->number; });
     std::vector<std::string> out;
     out.reserve(all.size());
-    for (const auto* p : all) out.push_back(std::to_string(p->number) + ". " + placeLink(*p));
+    for (const auto* p : all) out.push_back(std::to_string(p->number) + ". " + placeText(*p));
     return out;
 }
 
 } // namespace
 
-namespace {
-
-// A list of the app's under a "## " heading: its own lines (`ours`) are replaced by `fresh`, anything else under the
-// heading stays. Without the heading it's added, before the map's block; it goes when nothing is left under it.
-std::string setList(const std::string& markdown, const std::string& name, const std::vector<std::string>& fresh,
-                    const std::function<bool(const std::string&)>& ours) {
+std::string setNoteList(const std::string& markdown, const std::string& name, const std::vector<std::string>& fresh,
+                        const std::function<bool(const std::string&)>& ours) {
     std::vector<std::string> lines;
     for (std::size_t at = 0; at < markdown.size();) {
         const std::size_t end = std::min(markdown.size(), markdown.find('\n', at));
@@ -730,6 +764,8 @@ std::string setList(const std::string& markdown, const std::string& name, const 
     return out;
 }
 
+namespace {
+
 // What a list's line shows: "- [[Ravenmoor|The old town]]" -> "The old town" and "Ravenmoor".
 std::pair<std::string, std::string> listedPlace(const std::string& line) {
     std::string t = trim(line);
@@ -748,7 +784,7 @@ std::pair<std::string, std::string> listedPlace(const std::string& line) {
 } // namespace
 
 std::string setNumberedList(const std::string& markdown, const std::vector<MapPlace>& places) {
-    return setList(markdown, kNumbersHeading, numberedLines(places), [](const std::string& line) {
+    return setNoteList(markdown, kNumbersHeading, numberedLines(places), [](const std::string& line) {
         const std::size_t dot = line.find_first_not_of("0123456789");
         return dot != std::string::npos && dot > 0 && line.compare(dot, 2, ". ") == 0;
     });
@@ -762,10 +798,10 @@ std::string updateMapNote(const std::string& markdown, const MapPlaces& places) 
     std::string out = setMapBlock(markdown, places);
     std::vector<std::string> fresh;
     for (const auto& p : places.places)
-        if (p.number == 0) fresh.push_back("- " + placeLink(p));
+        if (p.number == 0) fresh.push_back("- " + placeText(p));
     const std::string heading = std::string("## ") + kPlacesHeading;
     if (ours || out.rfind(heading + "\n", 0) == 0 || out.find("\n" + heading + "\n") != std::string::npos)
-        out = setList(out, kPlacesHeading, fresh, [&](const std::string& line) {
+        out = setNoteList(out, kPlacesHeading, fresh, [&](const std::string& line) {
             const auto [name, link] = listedPlace(line);
             const auto same = [&, &name = name, &link = link](const MapPlace& p) {
                 return !name.empty() && p.number == 0 && (p.name == name || (!link.empty() && p.note == link));
@@ -803,7 +839,7 @@ std::string mapNoteText(const MapPlaces& places) {
     if (std::any_of(places.places.begin(), places.places.end(), [](const auto& p) { return p.number == 0; })) {
         body += std::string("## ") + kPlacesHeading + "\n\n";
         for (const auto& p : places.places)
-            if (p.number == 0) body += "- " + placeLink(p) + "\n";
+            if (p.number == 0) body += "- " + placeText(p) + "\n";
         body += "\n";
     }
     if (const auto numbers = numberedLines(places.places); !numbers.empty()) {

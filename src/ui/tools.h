@@ -274,6 +274,9 @@ void DrawVaultSettings(ToolContext& ctx);
 // Settings > Vault health (#450).
 void DrawVaultHealth(ToolContext& ctx);
 void KeepTagIndexCounts(); // once a frame, by the shell: Tags.md's note counts follow the vault (#526)
+// The note that links to every route and map note (#549, map_route_window.cpp).
+void WantRoutesNote(); // a route or a map note was just saved: make it if there's none
+void KeepRoutesNote(); // once a frame, by the shell: its links follow the vault
 // Problem reports (#461, ui/reports_ui.cpp).
 void SavePlayerReport(const std::string& character, const std::string& actionJson);
 void OpenProblemReport(const std::string& view); // captures the window, then opens "Report a problem"

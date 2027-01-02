@@ -261,20 +261,21 @@ TEST(map_note_updated_in_place) {
     places.places = {{"Port", {1, 2}, "Port"}, {"The mill", {3, 4}, ""}, {"Inn", {5, 6}, "Inn", 1}};
     std::string text = dnd::mapNoteText(places);
     CHECK(dnd::updateMapNote(text, places) == text);
-    // With an ID, words of the user's, and Port renamed to Haven in Obsidian, which changes the list and not the block.
+    // With an ID, words of the user's, a link from before #549, and Port renamed to Haven in Obsidian, which changes
+    // the list and not the block.
     text = dnd::withNoteId(text, "amap1111").value_or("");
     const auto swap = [&](const std::string& from, const std::string& to) {
         text.replace(text.find(from), from.size(), to);
     };
-    swap("- [[Port]]\n", "My words.\n- [[Port]]\n- [[Bo]] lives here\n");
+    swap("- Port\n", "My words.\n- [[Port]]\n- [[Bo]] lives here\n");
     swap("## Numbered", "## My heading\n\nMore.\n\n## Numbered");
     places.places[0].note = "Haven";
     places.places[1].hidden = true;
     places.places.push_back({"Elm", {7, 8}, "Elm"});
     const std::string out = dnd::updateMapNote(text, places);
     CHECK(has(out, "dnd-id: amap1111\n") && has(out, "## My heading\n\nMore.\n"));
-    CHECK(has(out, "My words.\n- [[Haven|Port]]\n- The mill (hidden from players)\n- [[Elm]]\n- [[Bo]] lives here\n"));
-    CHECK(has(out, "1. [[Inn]]\n") && !has(out, "[[Port]]") && has(out, "place: Port | 1.0,2.0 | Haven\n"));
+    CHECK(has(out, "My words.\n- Port\n- The mill (hidden from players)\n- Elm\n- [[Bo]] lives here\n"));
+    CHECK(has(out, "1. Inn\n") && !has(out, "[[Port]]") && has(out, "place: Port | 1.0,2.0 | Haven\n"));
     CHECK(dnd::updateMapNote(out, places) == out);
     // In a note of the user's own, only the block.
     const std::string own = "# Mine\n```dnd-map\nmap: A.png\n```\nend\n";

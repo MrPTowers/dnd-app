@@ -141,6 +141,7 @@ std::string defaultTagMeaning(const std::string& tag) {
         {"route", "A travel route between two places."},
         {"dnd-toolbox/route", "A route made on the Maps page."},
         {"dnd-toolbox/map", "A map note the app made."},
+        {"dnd-toolbox/routes", "The note that links to every route and map note. The app keeps it."},
         {"dnd-toolbox/campaign", "A campaign note the app manages."},
         {"dnd-toolbox/quests", "A campaign's quest log."},
         {"dnd-toolbox/encounter", "An encounter saved by the app."},

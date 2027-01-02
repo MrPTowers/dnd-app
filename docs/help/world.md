@@ -25,6 +25,8 @@ The maps of your world, with a marker for each place.
 - Click a marker to open its note, or its city map if it has one.
 - **Plan a route** measures a journey and runs it day by day, with the pace, the terrain, the weather and random
   encounters.
+- In Obsidian's graph, routes and maps are a group of their own: the note **Routes** links to all of them. The app
+  keeps it up to date.
 - A city map that's published in other looks, such as at night or in winter, has a list of them beside its name.
 - **Show players** puts the map in the [Player View](player-view.md). Places you hid stay hidden.
 - To draw a map of your own, see [Drawing world and city maps](world-maps.md).

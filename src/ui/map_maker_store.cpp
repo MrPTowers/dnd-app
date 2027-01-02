@@ -245,6 +245,7 @@ bool writeNote(Editor& e, const std::vector<std::string>& looks) {
     if (!old && (!e.map.labels.empty() || !numbers.empty())) places.hideNames = true;
     const std::string note = old ? dnd::updateMapNote(*text, places) : dnd::mapNoteText(places);
     if (!SaveOrToast(index.absolutePath(e.map.note), note, "the map's note")) return false;
+    WantRoutesNote();
     e.map.placed = linked;
     return true;
 }

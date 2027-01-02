@@ -2,6 +2,14 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 2.0.0-rc.3 - unreleased
+
+- **Routes and maps are a group of their own in Obsidian's graph (#549).** Their notes name the stops and places without linking to them, so they no longer hang off your towns and nations.
+  - A new note called Routes links to every route and map note. The app makes it the next time you save a route or publish a map, and keeps its two lists up to date. You can rename it, move it and write in it.
+  - In the app nothing changes: the World page and the route window still open the notes of places, and a place still knows the maps and routes it's on.
+  - Renaming a place in the app also changes its name in the routes that stop there.
+  - Notes you already have change the next time the app saves them. Until then they keep their links.
+
 ## 2.0.0-rc.2 - 2026-12-31
 
 - **Opacity and shadows for stamps (#547).** The options of a stamp, a building or a light have both, for the ones you selected and for the next one you place or scatter.

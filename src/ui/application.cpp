@@ -871,6 +871,7 @@ void RenderUI() {
     }
     DrawProblemReportWindow();
     KeepTagIndexCounts();
+    KeepRoutesNote();
     NoteIdsTick();
     DrawTour();
     DrawToasts();

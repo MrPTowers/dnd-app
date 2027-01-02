@@ -8,6 +8,7 @@
 #include "core/map_weather.h"
 #include "core/travel_legs.h"
 
+#include <functional>
 #include <istream>
 #include <map>
 #include <optional>
@@ -113,8 +114,11 @@ std::optional<SavedRoute> parseRouteBlock(const std::string& code);
 std::optional<SavedRoute> findRouteBlock(const std::string& markdown);
 // The whole note: frontmatter (tags, map link), title, the map embedded, a table of legs (terrain,
 // travel mode, and miles and hours when the scale is known; on a town scale only the distance and minutes on foot),
-// links to the places it stops at, and the route block.
+// the places it stops at by name, and the route block.
 std::string routeNoteText(const SavedRoute& route, const MapScale& scale, const TravelSpeeds& speeds = {});
+// A route's note after the stops in its block were renamed: the table and the list of stops call them by their new
+// names too. `was`: the note before that.
+std::string renameRouteStops(const std::string& was, const std::string& now);
 
 // Named places marked on a map, kept in one note per map inside a ```dnd-map block:
 //   map: Maps/Sagar.png
@@ -174,6 +178,10 @@ std::string setMapBlock(const std::string& markdown, const MapPlaces& places);
 // change; anything else written there stays.
 inline constexpr const char* kNumbersHeading = "Numbered buildings";
 inline constexpr const char* kPlacesHeading = "Places";
+// A list of the app's under a "## " heading: its own lines (`ours`) are replaced by `fresh`, anything else under the
+// heading stays. Without the heading it's added, before the map's block; it goes when nothing is left under it.
+std::string setNoteList(const std::string& markdown, const std::string& name, const std::vector<std::string>& fresh,
+                        const std::function<bool(const std::string&)>& ours);
 std::string setNumberedList(const std::string& markdown, const std::vector<MapPlace>& places);
 inline constexpr const char* kHiddenMark = "(hidden from players)"; // ends its line; playerSafeText leaves it out
 // The map's note brought up to date: its block and its two lists. What the user wrote in it stays, also under the
