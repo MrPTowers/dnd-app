@@ -166,6 +166,7 @@ nlohmann::json labelJson(const MapLabel& l) {
         {"size", l.size}, {"spacing", l.spacing}, {"bend", l.bend}, {"turn", l.turn}, {"outlineWide", l.outlineWide}};
     if (l.color) j["color"] = *l.color;
     if (l.outline) j["outline"] = *l.outline;
+    if (l.glow) j["glow"] = true;
     if (!l.note.empty()) j["note"] = l.note;
     if (!l.city.empty()) j["city"] = l.city;
     return j;
@@ -183,6 +184,7 @@ MapLabel readLabel(const nlohmann::json& j) {
     l.bend = std::clamp(j.value("bend", 0.0), -kMostBend, kMostBend);
     l.turn = j.value("turn", 0.0);
     l.outlineWide = std::clamp(j.value("outlineWide", 5), 0, kWidestOutline);
+    l.glow = j.value("glow", false);
     l.note = j.value("note", "");
     l.city = j.value("city", "");
     if (j.contains("color")) l.color = j.at("color").get<std::uint32_t>() & 0xffffff;

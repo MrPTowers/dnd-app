@@ -351,3 +351,32 @@ TEST(stamp_shadows_at_night) {
     };
     CHECK(night(MapStamp::Shadow::Long) != night(MapStamp::Shadow::None));
 }
+
+// Mountains show the ground they stand on (#548).
+TEST(stamps_show_their_ground) {
+    WorldPaint land = newWorldPaint(400, 400, 1);
+    CHECK(landColor(land, 200, 200) == 0); // sea
+    std::fill(land.land.begin(), land.land.end(), std::uint8_t{255});
+    const std::uint32_t grass = landColor(land, 200, 200);
+    CHECK((grass >> 8 & 255) > (grass & 255)); // greener than blue
+    CHECK(landColor(land, -5, 200) == 0);
+    auto& sand = land.covers[static_cast<std::size_t>(Ground::Desert)];
+    sand.assign(land.land.size(), 255);
+    const std::uint32_t sandy = landColor(land, 200, 200);
+    CHECK((sandy >> 16) > (grass >> 16));
+
+    const MapStamp peak = stamp("tawnypeak", 200, 200), tree = stamp("firtree", 200, 200);
+    const auto key = [&](const MapStamp& s, PaintLook look, const WorldPaint* on) {
+        return stampKey(s, look, false, {}, 1, on);
+    };
+    CHECK(key(peak, PaintLook::Painted, nullptr).ground == 0);
+    CHECK(key(peak, PaintLook::Painted, &land).ground != 0);
+    CHECK(key(tree, PaintLook::Painted, &land).ground == 0); // shows none
+    CHECK(key(peak, PaintLook::Ink, &land).ground == 0);
+    const auto onSand = key(peak, PaintLook::Painted, &land);
+    sand.clear();
+    const auto onGrass = key(peak, PaintLook::Painted, &land);
+    CHECK(onSand.text() != onGrass.text());
+    StampPictures pictures(1);
+    CHECK(pictures.get(onSand)->level != pictures.get(onGrass)->level);
+}

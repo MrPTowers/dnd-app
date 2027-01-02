@@ -348,16 +348,16 @@ void cityMill(Model& m, std::uint32_t color, int variant) {
 const std::vector<Stamp>& cityTrade() {
     static const Model::Finish kSimple{false, 0, 0.7f, 1, 0, 0.75f, 20};
     static const std::vector<Stamp> all = {
-        {"citytownhouse", "Townhouse", 4, 0xa8482a, cityTownhouse, kSimple, nullptr},
-        {"citycottage", "Cottage", 3, 0xa3834a, cityCottage, kSimple, nullptr},
-        {"citymanor", "Manor", 2, 0x5f6f8c, cityManor, kSimple, nullptr},
-        {"cityshop", "Shop", 3, 0x9c5530, cityShop, kSimple, nullptr},
-        {"cityinn", "Inn", 2, 0x8c4a2c, cityInn, kSimple, nullptr},
-        {"citysmithy", "Smithy", 2, 0x5f6a78, citySmithy, kSimple, nullptr},
-        {"citystall", "Market stall", 2, 0xa83a2a, cityStall, kSimple, nullptr},
-        {"citywarehouse", "Warehouse", 2, 0x7d5038, cityWarehouse, kSimple, nullptr},
-        {"cityguildhall", "Guildhall", 2, 0x4f6a86, cityGuildhall, kSimple, nullptr},
-        {"citymill", "Mill", 2, 0x8a4a30, cityMill, kSimple, nullptr},
+        {"citytownhouse", "Townhouse", 4, 0x8d4934, cityTownhouse, kSimple, nullptr},
+        {"citycottage", "Cottage", 3, 0x89724a, cityCottage, kSimple, nullptr},
+        {"citymanor", "Manor", 2, 0x566176, cityManor, kSimple, nullptr},
+        {"cityshop", "Shop", 3, 0x835137, cityShop, kSimple, nullptr},
+        {"cityinn", "Inn", 2, 0x764732, cityInn, kSimple, nullptr},
+        {"citysmithy", "Smithy", 2, 0x535b65, citySmithy, kSimple, nullptr},
+        {"citystall", "Market stall", 2, 0x8d4034, cityStall, kSimple, nullptr},
+        {"citywarehouse", "Warehouse", 2, 0x694938, cityWarehouse, kSimple, nullptr},
+        {"cityguildhall", "Guildhall", 2, 0x4a5d71, cityGuildhall, kSimple, nullptr},
+        {"citymill", "Mill", 2, 0x744734, cityMill, kSimple, nullptr},
     };
     return all;
 }

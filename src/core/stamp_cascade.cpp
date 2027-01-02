@@ -5,6 +5,7 @@
 #include "core/world_paint_piece.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace dnd::stamps {
@@ -98,6 +99,91 @@ void spray(Drawn& d, float left, float right, float y, const PenColors& p, int s
     }
 }
 
+// A torrent between four corners, its edge tilted and its foot to one side, as it looks down a mountain's flank.
+struct Fall {
+    Spot topLeft, topRight, lowRight, lowLeft;
+};
+void torrent(Drawn& d, const Fall& q, const PenColors& p, int salt) {
+    const float wide = std::hypot(q.topRight.x - q.topLeft.x, q.topRight.y - q.topLeft.y);
+    const auto at = [&](float u, float t) {
+        const float bump = 0.035f * wide * std::sin(u * 7.3f + static_cast<float>(salt)) * (1 - t) +
+                           0.05f * wide * std::pow(std::abs(2 * u - 1), 3.0f) * (1 - t);
+        const float bow = 0.06f * wide * std::sin(t * kPi) * (u - 0.35f);
+        return Spot{(q.topLeft.x + (q.topRight.x - q.topLeft.x) * u) * (1 - t) +
+                        (q.lowLeft.x + (q.lowRight.x - q.lowLeft.x) * u) * t + bow,
+                    (q.topLeft.y + (q.topRight.y - q.topLeft.y) * u) * (1 - t) +
+                        (q.lowLeft.y + (q.lowRight.y - q.lowLeft.y) * u) * t + bump};
+    };
+    const Tone foam = mix(toneOf(0xffffff), p.pale, 0.3f);
+    // Strips of water from left to right, each lit on its left: the gaps between them are deep.
+    const int strips = std::max(3, static_cast<int>(wide / 8.5f));
+    std::vector<float> cut{0};
+    for (int i = 1; i < strips; ++i)
+        cut.push_back((static_cast<float>(i) + 0.55f * (d.chance(salt + i) - 0.5f)) / static_cast<float>(strips));
+    cut.push_back(1);
+    for (int i = 0; i < strips; ++i) {
+        const float a = cut[static_cast<std::size_t>(i)], b = cut[static_cast<std::size_t>(i) + 1],
+                    own = d.chance(salt + 40 + i);
+        Path left, right;
+        for (int s = 0; s <= 14; ++s) {
+            const float t = static_cast<float>(s) / 14,
+                        sway_ = 0.011f * std::sin(t * 5 + static_cast<float>(salt + i) * 1.7f);
+            left.push_back(at(i == 0 ? a : a + sway_, t));
+            right.push_back(
+                at(i == strips - 1 ? b : b + 0.011f * std::sin(t * 5 + static_cast<float>(salt + i + 1) * 1.7f), t));
+        }
+        Path around = left;
+        around.insert(around.end(), right.rbegin(), right.rend());
+        const int k = salt + 100 + i * 10;
+        d.fill(around, [&](float x, float y) {
+            const Near l = nearest(left, x, y), r = nearest(right, x, y);
+            const float side = l.far / std::max(0.01f, l.far + r.far), t = (l.along + r.along) / 2;
+            const float thread = paint::noise(static_cast<std::uint32_t>(k), side * 6, t * 2.2f) - 0.5f,
+                        broad = paint::fbm(static_cast<std::uint32_t>(k) + 1, side * 2.2f, t * 1.6f) - 0.5f;
+            float light = 0.62f - 0.75f * side + 0.3f * (own - 0.5f) + 0.8f * thread + 0.7f * broad;
+            light += 0.35f * ease(0.02f, 0.10f, t) * (1 - ease(0.12f, 0.3f, t)); // it shines where it bends over
+            Tone c = light < 0.42f ? mix(p.dark, p.main, ease(-0.15f, 0.42f, light))
+                                   : mix(p.main, p.pale, 0.9f * ease(0.42f, 1.05f, light));
+            if (d.speck(x, y, 3) < 0.06f * (0.3f + t)) c = mix(c, foam, 0.7f);
+            return Ink{mix(c, foam, 0.75f * ease(0.88f, 1, t + 0.3f * thread)), 1};
+        });
+        if (i > 0) d.line(left, 1.5f, p.line, 0.9f, 0.25f, 0.9f);
+        for (int n = 0; n < 2; ++n) { // finer folds
+            const float u = a + (b - a) * (0.25f + 0.5f * d.chance(k + n)), from = 0.05f + 0.35f * d.chance(k + 2 + n),
+                        to = std::min(0.95f, from + 0.3f + 0.4f * d.chance(k + 4 + n));
+            Path fold;
+            for (int s = 0; s <= 6; ++s) fold.push_back(at(u, from + (to - from) * static_cast<float>(s) / 6));
+            d.line(fold, 0.8f, n ? p.line : foam, 0.2f, 0.1f, 0.7f);
+        }
+    }
+    Path lip, l, r;
+    for (int i = 0; i <= 24; ++i) lip.push_back(at(static_cast<float>(i) / 24, 0));
+    for (int i = 0; i <= 10; ++i)
+        l.push_back(at(0, static_cast<float>(i) / 10)), r.push_back(at(1, static_cast<float>(i) / 10));
+    d.line(lip, 1.5f, p.line, 1, 1), d.line(l, 1.4f, p.line, 1, 0.3f), d.line(r, 1.6f, p.line, 1, 0.3f);
+    // Foam along its foot: soft heaps that thin out over the water below.
+    const float ux = q.lowRight.x - q.lowLeft.x, uy = q.lowRight.y - q.lowLeft.y, high = std::max(5.0f, 0.12f * wide);
+    const auto seed = static_cast<std::uint32_t>(salt) + 9;
+    const auto foot = [&](float u, float v) { return Spot{q.lowLeft.x + ux * u, q.lowLeft.y + uy * u + v}; };
+    d.fill({foot(-0.14f, -high), foot(1.14f, -high), foot(1.14f, 1.5f * high), foot(-0.14f, 1.5f * high)},
+           [&](float x, float y) {
+               const float u = (x - q.lowLeft.x) / ux, v = (y - q.lowLeft.y - uy * u) / high;
+               const float n = paint::fbm(seed, x / 4.5f, y / 3) - 0.5f,
+                           fine = paint::noise(seed + 1, x / 1.3f, y) - 0.5f;
+               const float above = ease(-0.55f, 0.05f, v + 1.3f * n), below = 1 - ease(0.35f, 1.25f, v + 1.5f * n);
+               const float ends = ease(-0.13f, 0.0f, u + 0.1f * n) * (1 - ease(1, 1.13f, u + 0.1f * n));
+               const Tone c = mix(foam, p.main, 0.55f * ease(0.05f, 0.3f, n + 0.3f * v) + 0.2f * fine);
+               return Ink{c, 0.95f * std::min({above, below, ends})};
+           });
+    for (int i = 0; i < 8; ++i) {
+        const Spot c = foot(0.06f + 0.12f * static_cast<float>(i) + 0.05f * d.chance(salt + 380 + i),
+                            high * (-0.05f + 0.6f * d.chance(salt + 390 + i)));
+        const float w = wide * (0.03f + 0.03f * d.chance(salt + 400 + i));
+        d.line(curve({{c.x - w, c.y - w * 0.2f}, {c.x, c.y + w * 0.45f}, {c.x + w, c.y + uy / ux * w}}, 4), 0.9f,
+               p.line, 0.2f, 0.2f, 0.6f);
+    }
+}
+
 void boulder(Drawn& d, Spot c, float r, const PenColors& p, int salt) {
     Path around;
     for (int i = 0; i < 9; ++i) {
@@ -119,17 +205,17 @@ void boulder(Drawn& d, Spot c, float r, const PenColors& p, int salt) {
 } // namespace
 
 Model::Picture cascade(float scale, bool parchment, std::uint32_t color, int variant) {
-    Drawn d(variant == 1 ? 116.0f : 88.0f, variant == 2 ? 104.0f : 84.0f, scale,
-            10900 + static_cast<std::uint32_t>(variant) * 61);
-    PenColors p = penColors(color, 0xe6f8fa);
+    static constexpr std::array<Spot, 4> kSizes = {{{94, 112}, {116, 84}, {88, 104}, {48, 80}}};
+    const Spot size = kSizes[static_cast<std::size_t>(std::clamp(variant, 0, 3))];
+    Drawn d(size.x, size.y, scale, 10900 + static_cast<std::uint32_t>(variant) * 61);
+    PenColors p = penColors(color, 0xc4dfe0);
     p.line = mix(toneOf(0x0e2430), p.dark, 0.3f);
     const PenColors rock = penColors(0x857a6c, 0xe6dccb);
-    if (variant == 0) { // a wide one, leaning
-        sheet(d, 20, 74, 10, 67, -6, p, 1);
-        boulder(d, {37, 11}, 3.4f, rock, 1);
-        boulder(d, {75, 13}, 4, rock, 40);
-        boulder(d, {17, 12}, 3.6f, rock, 80);
-        spray(d, 10, 74, 69, p, 1);
+    if (variant == 0) { // down a mountain's flank, its edge tilted
+        torrent(d, {{18, 9}, {86, 25}, {71, 94}, {13, 74}}, p, 1);
+        boulder(d, {40, 15}, 2.8f, rock, 1), boulder(d, {75, 23}, 2.4f, rock, 40);
+    } else if (variant == 3) { // a narrow one
+        torrent(d, {{12, 8}, {38, 14}, {34, 66}, {9, 58}}, p, 1);
     } else if (variant == 1) { // between rocks
         mount(d, {18, 72, 62, 14, 22, 0.1f, 4, 1.8f, 0.9f}, rock, 1);
         mount(d, {98, 72, 58, 24, 14, 0.1f, 4, 1.8f, 0.9f}, rock, 3000);

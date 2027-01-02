@@ -37,6 +37,7 @@ const LabelStyle& labelStyle(const std::string& id); // the first when there's n
 inline constexpr double kSmallestLabel = 10, kLargestLabel = 600, kLeastSpacing = -0.08, kMostSpacing = 4,
                         kMostBend = 3.6;
 inline constexpr int kWidestOutline = 14;
+inline constexpr int kGlow = 100; // a letter's variant, when its outline is a soft glow: this and how wide it is
 
 struct MapLabel {
     std::string text; // may have more than one line
@@ -48,6 +49,7 @@ struct MapLabel {
     double turn = 0;                             // radians, clockwise
     std::optional<std::uint32_t> color, outline; // unless they're the style's
     int outlineWide = 5;                         // in hundredths of the letters' size
+    bool glow = false;                           // the outline fades out (#548); new labels have it
     std::string note;                            // it's a place with this note ("" = none)
     std::string city;                            // that place's city map, picked by hand (MapPlace::city)
 

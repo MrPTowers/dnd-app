@@ -445,15 +445,15 @@ const std::vector<Stamp>& cityHarbor() {
     static const Model::Finish kSimple{false, 0, 0.7f, 1, 0, 0.75f, 20}, kWet{false, 0, 0.5f, 1, 4, 0.75f, 20},
         kPiece{false, 0, 0.7f, 1, 0, 0.75f, 20, false, 22.1f};
     static const std::vector<Stamp> all = {
-        {"citydock", "Dock", 3, 0xa9845a, cityDock, kWet, nullptr},
-        {"cityshipyard", "Shipyard", 2, 0x8a4a30, cityShipyard, kWet, nullptr},
-        {"citycrane", "Crane", 2, 0x7d5038, cityCrane, kSimple, nullptr},
-        {"citylighthouse", "Lighthouse", 2, 0xa83a2c, cityLighthouse, kSimple, nullptr},
-        {"citygatehouse", "Gatehouse", 2, 0xa99d8a, cityGatehouse, kSimple, nullptr},
-        {"citytower", "Wall tower", 3, 0xa99d8a, cityTower, kSimple, nullptr},
-        {"citybridge", "Stone bridge", 2, 0xb5a792, cityBridge, kWet, nullptr},
-        {"citywoodbridge", "Wooden bridge", 1, 0xa9845a, cityWoodBridge, kWet, nullptr},
-        {"citycanal", "Canal", 4, 0xb5a792, cityCanal, kPiece, nullptr},
+        {"citydock", "Dock", 3, 0x8e7456, cityDock, kWet, nullptr},
+        {"cityshipyard", "Shipyard", 2, 0x744734, cityShipyard, kWet, nullptr},
+        {"citycrane", "Crane", 2, 0x694938, cityCrane, kSimple, nullptr},
+        {"citylighthouse", "Lighthouse", 2, 0x8d4036, cityLighthouse, kSimple, nullptr},
+        {"citygatehouse", "Gatehouse", 2, 0x8e8578, cityGatehouse, kSimple, nullptr},
+        {"citytower", "Wall tower", 3, 0x8e8578, cityTower, kSimple, nullptr},
+        {"citybridge", "Stone bridge", 2, 0x988e7f, cityBridge, kWet, nullptr},
+        {"citywoodbridge", "Wooden bridge", 1, 0x8e7456, cityWoodBridge, kWet, nullptr},
+        {"citycanal", "Canal", 4, 0x988e7f, cityCanal, kPiece, nullptr},
     };
     return all;
 }

@@ -45,13 +45,16 @@ struct StampKey {
     int light = 0;    // 1: only what shines, 2: only the light it throws
     int windows = 72; // how many are lit, in percent
     std::uint32_t lantern = 0;
-    bool bare = false; // a model without the shade at its foot (#547)
-    int cast = 0;      // not the stamp but a shadow of its own: 1 soft, 2 long
+    bool bare = false;        // a model without the shade at its foot (#547)
+    int cast = 0;             // not the stamp but a shadow of its own: 1 soft, 2 long
+    std::uint32_t ground = 0; // the land under it, for those that show some of it (#548)
     std::string text() const;
 };
 // `pixels`: how large it'll be shown, in pixels for one unit.
 // `above`: the map is seen from straight above.
-StampKey stampKey(const MapStamp& s, PaintLook look, bool above, const MapScale& scale, double pixels);
+// `land`: the map it stands on, whose ground some stamps show.
+StampKey stampKey(const MapStamp& s, PaintLook look, bool above, const MapScale& scale, double pixels,
+                  const WorldPaint* land = nullptr);
 
 // Of the shadow a stamp has instead of its usual one; empty without one.
 std::optional<StampKey> shadowKey(const MapStamp& s, PaintLook look, bool above, const MapScale& scale, double pixels);

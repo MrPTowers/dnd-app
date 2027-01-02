@@ -3,6 +3,7 @@
 #include "core/stamp_city_lights.h"
 #include "core/stamp_landmarks.h"
 #include "core/stamp_parts.h"
+#include "core/stamp_ranges.h"
 #include "core/stamps.h"
 #include "core/world_paint_piece.h"
 
@@ -1149,11 +1150,29 @@ void stones(Model& m, std::uint32_t color, int v) {
     }
 }
 
+// Nothing is lighter than a pale stone in the sun (#548): the lightest spots come down, the rest stay as they are.
+void soften(std::vector<std::uint8_t>& rgba) {
+    constexpr float kFrom = 145, kLess = 0.58f;
+    for (std::size_t i = 0; i + 3 < rgba.size(); i += 4) {
+        const float high = static_cast<float>(std::max({rgba[i], rgba[i + 1], rgba[i + 2]}));
+        if (high <= kFrom) continue;
+        const float k = (kFrom + (high - kFrom) * kLess) / high;
+        for (std::size_t q = 0; q < 3; ++q)
+            rgba[i + q] = static_cast<std::uint8_t>(std::lround(static_cast<float>(rgba[i + q]) * k));
+    }
+}
+
 } // namespace
 
 Model::Picture Stamp::draw(float scale, bool parchment, std::uint32_t c, int variant, bool above, float turn,
                            const Dress& dress) const {
-    if (paint) return paint(scale, parchment, c, variant);
+    if (paint || onGround || dressed) {
+        Model::Picture p = paint      ? paint(scale, parchment, c, variant)
+                           : onGround ? onGround(scale, parchment, c, variant, dress.ground)
+                                      : dressed(scale, parchment, c, variant, dress);
+        if (!parchment && dress.light == Model::Finish::Light::No) soften(p.rgba);
+        return p;
+    }
     Model m(11 + 7 * static_cast<std::uint32_t>(variant));
     m.lit = dress.night;
     m.fromAbove = above;
@@ -1167,7 +1186,9 @@ Model::Picture Stamp::draw(float scale, bool parchment, std::uint32_t c, int var
     f.parchment = parchment;
     f.above = above;
     f.turn = turn;
-    return m.draw(scale, f);
+    Model::Picture p = m.draw(scale, f);
+    if (!parchment && f.light == Model::Finish::Light::No) soften(p.rgba);
+    return p;
 }
 
 Model::Box Stamp::bounds(int variant, bool above, float turn) const {
@@ -1189,70 +1210,74 @@ Model::Box Stamp::plan(int variant) const {
 
 const std::vector<Stamp>& places() {
     static const std::vector<Stamp> all = {
-        {"village", "Village", 3, 0xa8482a, [](Model& m, std::uint32_t c, int v) { village(m, c, v); }, {}, nullptr},
+        {"village", "Village", 3, 0x8d4934, [](Model& m, std::uint32_t c, int v) { village(m, c, v); }, {}, nullptr},
         {"town",
          "Town",
          3,
-         0xa8482a,
+         0x8d4934,
          [](Model& m, std::uint32_t c, int v) { v == 0   ? townOne(m, c)
                                                 : v == 1 ? townTwo(m, c)
                                                          : townThree(m, c); },
          {},
          nullptr},
-        {"city", "City", 2, 0xa8482a, [](Model& m, std::uint32_t c, int v) { city(m, c, v); }, {}, nullptr},
+        {"city", "City", 2, 0x8d4934, [](Model& m, std::uint32_t c, int v) { city(m, c, v); }, {}, nullptr},
         {"castle",
          "Castle",
          2,
-         0x3f7d78,
+         0x3d6965,
          [](Model& m, std::uint32_t c, int v) { v == 0 ? castleOne(m, c) : castleTwo(m, c); },
          {},
          nullptr},
-        {"tower", "Tower", 3, 0x4f6296, [](Model& m, std::uint32_t c, int v) { towerStamp(m, c, v); }, {}, nullptr},
+        {"tower", "Tower", 3, 0x4c597e, [](Model& m, std::uint32_t c, int v) { towerStamp(m, c, v); }, {}, nullptr},
         {"port",
          "Port",
          2,
-         0xa8482a,
+         0x8d4934,
          [](Model& m, std::uint32_t c, int v) { port(m, c, v); },
          {false, 0, 0, 1, 0},
          nullptr},
-        {"temple", "Temple", 2, 0xa8553a, [](Model& m, std::uint32_t c, int v) { temple(m, c, v); }, {}, nullptr},
-        {"ruins", "Ruins", 3, 0x66743c, [](Model& m, std::uint32_t c, int v) { ruins(m, c, v); }, {}, nullptr},
+        {"temple", "Temple", 2, 0x8d5340, [](Model& m, std::uint32_t c, int v) { temple(m, c, v); }, {}, nullptr},
+        {"ruins", "Ruins", 3, 0x58613a, [](Model& m, std::uint32_t c, int v) { ruins(m, c, v); }, {}, nullptr},
         {"cave",
          "Cave entrance",
          2,
-         0x8f877a,
+         0x787269,
          [](Model& m, std::uint32_t c, int v) { cave(m, c, v); },
          {false, 1.5f, 1, 1, 0},
          nullptr},
-        {"camp", "Camp", 2, 0xa23b2c, [](Model& m, std::uint32_t c, int v) { camp(m, c, v); }, {}, nullptr},
+        {"camp", "Camp", 2, 0x883f35, [](Model& m, std::uint32_t c, int v) { camp(m, c, v); }, {}, nullptr},
         {"mine",
          "Mine",
          1,
-         0x8f8271,
+         0x786f63,
          [](Model& m, std::uint32_t c, int) { mine(m, c); },
          {false, 1.5f, 1, 1, 0},
          nullptr},
         {"stones",
          "Standing stones",
          2,
-         0x969185,
+         0x7e7a72,
          [](Model& m, std::uint32_t c, int v) { stones(m, c, v); },
          {false, 1, 1, 1, 0},
          nullptr},
         // For the maps of a whole realm (#555).
-        {"walledtown", "Walled town", 2, 0xb0402c, walledTown, {}, nullptr},
-        {"palisadetown", "Palisade town", 2, 0xb8323a, palisadeTown, {}, nullptr},
-        {"spirecastle", "Spired castle", 2, 0x4664a4, spireCastle, {}, nullptr},
-        {"darkcastle", "Dark castle", 2, 0x5d3f86, darkCastle, {}, nullptr},
-        {"bogvillage", "Bog village", 2, 0x9a5236, bogVillage, {}, nullptr},
-        {"hutvillage", "Huts", 3, 0xd09a38, hutVillage, {}, nullptr},
-        {"loggingtown", "Logging town", 2, 0x7d4a33, loggingTown, {}, nullptr},
-        {"domedtown", "Domed town", 2, 0x3f59a0, domedTown, {}, nullptr},
-        {"opencrater", "Open crater", 2, 0x8a7055, openCrater, {}, nullptr},
-        {"paletower", "Pale tower", 2, 0x5678b8, paleTower, {}, nullptr},
-        {"jungleruins", "Jungle ruins", 3, 0xa3a374, jungleRuins, {}, nullptr},
-        {"lostcity", "Lost city", 2, 0xc08a58, lostCity, {}, nullptr},
-        {"dragonbones", "Dragon bones", 2, 0xd6d2c4, dragonBones, {}, nullptr},
+        {"walledtown", "Walled town", 2, 0x944537, nullptr, {}, nullptr, nullptr, walledTown},
+        {"palisadetown", "Palisade town", 2, 0x9b3c42, nullptr, {}, nullptr, nullptr, palisadeTown},
+        {"towercity", "Towered city", 2, 0xa8683a, nullptr, {}, nullptr, nullptr, towerCity},
+        {"spirecastle", "Spired castle", 2, 0x475d8a, nullptr, {}, nullptr, nullptr, spireCastle},
+        {"darkcastle", "Dark castle", 2, 0x543e71, nullptr, {}, nullptr, nullptr, darkCastle},
+        {"hamlet", "Hamlet", 3, 0x8e4a3c, nullptr, {}, nullptr, nullptr, hamlet},
+        {"farmstead", "Farmstead", 2, 0x4c6e50, nullptr, {}, nullptr, nullptr, farmstead},
+        {"bogvillage", "Bog village", 2, 0x814f3b, nullptr, {}, nullptr, nullptr, bogVillage},
+        {"hutvillage", "Huts", 3, 0xaf8943, nullptr, {}, nullptr, nullptr, hutVillage},
+        {"loggingtown", "Logging town", 2, 0x694535, nullptr, {}, nullptr, nullptr, loggingTown},
+        {"domedtown", "Domed town", 2, 0x425486, nullptr, {}, nullptr, nullptr, domedTown},
+        {"opencrater", "Open crater", 2, 0x74624f, nullptr, {}, nullptr, nullptr, openCrater},
+        {"paletower", "Pale tower", 2, 0x556d9b, nullptr, {}, nullptr, nullptr, paleTower},
+        {"jungleruins", "Jungle ruins", 3, 0x8a8a6a, nullptr, {}, nullptr, nullptr, jungleRuins},
+        {"lostcity", "Lost city", 3, 0x9a7a56, nullptr, {}, nullptr, nullptr, lostCity},
+        {"brokenkeep", "Broken keep", 2, 0x77756f, nullptr, {}, nullptr, nullptr, brokenKeep},
+        {"dragonbones", "Dragon bones", 2, 0xb4b1a7, dragonBones, {}, nullptr},
     };
     return all;
 }

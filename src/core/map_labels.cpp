@@ -261,7 +261,7 @@ const LabelStyle& labelStyle(const std::string& id) {
 bool MapLabel::operator==(const MapLabel& o) const {
     return text == o.text && style == o.style && font == o.font && x == o.x && y == o.y && size == o.size &&
            spacing == o.spacing && bend == o.bend && turn == o.turn && color == o.color && outline == o.outline &&
-           outlineWide == o.outlineWide && note == o.note && city == o.city;
+           outlineWide == o.outlineWide && glow == o.glow && note == o.note && city == o.city;
 }
 
 MapLabel newLabel(const std::string& style) {
@@ -271,6 +271,7 @@ MapLabel newLabel(const std::string& style) {
     l.font = s.font;
     l.size = s.size;
     l.spacing = s.spacing;
+    l.glow = true;
     return l;
 }
 
@@ -292,7 +293,8 @@ std::vector<Letter> labelLetters(const MapLabel& l, PaintLook look) {
         for (std::size_t i = 0; i < lines.sets.size(); ++i) {
             const double low =
                 (static_cast<double>(i) - static_cast<double>(lines.sets.size() - 1) / 2) * kLine * l.size;
-            addLetters(out, lines.sets[i], l.font, l.size, letters ? 0 : std::min(l.outlineWide, kWidestOutline),
+            addLetters(out, lines.sets[i], l.font, l.size,
+                       letters ? 0 : std::min(l.outlineWide, kWidestOutline) + (l.glow ? kGlow : 0),
                        letters ? labelColor(l, look) : labelOutline(l, look), [&](double at, double up) {
                            const On p = along(at, arc, l.bend);
                            const double down = low + kHigh * l.size - up;
@@ -460,6 +462,8 @@ StampBox labelBox(const MapLabel& l) {
 }
 
 stamps::Model::Picture drawLetter(const std::string& id, int outline, int scale) {
+    const bool glow = outline >= kGlow;
+    if (glow) outline -= kGlow;
     stamps::Model::Picture out;
     const std::size_t from = std::string_view(kLetter).size(), colon = id.rfind(':');
     if (id.rfind(kLetter, 0) != 0 || colon < from || scale <= 0) return out;
@@ -538,9 +542,15 @@ stamps::Model::Picture drawLetter(const std::string& id, int outline, int scale)
         for (int y = 0; y < h; ++y) {
             std::copy_n(&far[at(0, y)], w, line.begin());
             pass(line, done, v, z, w);
-            for (int x = 0; x < w; ++x)
-                alpha[at(x, y)] =
-                    std::clamp((wide - std::sqrt(done[static_cast<std::size_t>(x)])) / soft + 0.5f, 0.0f, 1.0f);
+            for (int x = 0; x < w; ++x) {
+                const float from = std::sqrt(done[static_cast<std::size_t>(x)]);
+                if (glow) { // reaches further than an outline does, and fades all the way
+                    const float t =
+                        std::clamp(1 - from / std::min(wide * 1.5f, static_cast<float>((kRoom - 1) * k)), 0.0f, 1.0f);
+                    alpha[at(x, y)] = std::min(0.95f, 1.5f * t * std::sqrt(t));
+                } else
+                    alpha[at(x, y)] = std::clamp((wide - from) / soft + 0.5f, 0.0f, 1.0f);
+            }
         }
     }
     out.w = w / fine, out.h = h / fine;

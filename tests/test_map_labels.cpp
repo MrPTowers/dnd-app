@@ -46,7 +46,7 @@ TEST(every_map_font_has_the_letters_names_need) {
 TEST(label_letters_go_from_left_to_right_with_outlines_first) {
     const auto all = labelLetters(label("Sagar"), PaintLook::Painted);
     CHECK(all.size() == 10);
-    for (std::size_t i = 0; i < 5; ++i) CHECK(all[i].at.variant == 5 && all[i + 5].at.variant == 0);
+    for (std::size_t i = 0; i < 5; ++i) CHECK(all[i].at.variant == kGlow + 5 && all[i + 5].at.variant == 0);
     for (std::size_t i = 6; i < 10; ++i) CHECK(all[i].at.x > all[i - 1].at.x);
     CHECK(close(all[5].at.turn, 0));
     CHECK(all[5].color != all[0].color);
@@ -152,7 +152,8 @@ TEST(labels_are_in_the_file) {
     WorldMapFile f;
     f.paint = newWorldPaint(640, 480, 3);
     MapLabel l = label("Sea of\nStars");
-    l.bend = -0.5, l.turn = 0.25, l.spacing = 0.125, l.color = 0x112233, l.outlineWide = 9, l.note = "Stars";
+    l.bend = -0.5, l.turn = 0.25, l.spacing = 0.125, l.color = 0x112233, l.outlineWide = 9, l.glow = true,
+    l.note = "Stars";
     MapStamp s;
     s.id = "banner", s.text = "Sagar", s.font = "pirata", s.textColor = 0x445566;
     f.labels = {l, label("Two")};
@@ -165,11 +166,32 @@ TEST(labels_are_in_the_file) {
     CHECK(r->placed.size() == 1 && r->placed[0].note == "Stars");
 }
 
+TEST(label_glow_fades_where_an_outline_stays_solid) {
+    CHECK(newLabel("town").glow && !MapLabel{}.glow); // maps from before keep their outlines
+    MapLabel l = label("I");
+    l.outlineWide = 8;
+    l.glow = false;
+    const auto hard = labelLetters(l, PaintLook::Painted);
+    l.glow = true;
+    const auto soft = labelLetters(l, PaintLook::Painted);
+    CHECK(hard.size() == 2 && soft.size() == 2 && hard[1].at.variant == 0 && soft[1].at.variant == 0);
+    const auto a = drawLetter(hard[0].at.id, hard[0].at.variant, 4),
+               b = drawLetter(soft[0].at.id, soft[0].at.variant, 4);
+    CHECK(a.w == b.w && a.h == b.h && a.w > 0);
+    const auto between = [](const stamps::Model::Picture& p) {
+        int n = 0;
+        for (std::size_t i = 3; i < p.rgba.size(); i += 4) n += p.rgba[i] > 20 && p.rgba[i] < 200;
+        return n;
+    };
+    CHECK(between(b) > 3 * between(a));
+}
+
 TEST(labels_are_on_the_finished_picture_and_undone) {
     WorldMapFile f;
     f.paint = newWorldPaint(640, 480, 3);
     f.labels = {label("SAGAR", 320, 240)};
     f.labels[0].color = 0xff0000;
+    f.labels[0].glow = false;
     StampPictures pictures(2);
     std::vector<std::uint8_t> px(640 * 480 * 4, 255);
     drawOverPaint(px, 640, 480, 1, f.paint, f.stamps, f.labels, f.border, f.scale, pictures);

@@ -4,6 +4,34 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 2.0.0-rc.3 - unreleased
 
+- **Towns, ships and mountains drawn again (#558).** The last of this version's new stamps have pen drawings too, with fewer
+  and bigger parts that you can still tell apart when they're small.
+  - Crags come in eight ranges that differ in shape: a broad massif, climbs to either side, two summits, a horn with a long back, foothills, a blunt peak and a comb of teeth. Their sunny slopes have the color of the ground.
+  - All the new towns, castles and villages are redrawn. Three are new: Hamlet, Farmstead and Towered city.
+  - The open crater is a hole with a broken rim and splinters of earth thrown out around it, without the thick ring.
+  - Wrecks have torn planks, bare ribs and sagging ropes. The striped sail, the ghost ship and the dragon are redrawn as well.
+  - In a city map's other looks, the towns, villages, ruins and the crater get snow and rain, and the towns' windows light up at night. The hamlet of huts has a fire that glows.
+  - Grassy mounds, Egg-shaped trees and Reeds are new. Mossy trees and Savanna trees have new drawings.
+- **Mountains that take on the ground they stand on (#558).** Tawny mountains, crags, canyon rocks and the rock wall show
+  the painted land on their ledges and lower slopes: green hints in a forest, orange in a desert. They follow when you
+  paint under them, and mountains behind them don't show through. Ink maps don't change.
+- **Sea creatures drawn again (#558).** The serpents, the octopus and the tentacles are pen drawings with rough hide, heavy
+  outlines, jagged fins and dark ripples where they enter the water. The great serpent's shadow starts where each
+  part of it leaves the water and lies flat on it.
+- **Rocks and woods drawn again (#558).** Side by side with a hand-drawn map, several of this version's new stamps looked too plain, so they have new drawings.
+  - Tawny mountains, crags, canyon rocks and the cave mouth; sea rocks and fog; leafy and billowy trees, now one tree in four drawings, three together and a thicket.
+  - New under Cliffs and falls: a rock wall with grass on its ledges, a low rock ledge, and a cliff edge seen from above. All can be turned to follow a line, and stand on land or sea.
+  - The ancient tree has a wide crown with a dark rim on a trunk of twisted limbs. The wide waterfall falls at a slant
+    into soft foam, and there's a narrow one. Dark pines and autumn trees have bolder outlines.
+  - Ruins: the lost city and the jungle ruins are many small broken walls and towers, and a broken keep is new.
+  - A new dock, seen from above, straight or with arms to its sides. The pier stays as it was.
+  - Sea rocks come in eight drawings, from low reefs to steep teeth, and no two rocks have the same outline.
+  - Copper sand is more golden.
+- **Darker, more muted stamps (#558).** Every stamp's usual color is darker and grayer, and the lightest spots of all
+  stamps on painted maps are softer. Stamps already on a map keep their color, but their highlights soften too. City
+  lights keep their colors, and ink maps don't change.
+- **Labels with a soft glow (#558).** A label's outline can be a soft glow, which fades out, or a hard outline, as
+  before. New labels start with the glow; labels already on a map keep their hard outline.
 - **What rebuilding two large maps turned up (#557).**
   - A fourth coastline, Thin lines: three thin lines along the shore, a wide soft glow on the water, and land that gets darker toward a pale edge. The other coastlines are as they were.
   - Rivers and the roads and trails of a world map can have a color of their own, each by itself. Without one they look as before. Ink maps and streets in city maps keep theirs.

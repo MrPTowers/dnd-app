@@ -135,14 +135,23 @@ add_library(dnd_core STATIC
     src/core/stamp_heights.cpp
     src/core/stamp_drawn.cpp
     src/core/stamp_ranges.cpp
+    src/core/stamp_peaks.cpp
+    src/core/stamp_crags.cpp
+    src/core/stamp_cliffs.cpp
+    src/core/stamp_woods.cpp
+    src/core/stamp_great_tree.cpp
+    src/core/stamp_docks.cpp
+    src/core/stamp_ruins.cpp
+    src/core/stamp_beast_pen.cpp
+    src/core/stamp_pen_kit.cpp
     src/core/stamp_desert.cpp
     src/core/stamp_trees.cpp
     src/core/stamp_cascade.cpp
-    src/core/stamp_creature.cpp
     src/core/stamp_dragons.cpp
     src/core/stamp_serpents.cpp
     src/core/stamp_arms.cpp
-    src/core/stamp_landmarks.cpp
+    src/core/stamp_pen_towns.cpp
+    src/core/stamp_pen_villages.cpp
     src/core/stamp_lost.cpp
     src/core/stamp_nature.cpp
     src/core/stamp_parts.cpp

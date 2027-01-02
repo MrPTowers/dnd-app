@@ -456,15 +456,15 @@ void citySchool(Model& m, std::uint32_t color, int) {
 const std::vector<Stamp>& cityRule() {
     static const Model::Finish kSimple{false, 0, 0.7f, 1, 0, 0.75f, 20};
     static const std::vector<Stamp> all = {
-        {"citytemple", "Temple", 2, 0x4f6a86, cityTemple, kSimple, nullptr},
-        {"cityshrine", "Shrine", 2, 0x8c5a34, cityShrine, kSimple, nullptr},
-        {"citygraveyard", "Graveyard", 2, 0xa39c90, cityGraveyard, kSimple, nullptr},
-        {"citytownhall", "Town hall", 2, 0x4f6a86, cityTownHall, kSimple, nullptr},
-        {"citykeep", "Keep", 2, 0xa99d8a, cityKeep, kSimple, nullptr},
-        {"citybarracks", "Barracks", 2, 0x8a4a30, cityBarracks, kSimple, nullptr},
-        {"cityprison", "Prison", 2, 0x857d74, cityPrison, kSimple, nullptr},
-        {"citylibrary", "Library", 1, 0x5f6a78, cityLibrary, kSimple, nullptr},
-        {"cityschool", "School", 1, 0x9c5530, citySchool, kSimple, nullptr},
+        {"citytemple", "Temple", 2, 0x4a5d71, cityTemple, kSimple, nullptr},
+        {"cityshrine", "Shrine", 2, 0x765238, cityShrine, kSimple, nullptr},
+        {"citygraveyard", "Graveyard", 2, 0x89847c, cityGraveyard, kSimple, nullptr},
+        {"citytownhall", "Town hall", 2, 0x4a5d71, cityTownHall, kSimple, nullptr},
+        {"citykeep", "Keep", 2, 0x8e8578, cityKeep, kSimple, nullptr},
+        {"citybarracks", "Barracks", 2, 0x744734, cityBarracks, kSimple, nullptr},
+        {"cityprison", "Prison", 2, 0x706a64, cityPrison, kSimple, nullptr},
+        {"citylibrary", "Library", 1, 0x535b65, cityLibrary, kSimple, nullptr},
+        {"cityschool", "School", 1, 0x835137, citySchool, kSimple, nullptr},
     };
     return all;
 }

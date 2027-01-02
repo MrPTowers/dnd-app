@@ -3,8 +3,10 @@
 #include "core/world_paint_piece.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
+#include <mutex>
 #include <optional>
 #include <thread>
 #include <utility>
@@ -376,6 +378,48 @@ Ground groundAt(const WorldPaint& map, double x, double y) {
         most = static_cast<Ground>(g);
     }
     return most;
+}
+
+namespace {
+struct MeanColor {
+    std::array<double, 3> c{};
+};
+// A terrain's own color, from a small piece of it painted once.
+const MeanColor& meanColor(Ground ground) {
+    static std::array<std::once_flag, static_cast<std::size_t>(kGroundCount)> made;
+    static std::array<MeanColor, static_cast<std::size_t>(kGroundCount)> all;
+    const auto n = static_cast<std::size_t>(ground);
+    std::call_once(made[n], [&] {
+        const auto px = groundSample(ground, PaintLook::Painted, 64, 64, false);
+        for (std::size_t i = 0; i + 3 < px.size(); i += 4)
+            for (std::size_t q = 0; q < 3; ++q) all[n].c[q] += px[i + q];
+        for (double& q : all[n].c) q /= std::max<double>(1, static_cast<double>(px.size()) / 4);
+    });
+    return all[n];
+}
+} // namespace
+
+std::uint32_t landColor(const WorldPaint& map, double x, double y) {
+    if (x < 0 || y < 0 || x >= map.width || y >= map.height) return 0;
+    const std::size_t i = cellAt(map, std::min(static_cast<int>(x) / kPaintCell, map.cols - 1),
+                                 std::min(static_cast<int>(y) / kPaintCell, map.rows - 1));
+    if (map.land[i] < 128) return 0;
+    std::array<double, 3> sum{};
+    double whole = 0;
+    const auto add = [&](Ground g, double much) {
+        const MeanColor& m = meanColor(g);
+        for (std::size_t q = 0; q < 3; ++q) sum[q] += m.c[q] * much;
+        whole += much;
+    };
+    for (int g = 0; g < kGroundCount; ++g) {
+        const auto& cover = map.covers[static_cast<std::size_t>(g)];
+        if (!cover.empty() && cover[i] > 0 && !kGrounds[static_cast<std::size_t>(g)].sea)
+            add(static_cast<Ground>(g), cover[i] / 255.0);
+    }
+    if (whole < 1) add(Ground::Grass, 1 - whole); // bare land is grass
+    std::uint32_t out = 0;
+    for (const double q : sum) out = out << 8 | static_cast<std::uint32_t>(std::clamp(q / whole, 1.0, 255.0));
+    return out;
 }
 
 std::vector<std::uint8_t> groundSample(Ground ground, PaintLook look, int width, int height, bool above) {

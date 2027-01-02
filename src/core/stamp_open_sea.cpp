@@ -6,79 +6,141 @@
 #include "core/world_paint_piece.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace dnd::stamps {
 
-Model::Picture fogBank(float scale, bool parchment, std::uint32_t color, int variant) {
-    struct Puff {
-        float x, y, rx, ry;
-    };
-    static const std::vector<std::vector<Puff>> kBanks = {
-        {{50, 42, 44, 24}, {88, 34, 46, 26}, {116, 48, 34, 20}},
-        {{40, 36, 34, 22}, {62, 46, 46, 20}},
-        {{44, 30, 40, 16}, {96, 36, 52, 15}, {142, 30, 34, 14}},
-        {{52, 58, 46, 32}, {80, 38, 42, 30}, {100, 66, 44, 28}},
-    };
-    static constexpr std::array<Spot, 4> kSizes = {{{156, 80}, {116, 74}, {184, 62}, {150, 104}}};
-    const auto pick = static_cast<std::size_t>(std::clamp(variant, 0, 3));
-    const auto seed = static_cast<std::uint32_t>(1201 + variant * 10);
+// A soft bank of fog, never with a hard end.
+Model::Picture fogBank(float scale, bool parchment, std::uint32_t color, int v) {
     const Tone fog = toneOf(color), base = parchment ? mix(toneOf(0xf3e8cd), fog, 0.25f) : fog;
-    return flat(kSizes[pick].x, kSizes[pick].y, scale, [&, pick, seed](float x, float y, Tone& c) {
-        const float wx = x + 16 * (paint::fbm(seed, x / 30, y / 22) - 0.5f),
-                    wy = y + 12 * (paint::fbm(seed + 1, x / 30, y / 22) - 0.5f);
-        float thick = 0;
-        for (const Puff& p : kBanks[pick])
-            thick =
-                1 - (1 - thick) * (1 - 0.8f * (1 - ease(0.1f, 1, std::hypot((wx - p.x) / p.rx, (wy - p.y) / p.ry))));
-        const float drift = paint::fbm(seed + 2, x / 26, y / 12), fine = paint::fbm(seed + 3, x / 9, y / 5);
-        const float solid = thick * (0.45f + 0.75f * ease(0.25f, 0.7f, drift)) * (0.85f + 0.3f * (fine - 0.5f));
-        c = lit(mix(base, toneOf(0xffffff), 0.35f * ease(0.45f, 0.75f, drift)), 0.94f + 0.12f * fine);
-        // It ends softly before the picture does.
-        const float edge = std::min({x, y, kSizes[pick].x - x, kSizes[pick].y - y});
-        return std::min(parchment ? 0.8f : 0.74f, solid) * ease(0, 9, edge);
+    const auto seed = static_cast<std::uint32_t>(3100 + v * 17);
+    return flat(170, 90, scale, [=](float x, float y, Tone& c) {
+        const float u = (x - 85) / 78, w = (y - 45) / 38;
+        const float drift = paint::fbm(seed, x / 34, y / 24), fine = paint::fbm(seed + 1, x / 12, y / 9);
+        c = mix(base, toneOf(0xffffff), ease(0.35f, 0.75f, drift) * 0.3f);
+        const float far = std::hypot(u, w) + 0.95f * (drift - 0.5f) + 0.2f * (fine - 0.5f);
+        return 0.78f * (1 - ease(0.25f, 1, far)) * (1 - ease(0.86f, 1, std::max(std::abs(u), std::abs(w)))) *
+               (0.7f + 0.5f * drift);
     });
 }
 
-Model::Picture seaRocks(float scale, bool parchment, std::uint32_t color, int variant) {
-    static constexpr std::array<Spot, 4> kSizes = {{{124, 86}, {112, 62}, {58, 58}, {140, 96}}};
-    const Spot size = kSizes[static_cast<std::size_t>(std::clamp(variant, 0, 3))];
-    Drawn d(size.x, size.y, scale, 1300 + static_cast<std::uint32_t>(variant) * 29);
-    PenColors p = penColors(color, 0xc3c6c8);
-    p.pale = mix(p.pale, p.main, 0.35f);
-    const Tone deep = toneOf(0x14232c), foam = toneOf(0xcfe2e4);
-    const auto shard = [&](float peak, float foot, float high, float left, float right, float lean,
-                           int salt) { // slabs that all lean one way
-        mount(d, {peak, foot, high, left, right, lean, 5, 1.7f, 0.93f, 1.05f, 1.15f}, p, salt);
-        const float from = peak - left - 2, to = peak + right + 3;
-        for (int i = 0; i < 3; ++i) { // the water breaks at its foot
-            const float a = from + (to - from) * (0.28f * static_cast<float>(i) + 0.1f * d.chance(salt + i)),
-                        b = std::min(to + 3, a + (to - from) * (0.25f + 0.2f * d.chance(salt + 9 + i)));
-            const float y = foot + high * 0.055f + 1.6f * d.chance(salt + 20 + i);
-            d.line(curve({{a, y}, {(a + b) / 2, y + 1.3f}, {b, y - 0.4f}}, 5), 1.1f, foam, 0.2f, 0.2f, 0.75f);
-            d.line(curve({{a + 1, y + 1.6f}, {(a + b) / 2, y + 2.8f}, {b + 2, y + 1.1f}}, 5), 0.65f, deep, 0.2f, 0.2f,
-                   0.8f);
-        }
+namespace {
+// A slab of rock that leans, streaked along its length.
+void slab(Drawn& d, float x, float foot, float w, float h, float lean, const PenColors& p, int z, float peak = 0.2f) {
+    const auto P = [&](float u, float v) {
+        return Spot{x + u * w + lean * v * h +
+                        sway(d, z + static_cast<int>(u * 50) + static_cast<int>(v * 91) + 60, .018f * w),
+                    foot - v * h + sway(d, z + static_cast<int>(u * 70) + static_cast<int>(v * 37) + 160, .02f * h)};
     };
-    switch (variant) {
-    case 0: // three slabs leaning right
-        shard(94, 62, 38, 30, 14, -0.1f, 1);
-        shard(66, 66, 58, 36, 18, -0.05f, 3000);
-        shard(44, 76, 34, 30, 22, 0.0f, 6000);
+    // Every one has shoulders of its own, at `t` of the way from its foot to the peak.
+    const auto shoulder = [&](float from, float t, float v, int n) {
+        return P(from + (peak - from) * (t + sway(d, z + 200 + n, .06f)), v + sway(d, z + 210 + n, .10f));
+    };
+    const float notch = d.chance(z + 230) < .45f ? .16f : 0; // some have a second, lower peak
+    const Spot tip = P(peak, 1.06f);
+    const Path back = shaky({P(-.5f, 0), shoulder(-.5f, .15f, .25f, 1), shoulder(-.5f, .38f, .47f, 2),
+                             shoulder(-.5f, .58f, .70f, 3), shoulder(-.5f, .82f, .87f, 4), tip},
+                            3, d, z + 300, .018f * h),
+               front = shaky({tip, shoulder(.5f, .76f, .80f - notch, 5), shoulder(.5f, .52f, .58f + notch, 6),
+                              shoulder(.5f, .30f, .40f, 7), P(.44f, .18f), P(.50f, 0)},
+                             3, d, z + 400, .018f * h),
+               base = shaky({P(.50f, 0), P(.30f, -.07f), P(.06f, -.03f), P(-.18f, -.08f), P(-.36f, -.01f), P(-.5f, 0)},
+                            3, d, z + 500, .01f * h);
+    Path all = back;
+    all.insert(all.end(), front.begin(), front.end());
+    all.insert(all.end(), base.begin(), base.end());
+    std::vector<Path> cut;
+    cut.reserve(3);
+    const float ends[3] = {-.26f, .02f, .27f};
+    for (int i = 0; i < 3; ++i) {
+        const Spot top = i == 0 ? spotAlong(back, .84f) : i == 1 ? tip : spotAlong(front, .2f);
+        const float end = ends[i] + sway(d, z + 240 + i, .07f), start = peak + .14f * static_cast<float>(i - 1);
+        cut.push_back(
+            shaky({top, P(start + (end - start) * .35f, .62f), P(start + (end - start) * .72f, .30f), P(end, -.02f)}, 3,
+                  d, z + 600 + i * 40, .022f * h));
+    }
+    const float ang = std::atan2(h * .95f, w * .62f + lean * h), ca = std::cos(ang), sa = std::sin(ang);
+    d.fill(all, [&](float X, float Y) {
+        int f = 0;
+        for (int i = 0; i < 3; ++i) {
+            const Near n = nearest(cut[i], X, Y);
+            const Spot q = spotAlong(cut[i], n.along);
+            if (X > q.x) f = i + 1;
+        }
+        const float along = X * ca - Y * sa, cross = X * sa + Y * ca;
+        const float st = paint::fbm(static_cast<std::uint32_t>(z) + 7, along / (.28f * h), cross / (.035f * h)),
+                    big = paint::fbm(static_cast<std::uint32_t>(z) + 8, along / (.5f * h), cross / (.16f * h));
+        static const float own[4] = {.62f, .40f, .70f, .22f};
+        const float u = (foot - Y) / h;
+        float l = own[f] + .9f * (st - .5f) + .8f * (big - .5f) + .12f * (u - .5f);
+        if (d.speck(X, Y, 2) > .9f) l += .15f;
+        Tone t = l < .42f ? mix(p.dark, p.main, ease(-.05f, .42f, l)) : mix(p.main, p.pale, ease(.42f, .95f, l));
+        return Ink{t, 1};
+    });
+    const float W = std::max(1.f, .022f * h + .3f);
+    for (int i = 0; i < 3; ++i) d.line(cut[i], W * .8f, p.line, 1, .3f, .9f);
+    for (int i = 0; i < 7; ++i) {
+        const float u = -.38f + .8f * d.chance(z + 700 + i), v = .05f + .35f * d.chance(z + 710 + i),
+                    len = .12f + .2f * d.chance(z + 720 + i);
+        const Spot a = P(u * (1 - v * .6f), v);
+        d.line({a,
+                {a.x + ca * len * h * .5f, a.y - sa * len * h * .5f},
+                {a.x + ca * len * h + sway(d, z + 730 + i, 1), a.y - sa * len * h}},
+               W * .5f, p.line, .3f, .1f, .7f);
+    }
+    d.line(back, W * 1.25f, p.line, .7f, 1);
+    d.line(front, W * 1.25f, p.line, 1, .6f);
+    d.line(base, W * .8f, p.line, .5f, .5f, .8f);
+    for (int i = 0; i < 4; ++i) {
+        const float a = x - w * .56f + w * 1.1f * d.chance(z + 800 + i),
+                    y = foot + h * (.06f + .10f * d.chance(z + 810 + i));
+        d.line({{a, y}, {a + w * .06f, y + .5f}, {a + w * .12f, y - .2f}}, .8f, toneOf(0x1a2c34), .2f, .2f, .6f);
+    }
+}
+} // namespace
+
+Model::Picture seaRocks(float scale, bool parchment, std::uint32_t color, int v) {
+    static constexpr std::array<Spot, 8> kSizes = {
+        {{124, 92}, {124, 70}, {58, 64}, {140, 104}, {116, 74}, {96, 104}, {132, 62}, {126, 96}}};
+    const Spot size = kSizes[static_cast<std::size_t>(std::clamp(v, 0, 7))];
+    Drawn d(size.x, size.y, scale, static_cast<std::uint32_t>(1300 + v * 29));
+    const Tone m = toneOf(color);
+    const PenColors p{mix(m, toneOf(0xb4b6b4), .55f), m, lit(m, .42f), toneOf(0x15181b)};
+    switch (v) {
+    case 0: // three, leaning together
+        slab(d, 44, 58, 52, 46, .30f, p, 1);
+        slab(d, 84, 66, 58, 54, .28f, p, 3000, .1f);
+        slab(d, 40, 82, 60, 38, .35f, p, 6000, .3f);
         break;
-    case 1: // a long back, like a whale's
-        shard(36, 48, 40, 18, 62, 0.35f, 1);
-        shard(22, 53, 22, 14, 30, 0.3f, 3000);
+    case 1: slab(d, 62, 56, 110, 44, .05f, p, 1, .22f); break; // a long back
+    case 2: slab(d, 28, 56, 40, 44, .25f, p, 1); break;        // one alone
+    case 3:                                                    // a reef
+        slab(d, 84, 52, 56, 42, .30f, p, 1, .05f);
+        slab(d, 42, 62, 60, 48, .32f, p, 3000);
+        slab(d, 106, 78, 50, 46, .22f, p, 6000, .3f);
+        slab(d, 66, 94, 70, 42, .35f, p, 9000, .15f);
         break;
-    case 2: // one alone
-        shard(24, 48, 42, 16, 26, 0.15f, 1);
+    case 4: // a whale's back with its calves
+        slab(d, 48, 50, 84, 40, -.10f, p, 1, -.25f);
+        slab(d, 92, 60, 38, 26, .2f, p, 3000, -.1f);
+        slab(d, 62, 66, 30, 15, .1f, p, 6000, .3f);
         break;
-    default: // a whole reef
-        shard(58, 48, 42, 26, 22, 0.05f, 1);
-        shard(104, 56, 46, 20, 28, 0.25f, 3000);
-        shard(30, 66, 40, 20, 24, 0.1f, 6000);
-        shard(76, 74, 42, 30, 26, 0.1f, 9000);
-        shard(114, 84, 22, 20, 18, 0.1f, 12000);
+    case 5: // teeth, close together
+        slab(d, 36, 56, 34, 50, -.18f, p, 1, -.1f);
+        slab(d, 62, 62, 36, 58, .10f, p, 3000, .1f);
+        slab(d, 30, 82, 42, 44, -.25f, p, 6000, -.2f);
+        slab(d, 62, 94, 50, 36, .25f, p, 9000, .25f);
+        break;
+    case 6: // low ones, half under
+        slab(d, 32, 34, 46, 22, .4f, p, 1, .3f);
+        slab(d, 92, 38, 60, 27, -.3f, p, 3000, -.3f);
+        slab(d, 54, 54, 62, 20, .3f, p, 6000, 0);
+        break;
+    default: // one that split in two
+        slab(d, 40, 62, 62, 54, -.22f, p, 1, .22f);
+        slab(d, 90, 68, 56, 50, .30f, p, 3000, -.28f);
+        slab(d, 64, 88, 48, 24, .1f, p, 6000, -.05f);
     }
     return d.finish(parchment, color);
 }

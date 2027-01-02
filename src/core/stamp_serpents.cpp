@@ -1,6 +1,9 @@
-// Sea serpents (#554): a horned one, a finned one, and a great one with antlers. They look left.
+// Sea serpents (#554) as colored pen drawings (#548): a horned one, a finned one, and a great one with antlers, whose
+// shadow lies on the water. They look left.
 
-#include "core/stamp_beast_parts.h"
+#include "core/stamp_beast_pen.h"
+#include "core/stamp_creature.h"
+#include "core/stamp_pen_kit.h"
 
 #include <algorithm>
 #include <cmath>
@@ -9,326 +12,379 @@ namespace dnd::stamps {
 
 namespace {
 
-// A head's own place: u runs from the snout (negative) to the neck at 0, v down; `turn` tips the snout down.
-struct Pose {
-    float x, y, k, turn;
-    Dab at(float u, float v, float r) const {
-        const float s = std::sin(turn), q = std::cos(turn);
-        return {x + k * (u * q + v * s), y + k * (v * q - u * s), r * k};
+// A head's own place: u runs from the neck to the snout, v from the brow down to the jaw; `down` tips the snout.
+struct Head {
+    Spot o;
+    float k, down, slim = 1;
+    Spot at(float u, float v) const {
+        const float c = std::cos(down), s = std::sin(down);
+        v *= slim;
+        return {o.x + k * (-u * c + v * s), o.y + k * (u * s + v * c)};
+    }
+    Path path(const std::vector<Spot>& p) const {
+        Path out;
+        out.reserve(p.size());
+        for (const Spot& q : p) out.push_back(at(q.x, q.y));
+        return out;
     }
 };
 
-struct Side { // a spot on a limb's back
-    float x, y, ox, oy, tx, ty, r;
+// A thorn, horn or whisker: a line that ends in a point, `w` thick where it starts.
+void thorn(Beast& b, const Path& way, float w, const PenColors& c, float low, int salt, float pen = 1.1f) {
+    const Body l = bodyOf(way, {w, w * 0.78f, w * 0.48f, 0.05f}, 5);
+    Path all;
+    for (int i = 0; i <= 12; ++i) all.push_back(l.back(static_cast<float>(i) / 12, 1));
+    for (int i = 11; i >= 0; --i) all.push_back(l.back(static_cast<float>(i) / 12, -1));
+    b.plate(all, c, low, salt, pen);
+}
+
+struct Face {
+    PenColors hide, bone;
+    Tone eye;
+    bool open = false; // its mouth
+    float pen = 1.45f;
 };
-Side backOf(const Limb& l, float t) {
-    const auto i =
-        std::clamp<std::size_t>(static_cast<std::size_t>(t * static_cast<float>(l.size() - 1)), 1, l.size() - 2);
-    const float dx = l[i + 1].x - l[i - 1].x, dy = l[i + 1].y - l[i - 1].y, n = std::hypot(dx, dy) + 1e-4f;
-    return {l[i].x, l[i].y, dy / n, -dx / n, dx / n, dy / n, l[i].r};
-}
-
-// Thorns along the back of a body, and smaller ones on its side.
-void thorns(Creature& c, const Limb& body, float a, float b, int count, float tall, const Hide& h, bool flank) {
-    const Limb l = smooth(body);
-    for (int i = 0; i < count; ++i) {
-        const float t = a + (b - a) * (static_cast<float>(i) + 0.5f) / static_cast<float>(count);
-        const Side s = backOf(l, t);
-        const float up = tall * (i % 2 ? 0.72f : 1.0f), in = s.r * 0.72f;
-        c.flesh({{{s.x + s.ox * in, s.y + s.oy * in, tall * 0.2f},
-                  {s.x + s.ox * (s.r + up * 0.5f) + s.tx * up * 0.2f, s.y + s.oy * (s.r + up * 0.5f) + s.ty * up * 0.2f,
-                   tall * 0.11f},
-                  {s.x + s.ox * (s.r + up) + s.tx * up * 0.75f, s.y + s.oy * (s.r + up) + s.ty * up * 0.75f, 0.04f}}},
-                0, h);
-        if (!flank) continue;
-        const float w = s.r * (i % 2 ? 0.25f : -0.2f), q = tall * 0.42f;
-        const Side m = backOf(l, std::min(b, t + 0.02f));
-        c.flesh(
-            {{{m.x + m.ox * w, m.y + m.oy * w, q * 0.28f},
-              {m.x + m.ox * (w + q * 0.5f) + m.tx * q * 0.9f, m.y + m.oy * (w + q * 0.5f) + m.ty * q * 0.9f, 0.04f}}},
-            0, h);
+void face(Beast& b, const Head& h, const Face& f, float low, int salt) {
+    const float p = f.pen * h.k;
+    const PenColors& c = f.hide;
+    const auto jaw = [&](std::vector<Spot> q) { // opens around the corner of the mouth
+        if (f.open)
+            for (Spot& s : q) {
+                const float x = s.x - 8, y = s.y - 8;
+                s = {8 + x * 0.96f - y * 0.26f, 8 + y * 0.96f + x * 0.26f};
+            }
+        return h.path(q);
+    };
+    if (f.open) {
+        b.spot(h.path({{9, 6}, {20, 3.6f}, {33, 2.5f}, {31, 8}, {27, 13}, {18, 13}, {10, 11}}), toneOf(0x2c1016));
+        for (int i = 0; i < 5; ++i) { // the lower teeth
+            const float u = 15 + 3.5f * static_cast<float>(i);
+            b.plate(jaw({{u - 1.1f, 6.6f}, {u + 0.5f, 2.6f}, {u + 1.3f, 6.2f}}), f.bone, low, salt + 60 + i, 0.6f);
+        }
     }
-}
-
-// A fin along the back, skin between its spines.
-void sail(Creature& c, const Limb& body, float a, float b, int spines, float tall, const Hide& skin, const Hide& bone) {
-    const Limb l = smooth(body);
-    std::vector<Limb> bones;
-    for (int i = 0; i <= spines; ++i) {
-        const float t = static_cast<float>(i) / static_cast<float>(spines);
-        const Side s = backOf(l, a + (b - a) * t);
-        const float up = tall * (0.45f + 0.55f * std::sin(3.14159f * std::min(1.0f, 0.15f + t * 0.8f))),
-                    r = s.r * 0.75f;
-        bones.push_back(
-            {{s.x + s.ox * r, s.y + s.oy * r, 0.5f},
-             {s.x + s.ox * (r + up * 0.6f) + s.tx * up * 0.15f, s.y + s.oy * (r + up * 0.6f) + s.ty * up * 0.15f, 0.4f},
-             {s.x + s.ox * (r + up) + s.tx * up * 0.5f, s.y + s.oy * (r + up) + s.ty * up * 0.5f, 0.04f}});
+    b.plate(jaw({{3, 8},
+                 {13, 6.6f},
+                 {20, 5},
+                 {28, 4.3f},
+                 {32.5f, 4.6f},
+                 {31.5f, 8},
+                 {27, 9.8f},
+                 {20, 10},
+                 {13, 11.8f},
+                 {6, 15.5f},
+                 {0, 13}}),
+            {mix(c.main, c.pale, 0.5f), lit(c.main, 0.86f), c.dark, c.line}, low, salt + 1, p);
+    b.plate(h.path({{-9, -9},
+                    {-2, -12},
+                    {5, -11.6f},
+                    {10.5f, -11.4f},
+                    {14.5f, -8.2f},
+                    {20, -6.2f},
+                    {26, -5.6f},
+                    {30, -7.2f},
+                    {34, -5},
+                    {36, -0.5f},
+                    {34.6f, 3.8f},
+                    {31, 3.4f},
+                    {28, 4.3f},
+                    {20, 4.8f},
+                    {13, 7},
+                    {8, 9.4f},
+                    {3, 13},
+                    {-4, 12},
+                    {-9, 9}}),
+            c, low, salt + 2, p);
+    // The hollow of the cheek and below the brow, then the brow itself.
+    b.spot(h.path({{18, -4.2f}, {25, -3.2f}, {29, -0.4f}, {26, 2}, {18, 2.6f}, {11, 4.6f}, {6, 2.4f}, {9, -2.8f}}),
+           mix(c.main, c.dark, 0.42f));
+    b.spot(h.path({{19, -3.6f}, {26, -2.9f}, {30, -3.6f}, {26, -4.7f}, {20, -5}}), mix(c.main, c.pale, 0.55f));
+    b.spot(h.path({{17.2f, -4.6f}, {11, -6.2f}, {7.6f, -3.9f}, {11.6f, -2.2f}}), c.line);
+    b.spot(h.path({{13.8f, -4.2f}, {12, -4.5f}, {11.2f, -3.8f}, {12.4f, -3.3f}}), f.eye);
+    b.plate(h.path({{20, -5}, {14.5f, -9.4f}, {7, -10}, {-1, -7.6f}, {5, -6.4f}, {11.6f, -5.8f}, {16, -4.2f}}),
+            {mix(c.main, c.pale, 0.8f), mix(c.main, c.pale, 0.3f), c.main, c.line}, low, salt + 3, 0.9f * h.k);
+    if (f.open)
+        for (int i = 0; i < 6; ++i) {
+            const float u = 14.5f + 3.3f * static_cast<float>(i), v = 6.3f - 0.13f * (u - 14);
+            b.plate(h.path({{u - 1.3f, v - 0.4f}, {u + 0.2f, v + (i == 4 ? 5.6f : 3.8f)}, {u + 1.3f, v - 0.7f}}),
+                    f.bone, low, salt + 70 + i, 0.6f);
+        }
+    static const Drawn dice(1, 1, 1, 91);
+    for (int i = 0; i < 46; ++i) { // the same rough hide as the body's
+        const int k = salt + i * 4;
+        const float u = -7 + 38 * dice.chance(k),
+                    v = (u < 8 ? -8.0f : -4.5f) + (u < 8 ? 15.0f : 7.5f) * dice.chance(k + 1),
+                    l = 0.8f + 1.3f * dice.chance(k + 2);
+        b.line(h.path({{u, v - l * 0.5f}, {u + l * 0.5f, v}, {u + l * 0.2f, v + l * 0.7f}}),
+               (0.5f + 0.5f * dice.chance(k + 3)) * h.k, i % 4 == 0 ? c.pale : mix(c.main, c.line, 0.75f), 0.3f, 0.2f);
     }
-    for (std::size_t i = 0; i + 1 < bones.size(); ++i) c.web(bones[i], bones[i + 1], 0.45f, skin);
-    for (const Limb& q : bones) c.flesh({q}, 0, bone);
-}
-
-// Skin stretched between spines that fan out from one place, `turns` and lengths in the head's own frame.
-void fan(Creature& c, const Pose& p, float u, float v, const std::vector<std::pair<float, float>>& spines, float thick,
-         const Hide& skin, const Hide& bone) {
-    std::vector<Limb> bones;
-    bones.reserve(spines.size());
-    for (const auto& [a, len] : spines)
-        bones.push_back({p.at(u, v, thick),
-                         p.at(u + len * 0.55f * std::cos(a), v + len * 0.55f * std::sin(a), thick * 0.75f),
-                         p.at(u + len * std::cos(a - 0.1f), v + len * std::sin(a - 0.1f), 0.04f)});
-    for (std::size_t i = 0; i + 1 < bones.size(); ++i) c.web(bones[i], bones[i + 1], 0.4f, skin);
-    for (const Limb& b : bones) c.flesh({b}, 0, bone);
-}
-
-void eye(Creature& c, const Pose& p, float u, float v, std::uint32_t color, const Hide& h) {
-    c.flesh({{p.at(u - 0.5f, v, 1.0f), p.at(u + 0.5f, v, 0.9f)}}, 0, {color, false, 0, 1.15f, 0.9f, 0});
-    c.ink({p.at(u - 0.1f, v - 0.7f, 0.22f), p.at(u, v + 0.7f, 0.2f)}, h);
-    c.ink({p.at(u - 3.2f, v + 0.5f, 0.05f), p.at(u - 0.4f, v - 1.2f, 0.5f), p.at(u + 3.2f, v - 1.5f, 0.05f)}, h);
-}
-
-// The tail's end: spines with skin between them, out of the limb's last stretch.
-void tailFin(Creature& c, const Limb& tail, float size, float wide, const Hide& skin, const Hide& bone) {
-    const Dab tip = tail.back(), before = tail[tail.size() - 2];
-    const float a = std::atan2(tip.y - before.y, tip.x - before.x);
-    std::vector<Limb> b;
-    for (int i = 0; i < 4; ++i) {
-        const float t = a + wide * (static_cast<float>(i) - 1.5f), len = size * (i == 0 || i == 3 ? 1.0f : 0.62f);
-        b.push_back({{before.x, before.y, 0.6f},
-                     {tip.x + 0.4f * len * std::cos(t), tip.y + 0.4f * len * std::sin(t), 0.5f},
-                     {tip.x + len * std::cos(t), tip.y + len * std::sin(t), 0.04f}});
-    }
-    for (std::size_t i = 0; i + 1 < b.size(); ++i) c.web(b[i], b[i + 1], 0.35f, skin);
-    for (const Limb& l : b) c.flesh({l}, 0, bone);
+    b.line(h.path({{34.8f, 3.6f}, {31, 3.5f}, {28, 4.4f}, {20, 4.9f}, {13, 7.1f}, {9, 7.6f}}), 1.25f * h.k, c.line,
+           0.6f, 0.2f);
+    b.line(h.path({{33, -3.4f}, {31, -3.8f}, {30.4f, -2.2f}, {32, -1.6f}}), 1.3f * h.k, c.line, 0.7f, 0.3f);
+    for (const std::vector<Spot>& w :
+         {std::vector<Spot>{{26.5f, -5}, {25.4f, -2.4f}, {26.2f, 0}},
+          std::vector<Spot>{{23, -5.2f}, {22, -2.8f}, {22.6f, -1}},
+          std::vector<Spot>{{8.6f, -1}, {5.4f, 2.6f}, {6.2f, 7.4f}}, std::vector<Spot>{{3, -4}, {0.4f, 1}, {1.6f, 7}},
+          std::vector<Spot>{{18, 0.4f}, {14.6f, 2.2f}, {12, 1.6f}}, std::vector<Spot>{{-2, -6}, {-4, -1}, {-3, 4}},
+          std::vector<Spot>{{22, 7.2f}, {17, 8.2f}, {13.6f, 9.6f}}})
+        b.line(h.path(w), 0.75f * h.k, c.line, 0.2f, 0.1f);
 }
 
 } // namespace
 
 Model::Picture hornedSerpent(float scale, bool parchment, std::uint32_t color, int variant) {
-    const Hide hide{color, true, 0, 1, 1.5f, 0.7f}, plain{color, true, 0, 1, 1.4f, 0.3f};
-    const Hide thorn{blendColor(color, 0x86b8a4, 0.75f), true, 0, 1.02f, 1.1f, 0}, skin{0xd85a28, false, 0, 1, 1, 0},
-        bone{0xdcd8c0, false, 0, 1, 0.8f, 0};
-    const auto head = [&](Creature& c, const Pose& p) {
-        const auto at = [&](float u, float v, float r) { return p.at(u, v, r); };
-        fan(c, p, -3, -3, {{-1.75f, 19}, {-1.25f, 15}, {-0.9f, 13}}, 0.8f, skin, thorn); // the far ear
-        c.flesh({{at(-3, 4, 2.6f), at(-10, 6.6f, 2), at(-15, 7.6f, 1.1f)}}, 0, {0x4a1c26, false, 0, 0.8f, 0.6f, 0});
-        c.flesh({{at(1, 5, 3.6f), at(-6, 9, 2.4f), at(-12.5f, 11.4f, 1.6f), at(-16.5f, 10.6f, 0.7f)}}, 0, plain,
-                {at(2, 3, 3.6f)});
-        for (const float u : {-5.0f, -9.0f, -13.0f}) // spikes under the chin
-            c.flesh({{at(u, 9.2f - 0.25f * u * 0.6f, 0.8f), at(u + 1.2f, 14.5f - 0.15f * u, 0.04f)}}, 0, thorn);
-        for (int i = 0; i < 6; ++i) {
-            const float u = -5.5f - 2.0f * static_cast<float>(i);
-            c.flesh({{at(u, 6.9f - 0.12f * (u + 5), 0.6f), at(u + 0.1f, 4.4f - 0.1f * (u + 5), 0.04f)}}, 0, bone);
-            c.flesh({{at(u - 1, 3.0f - 0.08f * (u + 5), 0.65f), at(u - 1.1f, 5.9f - 0.08f * (u + 5), 0.04f)}}, 0, bone);
+    const Tone line = mix(lit(toneOf(color), 0.3f), toneOf(0x12121c), 0.6f), main = toneOf(color);
+    Skin skin{inkOf(main, mix(main, toneOf(0xc8c8d8), 0.5f), line)};
+    skin.pen = 2.0f, skin.scales = 0.5f, skin.rough = 0.6f;
+    const PenColors green = inkOf(mix(main, toneOf(0x6fa48c), 0.85f), toneOf(0xa9cdb8), line),
+                    flame = inkOf(toneOf(0xc04e22), toneOf(0xe08a4c), line),
+                    bone = inkOf(toneOf(0xc9c4a8), toneOf(0xeceada), line);
+    Drawn d(variant ? 112.0f : 168.0f, variant ? 112.0f : 90.0f, scale, 9100 + static_cast<std::uint32_t>(variant));
+    Beast b(d);
+    b.shadows(false);
+    const auto crown = [&](const Head& h, bool near) {
+        if (!near) {
+            b.plate(h.path({{6, -9}, {9, -18}, {14, -30}, {8, -24}, {3, -18}, {0, -10}}), flame, 0, 11, 1.5f);
+            thorn(b, h.path({{7, -9}, {10, -19}, {15, -32}}), 1.9f, green, 0, 12, 1.5f);
+            return;
         }
-        c.flesh({{at(4, 0.6f, 5.6f), at(-2, -0.4f, 5.4f), at(-9, 0.6f, 3.9f), at(-15, 2, 2.9f), at(-19.5f, 3.2f, 2)},
-                 {at(1, -4, 1.6f), at(-5, -4.2f, 1.7f), at(-9.5f, -2.6f, 0.9f)}},
-                1.4f, plain, {at(6, 2, 5)});
-        c.flesh({{at(-18, 1.6f, 1.5f), at(-20.4f, -1.2f, 1.0f), at(-20, -4.6f, 0.04f)}}, 0,
-                thorn); // the horn on its nose
-        c.flesh({{at(-2, -4, 1.6f), at(2, -10, 1.2f), at(7, -18, 0.04f)}}, 0, thorn);
-        c.flesh({{at(3, -3.6f, 1.7f), at(9, -8.6f, 1.25f), at(15, -15, 0.04f)}}, 0, thorn);
-        c.flesh({{at(5, -1, 1.5f), at(12, -4.2f, 1.1f), at(19, -8, 0.04f)}}, 0, thorn);
-        for (const float u : {-6.0f, -10.5f})
-            c.flesh({{at(u, -3.4f - 0.14f * (u + 6), 0.8f), at(u + 2.6f, -6.2f - 0.1f * (u + 6), 0.04f)}}, 0, thorn);
-        fan(c, p, 3, 2, {{-0.55f, 15}, {-0.05f, 16}, {0.45f, 14}, {0.95f, 11}}, 0.85f, skin, thorn); // behind the jaw
-        eye(c, p, -7, -0.6f, 0xf0a030, plain);
-        c.ink({at(-18.4f, 2.4f, 0.05f), at(-17, 3, 0.35f), at(-15.8f, 2.4f, 0.05f)}, plain);
-        c.ink({at(-4, 3.6f, 0.05f), at(0, 4.6f, 0.3f), at(3, 2, 0.05f)}, plain, 0.7f);
+        thorn(b, h.path({{2, -9}, {-3, -19}, {-3, -31}}), 2.3f, green, 0, 13, 1.5f);
+        thorn(b, h.path({{-3, -8}, {-11, -17}, {-14, -29}}), 2.3f, green, 0, 14, 1.5f);
+        b.plate(h.path({{0, -5}, {-9, -12}, {-19, -17}, {-15, -8}, {-20, 0}, {-13, 2}, {-14, 10}, {-5, 9}, {1, 6}}),
+                flame, 0, 15, 1.6f);
+        thorn(b, h.path({{0, -4}, {-9, -11}, {-20, -18}}), 1.7f, green, 0, 16, 1.4f);
+        thorn(b, h.path({{0, 1}, {-10, 0}, {-22, 0}}), 1.7f, green, 0, 17, 1.4f);
+        thorn(b, h.path({{0, 6}, {-7, 9}, {-15, 11}}), 1.5f, green, 0, 18, 1.4f);
+        thorn(b, h.path({{33, -5}, {35.5f, -9.5f}, {33.5f, -14}}), 2.1f, green, 0, 19, 1.4f);
+        thorn(b, h.path({{20, 9}, {19, 13}, {15, 17}}), 1.4f, green, 0, 20, 1.2f);
     };
+    const auto studs = [&](const Body& on, int many, int salt) {
+        for (int i = 0; i < many; ++i) {
+            const float t = 0.2f + 0.62f * (static_cast<float>(i) + 0.5f) / static_cast<float>(many),
+                        off = i % 2 ? 0.35f : -0.15f;
+            const Spot a = on.back(t, off), m = on.back(t + 0.05f, off + 0.35f), e = on.back(t + 0.13f, off + 0.3f);
+            thorn(b, {a, m, e}, 1.35f, green, 0, salt + i, 1.0f);
+        }
+    };
+    const Face look{skin.c, bone, toneOf(0xb08a50), true};
     if (variant == 0) { // its head, a loop and the tail out of the water
-        Creature c(158, 88, scale, parchment, 81);
-        const Limb tail{{141, 52, 3.8f}, {141, 38, 3}, {146, 25, 1.9f}, {152, 12, 0.3f}};
-        thorns(c, tail, 0.3f, 0.95f, 3, 9, thorn, false);
-        c.flesh({{{141, 34, 1.6f}, {136, 26, 1}, {134, 16, 0.04f}}}, 0, thorn);
-        c.flesh({tail}, 0, hide);
-        surface(c, parchment, 141, 44, 3.8f);
-        const Limb loop{{86, 84, 8}, {86, 56, 8}, {94, 32, 7.8f}, {109, 24, 7.2f}, {121, 36, 6.3f}, {124, 62, 5.8f}};
-        thorns(c, loop, 0.2f, 0.84f, 9, 8, thorn, false);
-        c.flesh({loop}, 0, hide);
-        thorns(c, loop, 0.3f, 0.8f, 5, 0.01f, thorn, true);
-        surface(c, parchment, 86, 68, 8);
-        surface(c, parchment, 123, 52, 6);
-        const Limb neck{{27, 41, 6.6f}, {38, 33, 7.8f}, {50, 37, 8.5f}, {58, 52, 8.8f}, {61, 86, 8.8f}};
-        thorns(c, neck, 0.14f, 0.7f, 6, 8.5f, thorn, false);
-        c.flesh({neck}, 0, hide);
-        surface(c, parchment, 59.5f, 66, 8.9f);
-        head(c, {27, 42, 1.05f, 0.62f});
-        return c.finish();
+        const Body tail = bodyOf({{149, 46}, {150, 35}, {154, 24}, {162, 9}}, {3.4f, 2.9f, 2, 0.1f});
+        thorn(b, {{150, 36}, {143, 29}, {140, 17}}, 1.9f, green, 0, 31, 1.6f);
+        thorn(b, {{152, 30}, {158, 26}, {166, 23}}, 1.7f, green, 0, 32, 1.6f);
+        thorn(b, {{150, 39}, {157, 36}, {165, 37}}, 1.7f, green, 0, 33, 1.6f);
+        Skin thin = skin;
+        thin.scales = 0, thin.pen = 1.7f;
+        Body t2 = tail;
+        t2.wet0 = true;
+        b.body(t2, thin, 40);
+        b.ripples({149, 43}, 6, 50);
+        Body loop = bodyOf({{100, 72}, {97, 58}, {99, 44}, {107, 33}, {118, 30}, {127, 36}, {131, 48}},
+                           {8.4f, 8.2f, 8, 7.6f, 7, 6.3f, 5.6f});
+        loop.wet0 = loop.wet1 = true;
+        fins(b, loop, 0.12f, 0.9f, 7, 9.5f, 0.045f, 0.5f, green, 60);
+        b.body(loop, skin, 100);
+        studs(loop, 7, 160);
+        b.ripples({100, 69}, 10.5f, 170), b.ripples({131, 45}, 7.5f, 190);
+        Body neck =
+            bodyOf({{34, 43}, {43, 37}, {54, 39}, {62, 48}, {66, 60}, {67, 72}}, {8.6f, 9, 9.3f, 9.4f, 9.4f, 9.4f});
+        neck.wet1 = true;
+        const Head h{{36, 43}, 0.86f, 0.78f};
+        crown(h, false);
+        fins(b, neck, 0.2f, 0.86f, 5, 10, 0.05f, 0.55f, green, 210);
+        b.body(neck, skin, 250);
+        studs(neck, 5, 310);
+        b.ripples({67, 69}, 12, 320);
+        face(b, h, look, 0, 340);
+        crown(h, true);
+    } else { // reared up
+        Body loop =
+            bodyOf({{84, 96}, {83, 82}, {88, 70}, {97, 71}, {102, 82}, {102, 94}}, {6.8f, 6.8f, 6.4f, 6, 5.5f, 5.2f});
+        loop.wet0 = loop.wet1 = true;
+        fins(b, loop, 0.15f, 0.85f, 4, 8, 0.06f, 0.5f, green, 60);
+        b.body(loop, skin, 100);
+        b.ripples({84, 95}, 9, 170), b.ripples({102, 93}, 7, 190);
+        Body neck = bodyOf({{40, 34}, {51, 30}, {61, 38}, {62, 53}, {55, 69}, {52, 85}, {54, 99}},
+                           {8.4f, 9, 9.8f, 10.4f, 10.8f, 11, 11});
+        neck.wet1 = true;
+        const Head h{{42, 36}, 0.9f, 0.5f};
+        crown(h, false);
+        fins(b, neck, 0.14f, 0.84f, 7, 10, 0.045f, 0.55f, green, 210);
+        b.body(neck, skin, 250);
+        studs(neck, 7, 310);
+        b.ripples({54, 99}, 14, 320);
+        face(b, h, look, 0, 340);
+        crown(h, true);
     }
-    Creature c(104, 110, scale, parchment, 83); // reared up
-    const Limb loop{{74, 106, 6.6f}, {74, 82, 6.6f}, {82, 68, 6.2f}, {91, 78, 5.5f}, {92, 100, 5}};
-    thorns(c, loop, 0.25f, 0.8f, 5, 7, thorn, false);
-    c.flesh({loop}, 0, hide);
-    surface(c, parchment, 74, 90, 6.6f);
-    surface(c, parchment, 92, 86, 5.2f);
-    const Limb neck{{34, 29, 6.4f}, {45, 27, 7.6f}, {54, 36, 8.6f}, {52, 52, 9.4f}, {44, 68, 9.8f}, {45, 110, 10}};
-    thorns(c, neck, 0.12f, 0.72f, 9, 8.5f, thorn, false);
-    c.flesh({neck}, 0, hide);
-    surface(c, parchment, 44, 92, 10);
-    head(c, {34, 30, 1.1f, 0.3f});
-    return c.finish();
+    b.finish(parchment);
+    return d.finish(parchment, color);
 }
 
 Model::Picture finnedSerpent(float scale, bool parchment, std::uint32_t color, int variant) {
-    const std::uint32_t violet = blendColor(color, 0x7f7cc0, 0.8f), pale = blendColor(color, 0xd6ecdc, 0.7f),
-                        navy = 0x1c3f57;
-    const auto body = [&](bool back, float dim = 1) {
-        return Hide{back ? violet : color, true, pale, dim, 1.5f, 0.5f, back ? color : violet, 0.25f, 0.75f, navy};
+    const Tone line = mix(lit(toneOf(color), 0.3f), toneOf(0x14304c), 0.75f), main = toneOf(color),
+               violet = mix(main, toneOf(0x7474b4), 0.85f);
+    Skin skin{inkOf(main, mix(main, toneOf(0xc4e4da), 0.8f), line)};
+    skin.pen = 1.8f, skin.scales = 1.1f, skin.rough = 0.45f, skin.other = violet, skin.turns = 0.9f;
+    skin.belly = mix(main, toneOf(0xcfe0d4), 0.6f), skin.bellyWide = 0.13f;
+    Skin back = skin; // the other way around
+    back.c = inkOf(violet, mix(violet, toneOf(0xd0d4ec), 0.55f), line), back.other = main;
+    const PenColors skinOf = inkOf(mix(main, toneOf(0xa8ccc0), 0.7f), toneOf(0xcfe4da), line);
+    Drawn d(variant ? 150.0f : 176.0f, variant ? 118.0f : 98.0f, scale, 9300 + static_cast<std::uint32_t>(variant));
+    Beast b(d);
+    b.shadows(false);
+    const auto part = [&](const Body& on, const Skin& s, int many, float tall, int salt) {
+        web(b, on, 0.1f, 0.9f, many, tall, 0.25f, skinOf, salt);
+        b.body(on, s, salt + 300);
     };
-    const Hide skin{pale, true, 0, 1, 1, 0, 0, 0, 1, navy},
-        bone{blendColor(pale, color, 0.3f), true, 0, 1.03f, 1, 0, 0, 0, 1, navy},
-        plain{blendColor(color, pale, 0.3f), true, 0, 1, 1.4f, 0.2f, 0, 0, 1, navy};
-    const auto head = [&](Creature& c, const Pose& p) { // long and narrow, like a sea horse's
-        const auto at = [&](float u, float v, float r) { return p.at(u, v, r); };
-        fan(c, p, 3, 2, {{-0.5f, 15}, {-0.05f, 14}, {0.4f, 12}, {0.9f, 9}}, 0.7f, skin, bone);
-        c.flesh({{at(1, -3, 1.5f), at(7, -10, 1.2f), at(12, -20, 0.04f)}}, 0, bone);
-        c.flesh({{at(2, 3, 3), at(-6, 5.6f, 1.8f), at(-13, 6.6f, 1.2f), at(-16, 6.2f, 0.7f)}}, 0, plain, {at(3, 2, 3)});
-        c.flesh({{at(4, 0.5f, 4.8f), at(-2, -0.6f, 4.7f), at(-9, 1, 3), at(-15, 2.8f, 2.1f), at(-19, 4.2f, 1.6f)},
-                 {at(-2, -3.6f, 1.2f), at(-7, -2.4f, 1)}},
-                1.4f, plain, {at(6, 2, 4.4f)});
-        c.flesh({{at(-3.5f, -3.4f, 1.6f), at(0, -10, 1.3f), at(1, -18, 0.9f), at(5, -25, 0.04f)}}, 0, bone);
-        for (const float u : {-9.0f, -12.5f})
-            c.flesh({{at(u, -1.6f - 0.3f * (u + 9), 0.8f), at(u + 2.5f, -4.6f - 0.3f * (u + 9), 0.04f)}}, 0, bone);
-        eye(c, p, -5.5f, -0.4f, 0xf2e6a0, plain);
-        c.ink({at(-18.6f, 5, 0.05f), at(-11, 4.6f, 0.3f), at(-4, 3.9f, 0.25f), at(-1, 2, 0.05f)}, plain, 0.9f);
-        c.ink({at(-18, 3, 0.1f), at(-17, 3.4f, 0.32f)}, plain);
+    const auto head = [&](const Head& h) {
+        thorn(b, h.path({{5, -9}, {-8, -18}, {-15, -34}}), 2.4f, skinOf, 0, 11, 1.5f);
+        face(b, h, {skin.c, skinOf, toneOf(0xc8dcd0)}, 0, 340);
+        b.plate(h.path({{2, -3}, {-8, -6}, {-20, -5}, {-12, -1}, {-17, 4}, {-8, 4}, {-9, 10}, {-1, 8}, {3, 4}}), skinOf,
+                0, 15, 1.3f);
+        b.line(h.path({{2, 0}, {-8, -3}, {-16, -4}}), 0.8f, line);
+        thorn(b, h.path({{2, -8}, {-15, -12}, {-30, -25}}), 3, skinOf, 0, 16, 1.5f);
     };
-    const auto spots = [&](Creature& c, const Limb& b) {
-        const Limb l = smooth(b);
-        for (int i = 0; i < 7; ++i) {
-            const Side s = backOf(l, 0.2f + 0.09f * static_cast<float>(i));
-            const float w = s.r * (0.1f + 0.3f * static_cast<float>(i * 5 % 3) / 2),
-                        r = 0.35f + 0.25f * static_cast<float>(i % 3);
-            c.flesh({{{s.x + s.ox * w, s.y + s.oy * w, r}, {s.x + s.ox * w + 0.4f, s.y + s.oy * w, r}}}, 0,
-                    {pale, true, 0, 1.1f, 0.6f, 0, 0, 0, 1, navy});
-        }
-    };
-    const auto part = [&](Creature& c, const Limb& l, float a, float b, int spines, float tall, bool back) {
-        sail(c, l, a, b, spines, tall, skin, bone);
-        c.flesh({l}, 0, body(back));
-        spots(c, l);
+    const auto fluke = [&](const Head& h) { // the tail's end, a leaf with a hooked edge
+        b.plate(h.path({{0, 2}, {-3, -8}, {3, -20}, {16, -30}, {12, -19}, {16, -12}, {9, -11}, {8, -3}, {3, 3}}),
+                skinOf, 0, 21, 1.6f);
+        b.line(h.path({{1, 0}, {2, -12}, {11, -25}}), 0.9f, line);
+        b.line(h.path({{2, -8}, {7, -11}, {13, -12}}), 0.7f, line);
     };
     if (variant == 0) { // swimming
-        Creature c(156, 92, scale, parchment, 91);
-        const Limb tail{{139, 84, 3.2f}, {139, 66, 2.7f}, {145, 55, 1.9f}, {146, 45, 1}};
-        tailFin(c, tail, 15, 0.42f, skin, bone);
-        c.flesh({tail}, 0, body(true));
-        surface(c, parchment, 139, 74, 3.2f);
-        const Limb third{{107, 88, 5.2f}, {108, 68, 5.2f}, {117, 57, 5}, {126, 67, 4.6f}, {127, 88, 4.2f}};
-        part(c, third, 0.24f, 0.8f, 5, 7, true);
-        surface(c, parchment, 107.5f, 76, 5.3f), surface(c, parchment, 127, 75, 4.5f);
-        const Limb second{{61, 92, 7.4f}, {62, 66, 7.4f}, {75, 48, 7.2f}, {90, 56, 6.6f}, {95, 90, 6}};
-        part(c, second, 0.22f, 0.82f, 6, 9, false);
-        surface(c, parchment, 61.5f, 78, 7.5f), surface(c, parchment, 94, 77, 6.3f);
-        const Limb neck{{27, 29, 5.6f}, {37, 26, 6.6f}, {45, 35, 7.4f}, {43, 50, 8}, {36, 64, 8.2f}, {37, 92, 8.2f}};
-        part(c, neck, 0.16f, 0.78f, 7, 9, false);
-        surface(c, parchment, 36, 79, 8.3f);
-        head(c, {27, 30, 1.05f, 0.55f});
-        return c.finish();
+        Body tail = bodyOf({{160, 90}, {165, 79}, {163, 68}, {157, 60}}, {3.4f, 3, 2.4f, 1.8f});
+        tail.wet0 = true;
+        fluke({{157, 61}, 0.85f, 0.1f});
+        b.body(tail, back, 30);
+        b.ripples({160, 87}, 5, 50);
+        Body third = bodyOf({{120, 90}, {121, 79}, {127, 71}, {136, 70}, {143, 78}, {145, 90}},
+                            {5.6f, 5.6f, 5.4f, 5.1f, 4.7f, 4.4f});
+        third.wet0 = third.wet1 = true;
+        part(third, back, 4, 8, 60);
+        b.ripples({120, 87}, 7, 70), b.ripples({145, 87}, 6, 80);
+        Body second = bodyOf({{60, 90}, {64, 76}, {73, 66}, {85, 62}, {97, 67}, {105, 77}, {108, 90}},
+                             {7.8f, 7.7f, 7.4f, 7.1f, 6.7f, 6.2f, 5.8f});
+        second.wet0 = second.wet1 = true;
+        part(second, skin, 5, 10, 700);
+        b.ripples({60, 87}, 9.5f, 90), b.ripples({108, 87}, 7.5f, 95);
+        Body neck = bodyOf({{36, 31}, {45, 28}, {52, 36}, {50, 49}, {42, 61}, {38, 74}, {41, 89}},
+                           {6.6f, 7, 7.6f, 8, 8.4f, 8.6f, 8.6f});
+        neck.wet1 = true;
+        part(neck, skin, 5, 9, 1400);
+        b.ripples({41, 88}, 11, 100);
+        head({{37, 32}, 0.78f, 0.62f, 0.86f});
+    } else { // coiled, high over the water
+        Body tail = bodyOf({{132, 108}, {136, 97}, {134, 86}, {128, 78}}, {3.8f, 3.4f, 2.6f, 1.9f});
+        tail.wet0 = true;
+        fluke({{128, 79}, 0.9f, 0.1f});
+        b.body(tail, back, 30);
+        b.ripples({132, 107}, 5.5f, 50);
+        Body arch = bodyOf({{62, 96}, {58, 74}, {64, 50}, {80, 36}, {99, 39}, {111, 56}, {115, 78}, {114, 96}},
+                           {7.6f, 7.8f, 7.8f, 7.5f, 7, 6.5f, 6, 5.6f});
+        arch.wet0 = arch.wet1 = true;
+        part(arch, back, 8, 11, 60);
+        b.ripples({114, 95}, 8, 70);
+        Body small =
+            bodyOf({{78, 108}, {78, 94}, {86, 82}, {96, 85}, {101, 96}, {101, 107}}, {6, 6, 5.7f, 5.3f, 5, 4.7f});
+        small.wet0 = small.wet1 = true;
+        part(small, skin, 4, 8, 700);
+        b.ripples({78, 107}, 8, 90), b.ripples({101, 106}, 6.5f, 95);
+        Body neck =
+            bodyOf({{34, 48}, {43, 44}, {52, 52}, {52, 66}, {47, 80}, {48, 104}}, {6.9f, 7.4f, 8, 8.5f, 8.8f, 8.8f});
+        neck.wet1 = true;
+        part(neck, skin, 5, 9, 1400);
+        b.ripples({48, 103}, 11.5f, 100);
+        head({{35, 49}, 0.82f, 0.66f, 0.86f});
     }
-    Creature c(146, 112, scale, parchment, 93); // coiled, its wings of skin spread
-    const Limb tail{{126, 108, 3.6f}, {126, 90, 3.2f}, {131, 80, 2.3f}, {132, 70, 1}};
-    tailFin(c, tail, 13, 0.4f, skin, bone);
-    c.flesh({tail}, 0, body(true));
-    surface(c, parchment, 126, 98, 3.6f);
-    const Limb arch{{52, 78, 7.2f},  {55, 52, 7.6f},  {66, 31, 7.6f}, {86, 22, 7.2f},
-                    {104, 32, 6.5f}, {110, 54, 5.8f}, {109, 84, 5.2f}};
-    part(c, arch, 0.2f, 0.86f, 10, 10, true);
-    surface(c, parchment, 109.5f, 68, 5.6f);
-    const Limb small{{73, 112, 5.6f}, {73, 90, 5.6f}, {82, 77, 5.3f}, {93, 86, 4.9f}, {95, 110, 4.5f}};
-    part(c, small, 0.22f, 0.8f, 5, 8, false);
-    surface(c, parchment, 73, 99, 5.7f), surface(c, parchment, 95, 96, 4.8f);
-    const Pose wing{55, 56, 1, 0};
-    fan(c, wing, 0, 2, {{-1.1f, 24}, {-0.75f, 26}, {-0.4f, 24}, {0.0f, 18}}, 0.9f, skin, bone);
-    const Limb neck{{25, 44, 5.8f}, {34, 44, 7}, {41, 54, 7.8f}, {50, 66, 8}, {54, 92, 8}};
-    sail(c, neck, 0.16f, 0.5f, 3, 8, skin, bone);
-    c.flesh({neck}, 0, body(false));
-    spots(c, neck);
-    surface(c, parchment, 52, 76, 8.4f);
-    head(c, {25, 45, 1.15f, 0.85f});
-    return c.finish();
+    b.finish(parchment);
+    return d.finish(parchment, color);
 }
 
 Model::Picture greatSerpent(float scale, bool parchment, std::uint32_t color, int variant) {
-    const std::uint32_t pale = blendColor(color, 0xe8c4a4, 0.65f);
-    const Hide hide{color, true, pale, 1, 1.4f, 1}, plain{color, true, 0, 1, 1.3f, 0.6f}, skin{pale, true, 0, 1, 1, 0},
-        bone{blendColor(color, 0xe2c0a0, 0.55f), true, 0, 1, 1, 0}, antler{0xd8bd9c, false, 0, 1, 1.1f, 0.3f};
+    const Tone main = toneOf(color), line = mix(lit(main, 0.3f), toneOf(0x1c1012), 0.6f);
+    Skin skin{inkOf(main, mix(main, toneOf(0xe2b4a4), 0.55f), line)};
+    skin.pen = 1.05f, skin.scales = 2.2f;
+    const PenColors skinOf = inkOf(mix(main, toneOf(0xbc9884), 0.7f), toneOf(0xd4b4a0), line),
+                    antler = inkOf(toneOf(0xa98e78), toneOf(0xdcc8ae), line);
     if (variant == 1) { // its tail, to stand further off
-        Creature c(124, 118, scale, parchment, 97);
-        const Limb tail{{32, 92, 7}, {31, 70, 6.8f}, {33, 50, 5.6f}, {42, 33, 4}, {58, 25, 2.5f}, {76, 12, 0.3f}};
-        // The fin hangs from the end of it.
-        const Limb a{{41, 34, 0.8f}, {36, 27, 0.6f}, {30, 20, 0.04f}},
-            b{{45, 31, 0.8f}, {47, 22, 0.6f}, {46, 12, 0.04f}}, d{{52, 27, 0.7f}, {58, 20, 0.5f}, {60, 10, 0.04f}};
-        const Limb e{{46, 31, 0.8f}, {53, 40, 0.6f}, {56, 51, 0.04f}},
-            f{{53, 27, 0.8f}, {64, 33, 0.6f}, {71, 43, 0.04f}}, g{{62, 23, 0.6f}, {74, 24, 0.5f}, {82, 30, 0.04f}},
-            tip{{68, 18, 0.5f}, {78, 15, 0.4f}, {86, 10, 0.04f}};
-        for (const auto& [p, q] :
-             {std::pair{a, b}, std::pair{b, d}, std::pair{e, f}, std::pair{f, g}, std::pair{g, tip}})
-            c.web(p, q, 0.35f, skin);
-        for (const Limb& l : {a, b, d, e, f, g, tip}) c.flesh({l}, 0, bone);
-        thorns(c, tail, 0.2f, 0.5f, 3, 8, bone, false);
-        c.flesh({tail}, 0, hide);
-        surface(c, parchment, 31.5f, 76, 7);
-        Model::Picture p = c.finish();
-        shadowBelow(p, 80 * scale, 0.55f, parchment);
-        return p;
+        Drawn d(136, 128, scale, 9501);
+        Beast b(d);
+        const float low = 88;
+        // The fin: skin between spines above and below the tail's end.
+        b.plate({{38, 40},
+                 {42, 24},
+                 {47, 27},
+                 {54, 14},
+                 {58, 22},
+                 {68, 13},
+                 {72, 18},
+                 {86, 5},
+                 {80, 20},
+                 {60, 30},
+                 {46, 38}},
+                skinOf, low, 11, 1.1f);
+        b.plate({{46, 37}, {49, 50}, {56, 44}, {64, 55}, {67, 42}, {76, 47}, {76, 33}, {86, 31}, {83, 18}, {60, 28}},
+                skinOf, low, 12, 1.1f);
+        for (const Path& p :
+             {Path{{44, 36}, {54, 15}}, Path{{54, 30}, {67, 14}}, Path{{50, 34}, {63, 53}}, Path{{58, 29}, {75, 46}},
+              Path{{66, 25}, {84, 31}}, Path{{42, 38}, {42, 26}}, Path{{47, 36}, {50, 48}}})
+            b.line(p, 0.8f, line, 0.9f, 0.2f);
+        Body tail = bodyOf({{26, 88}, {27, 74}, {31, 58}, {38, 44}, {50, 33}, {66, 26}, {88, 3}},
+                           {7.2f, 6.8f, 6, 5, 3.9f, 2.6f, 0.1f});
+        tail.low0 = tail.low1 = low, tail.wet0 = true;
+        fins(b, tail, 0.06f, 0.42f, 4, 7, 0.045f, 0.3f, skinOf, 30);
+        b.body(tail, skin, 60);
+        b.ripples({26, 87}, 9.5f, 90);
+        b.finish(parchment);
+        return d.finish(parchment, color);
     }
-    Creature c(190, 128, scale, parchment, 95);
-    const Limb body{{38, 58, 8.4f},   {49, 53, 9.4f},   {60, 62, 10.4f},  {71, 77, 11.4f}, {88, 77, 12},
-                    {100, 60, 12.2f}, {114, 42, 12.2f}, {133, 38, 11.4f}, {146, 51, 10},   {150, 78, 9}};
-    sail(c, body, 0.05f, 0.24f, 3, 8, skin, bone);
-    for (const float t : {0.3f, 0.44f, 0.53f, 0.62f, 0.7f, 0.78f, 0.86f}) { // single fins, each a triangle of skin
-        const Limb l = smooth(body);
-        const Side s = backOf(l, t), e = backOf(l, t + 0.045f);
-        const float up = 11;
-        const Dab top{s.x + s.ox * (s.r + up) + s.tx * up * 0.35f, s.y + s.oy * (s.r + up) + s.ty * up * 0.35f, 0.04f};
-        c.web({{s.x + s.ox * s.r * 0.8f, s.y + s.oy * s.r * 0.8f, 0.5f},
-               {(s.x + s.ox * s.r + top.x) / 2, (s.y + s.oy * s.r + top.y) / 2, 0.4f},
-               top},
-              {{e.x + e.ox * e.r * 0.8f, e.y + e.oy * e.r * 0.8f, 0.5f},
-               {(e.x + e.ox * e.r + top.x) / 2 - 0.5f, (e.y + e.oy * e.r + top.y) / 2, 0.4f},
-               top},
-              0, skin);
-        c.flesh({{{s.x + s.ox * s.r * 0.8f, s.y + s.oy * s.r * 0.8f, 1},
-                  {(s.x + s.ox * s.r + top.x) / 2, (s.y + s.oy * s.r + top.y) / 2, 0.7f},
-                  top}},
-                0, bone);
-    }
-    c.flesh({body}, 0, hide);
-    surface(c, parchment, 79, 85, 13.5f);
-    surface(c, parchment, 149, 64, 9.6f);
-    // The head: heavy and scaly, its mouth shut, with antlers.
-    const Pose p{37, 59, 1.15f, 0.72f};
-    const auto at = [&](float u, float v, float r) { return p.at(u, v, r); };
-    const auto horn = [&](float x, float y, float k, const Hide& h) {
-        const auto s = [&](float u, float v, float r) { return Dab{x + u * k, y + v * k, r * k}; };
-        c.flesh(
-            {{s(0, 0, 2.5f), s(-2, -9, 2.2f), s(0.5f, -18, 1.9f), s(8, -24, 1.5f), s(13, -32, 1), s(14, -40, 0.04f)},
-             {s(0.5f, -17, 1.5f), s(-4, -23, 1.1f), s(-5, -31, 0.04f)},
-             {s(8.5f, -24, 1.2f), s(16, -25, 0.9f), s(21, -29, 0.04f)}},
-            0.8f, h);
+    Drawn d(214, 150, scale * 0.92f, 9500); // no stamp is over 200 units wide
+    Beast b(d);
+    const float low = 97;
+    const auto horn = [&](const Path& stem, const Path& branch, int salt) {
+        for (const auto& [way, r] : {std::pair{branch, std::vector<float>{1.9f, 1.4f, 0.1f}},
+                                     std::pair{stem, std::vector<float>{3.1f, 2.7f, 2.4f, 2, 1.5f, 0.15f}}}) {
+            Body h = bodyOf(way, r);
+            h.low0 = h.low1 = low;
+            Skin s{antler};
+            s.pen = 1.2f, s.scales = 0;
+            b.body(h, s, salt);
+            for (int i = 1; i < 12; ++i) { // rings
+                const float t = 0.06f * static_cast<float>(i) + 0.01f * static_cast<float>(i % 3);
+                b.line({h.back(t, 0.9f), h.back(t + 0.018f, 0.1f), h.back(t + 0.004f, -0.8f)}, 0.55f, line, 0.3f, 0.2f);
+            }
+            salt += 40;
+        }
     };
-    horn(30.5f, 56, 0.95f, {0xd8bd9c, false, 0, 0.88f, 1.1f, 0.3f});
-    fan(c, p, 5, 3, {{-0.75f, 15}, {-0.3f, 15}, {0.15f, 13}, {0.6f, 10}}, 0.9f, skin, bone);
-    c.flesh({{at(2, 5, 4), at(-7, 8, 2.8f), at(-14, 8.6f, 2), at(-18.5f, 7.6f, 1.2f)}}, 0, plain, {at(4, 3, 4.4f)});
-    c.flesh({{at(5, 0.6f, 6.4f), at(-2, -0.6f, 6.2f), at(-10, 0.8f, 4.4f), at(-17, 2.4f, 3.3f), at(-21.5f, 3.6f, 2.6f)},
-             {at(2, -5, 1.8f), at(-5, -4.8f, 2), at(-10.5f, -3, 1.1f)},
-             {at(-20, 1.2f, 1.3f), at(-22, 1.8f, 1.1f)}},
-            1.6f, plain, {at(8, 2, 5.8f)});
-    horn(39, 52.5f, 1.02f, antler);
-    for (const float u : {-9.0f, -13.0f, -17.0f})
-        c.flesh({{at(u, -2.6f - 0.28f * (u + 9), 1.1f), at(u + 2.8f, -5.6f - 0.25f * (u + 9), 0.04f)}}, 0, bone);
-    for (const float u : {-4.0f, -9.0f})
-        c.flesh({{at(u, 9.2f, 1.2f), at(u + 3.5f, 14, 0.04f)}}, 0, bone); // a beard of spikes
-    eye(c, p, -7.5f, -0.6f, 0xf0c050, plain);
-    c.ink({at(-22.5f, 6, 0.05f), at(-14, 6, 0.4f), at(-6, 5.6f, 0.35f), at(-1, 3, 0.05f)}, plain, 0.95f);
-    c.ink({at(-22, 2.6f, 0.1f), at(-20.6f, 3.2f, 0.45f), at(-19.6f, 2.6f, 0.1f)}, plain);
-    for (const float u : {-12.0f, -15.5f})
-        c.ink({at(u, -0.6f, 0.05f), at(u + 1.2f, 1.6f, 0.25f), at(u + 1, 4, 0.05f)}, plain, 0.6f);
-    Model::Picture out = c.finish();
-    shadowBelow(out, 90 * scale, 0.35f, parchment);
-    return out;
+    horn({{27, 54}, {24, 42}, {27, 31}, {37, 25}, {42, 14}, {47, 3}}, {{36, 26}, {43, 24}, {50, 24}}, 10);
+    Body body = bodyOf({{34, 62},
+                        {46, 61},
+                        {58, 69},
+                        {70, 79},
+                        {84, 82},
+                        {98, 75},
+                        {109, 59},
+                        {121, 42},
+                        {137, 31},
+                        {154, 29},
+                        {170, 35},
+                        {180, 46},
+                        {183, 58}},
+                       {11.5f, 11.5f, 11.6f, 11.8f, 12.3f, 12.6f, 12.6f, 12.3f, 11.6f, 10.8f, 9.8f, 9, 8.6f});
+    body.low0 = 101, body.touches = 0.36f, body.lowTouch = 93, body.low1 = 56, body.wet1 = true;
+    fins(b, body, 0.05f, 0.33f, 6, 9, 0.022f, 0.35f, skinOf, 100);
+    fins(b, body, 0.36f, 0.93f, 9, 15, 0.022f, 0.3f, skinOf, 150);
+    b.body(body, skin, 300);
+    b.ripples({84, 92}, 17, 600), b.ripples({182.5f, 54}, 10.5f, 640);
+    const Head h{{36, 62}, 1.0f, 0.93f};
+    b.plate(h.path({{2, -9}, {-7, -17}, {-10, -10}, {-20, -13}, {-17, -4}, {-25, 1}, {-14, 5}, {-15, 13}, {-3, 11}}),
+            skinOf, low, 31, 1.2f);
+    b.line(h.path({{0, -6}, {-9, -9}, {-18, -12}}), 0.8f, line),
+        b.line(h.path({{0, 0}, {-12, 0}, {-22, 1}}), 0.8f, line);
+    for (const std::vector<Spot>& q :
+         {std::vector<Spot>{{8, 13}, {3, 20}, {0, 12}}, std::vector<Spot>{{16, 10}, {13, 16}, {10, 12}}})
+        b.plate(h.path(q), skinOf, low, 35, 1.0f);
+    face(b, h, {skin.c, skinOf, toneOf(0xa8805c), false, 1.05f}, low, 340);
+    horn({{41, 55}, {49, 47}, {52, 36}, {61, 30}, {71, 27}, {81, 11}}, {{60, 31}, {61, 23}, {65, 14}}, 800);
+    b.finish(parchment);
+    return d.finish(parchment, color);
 }
 
 } // namespace dnd::stamps

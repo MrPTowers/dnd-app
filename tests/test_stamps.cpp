@@ -80,3 +80,30 @@ TEST(a_border_leaves_the_map_free_and_can_be_drawn_in_parts) {
         CHECK(same);
     }
 }
+
+TEST(drawn_towns_take_the_weather_and_light_up) { // #548
+    using Light = Model::Finish::Light;
+    const auto bright = [](const Model::Picture& p) {
+        for (std::size_t i = 0; i + 3 < p.rgba.size(); i += 4)
+            if (p.rgba[i] > 90 && p.rgba[i + 3] > 0) return true;
+        return false;
+    };
+    int towns = 0;
+    for (const Stamp& s : places()) {
+        if (!s.dressed) continue;
+        ++towns;
+        const auto draw = [&](const Dress& dress) { return s.draw(1, false, s.color, 0, false, 0, dress); };
+        Dress snow, rain, shining, dark;
+        snow.weather = dnd::Weather::Winter;
+        rain.weather = dnd::Weather::Rain;
+        shining.light = dark.light = Light::Shining;
+        shining.windows = 1, dark.windows = 0;
+        const Model::Picture usual = draw({});
+        CHECK(draw(snow).rgba != usual.rgba);
+        CHECK(draw(rain).rgba != usual.rgba);
+        const bool home = s.id != "opencrater" && s.id != "jungleruins" && s.id != "lostcity" && s.id != "brokenkeep";
+        CHECK(bright(draw(shining)) == home);
+        CHECK(!bright(draw(dark)));
+    }
+    CHECK(towns == 16);
+}

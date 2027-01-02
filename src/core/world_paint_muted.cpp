@@ -51,7 +51,7 @@ Rgb combed(const Spot& s, const Muted& m, std::uint32_t salt) {
     return lit(muted(s, m, salt), 1 + wave * 0.07f);
 }
 Rgb paleSandGround(const Spot& s) { return combed(s, {0xb99a6c, 0xd0b182, 0xa98a5e, 0.4f, 0.08f}, 731); }
-Rgb copperGround(const Spot& s) { return combed(s, {0xa5642f, 0xc08347, 0x96552b, 0.45f, 0.1f}, 741); }
+Rgb copperGround(const Spot& s) { return combed(s, {0xb07232, 0xcc9248, 0x9e642e, 0.45f, 0.1f}, 741); }
 Rgb ochreGround(const Spot& s) {
     return lit(muted(s, {0x73582f, 0x957643, 0x5f4a2c, 0.5f, 0.15f}, 751),
                1 - 0.1f * strokes(s.seed + 758, s.x, s.y, 17));

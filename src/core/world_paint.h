@@ -145,6 +145,8 @@ std::optional<std::pair<double, double>> seaNear(const WorldPaint& map, double x
 
 // What shows at a place.
 Ground groundAt(const WorldPaint& map, double x, double y);
+// The color the painted land has around there, 0 on the sea (#548).
+std::uint32_t landColor(const WorldPaint& map, double x, double y);
 // A small picture of a terrain by itself, for a list of them. RGBA.
 std::vector<std::uint8_t> groundSample(Ground ground, PaintLook look, int width, int height, bool above = false);
 

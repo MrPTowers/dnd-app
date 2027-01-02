@@ -72,15 +72,16 @@ const std::vector<StampGroup>& stampGroups() {
             return out;
         };
         return std::vector<StampGroup>{
-            {"Mountains and hills", named({"rangepeak", "foothills", "smallhill", "smallrock", "mountain", "peak",
-                                           "volcano", "hill", "rocks", "crater", "tawnypeak", "crags", "cavemouth"})},
+            {"Mountains and hills",
+             named({"rangepeak", "foothills", "smallhill", "smallrock", "mountain", "peak", "volcano", "hill", "rocks",
+                    "crater", "tawnypeak", "crags", "mounds", "cavemouth"})},
             {"Canyon and desert", named({"canyonrocks", "spires", "rockarch", "dunes", "cacti"})},
-            {"Cliffs and falls", named({"cliff", "falls", "cascade"})},
-            {"Trees",
-             named({"roundtree", "firtree", "palm", "baretree", "treetops", "greattree", "grove", "ancienttree",
-                    "billowtrees", "leafytrees", "autumntrees", "darkpines", "mosstrees", "flattrees"})},
+            {"Cliffs and falls", named({"cliff", "rockwall", "rocklip", "cliffedge", "falls", "cascade"})},
+            {"Trees", named({"roundtree", "firtree", "palm", "baretree", "treetops", "greattree", "grove",
+                             "ancienttree", "billowtrees", "leafytrees", "autumntrees", "darkpines", "mosstrees",
+                             "ovaltrees", "flattrees", "reeds"})},
             {"Houses, walls and piers",
-             named({"piecehouse", "piecetower", "piecewall", "piecegate", "bridge", "pier"})},
+             named({"piecehouse", "piecetower", "piecewall", "piecegate", "bridge", "pier", "dock"})},
             {"Places", whole(stamps::places())},
             {"Sea", whole(stamps::seaThings())},
             {"Creatures",
@@ -160,8 +161,9 @@ StampHome stampHome(const std::string& id) {
                    "searocks", "iceberg", "palewhirlpool"}))
         return StampHome::Sea;
     if (id.rfind(kOwnStamp, 0) == 0 || (id.size() > 4 && id.rfind("city", 0) == 0) ||
-        oneOf(id, {"lighthouse", "bridge", "pier", "port", "falls", "cliff", "compass", "banner", "scroll", "scalebar",
-                   "smallrock", "rocks", "crags", "cascade", "flyingdragon", "fogbank"}))
+        oneOf(id, {"lighthouse", "bridge",  "pier",      "dock",    "port",         "falls",  "cliff",
+                   "rockwall",   "rocklip", "cliffedge", "compass", "banner",       "scroll", "scalebar",
+                   "smallrock",  "rocks",   "crags",     "cascade", "flyingdragon", "fogbank"}))
         return StampHome::Anywhere;
     return StampHome::Land;
 }

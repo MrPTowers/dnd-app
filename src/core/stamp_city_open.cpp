@@ -443,15 +443,15 @@ void cityTree(Model& m, std::uint32_t color, int variant) {
 const std::vector<Stamp>& cityOpen() {
     static const Model::Finish kSimple{false, 0, 0.7f, 1, 0, 0.75f, 20};
     static const std::vector<Stamp> all = {
-        {"cityfountain", "Fountain", 2, 0xb5a792, cityFountain, kSimple, nullptr},
-        {"citystatue", "Statue", 3, 0xc9c0ae, cityStatue, kSimple, nullptr},
-        {"citywell", "Well", 2, 0x8c5a34, cityWell, kSimple, nullptr},
-        {"citygarden", "Garden", 3, 0xb8483a, cityGarden, kSimple, nullptr},
-        {"cityfield", "Farm plot", 3, 0xc9a24a, cityField, kSimple, nullptr},
-        {"cityarena", "Arena", 1, 0xb5a28a, cityArena, kSimple, nullptr},
-        {"citypit", "Fighting ring", 1, 0x9a7650, cityPit, kSimple, nullptr},
-        {"citywagon", "Wagon", 3, 0xd8c8a0, cityWagon, kSimple, nullptr},
-        {"citytree", "Street tree", 3, 0x5a7a30, cityTree, kSimple, nullptr},
+        {"cityfountain", "Fountain", 2, 0x988e7f, cityFountain, kSimple, nullptr},
+        {"citystatue", "Statue", 3, 0xa9a296, cityStatue, kSimple, nullptr},
+        {"citywell", "Well", 2, 0x765238, cityWell, kSimple, nullptr},
+        {"citygarden", "Garden", 3, 0x9b4c42, cityGarden, kSimple, nullptr},
+        {"cityfield", "Farm plot", 3, 0xa98d4f, cityField, kSimple, nullptr},
+        {"cityarena", "Arena", 1, 0x988b7a, cityArena, kSimple, nullptr},
+        {"citypit", "Fighting ring", 1, 0x81684d, cityPit, kSimple, nullptr},
+        {"citywagon", "Wagon", 3, 0xb5aa8e, cityWagon, kSimple, nullptr},
+        {"citytree", "Street tree", 3, 0x506632, cityTree, kSimple, nullptr},
     };
     return all;
 }

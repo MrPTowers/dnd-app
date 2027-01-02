@@ -459,10 +459,10 @@ Sheet mapBorder(float wide, float tall, std::uint32_t color, int style) {
 
 const std::vector<Stamp>& decoration() {
     static const std::vector<Stamp> all = {
-        {"compass", "Compass rose", 2, 0x9c3a2b, nullptr, {}, compass},
-        {"banner", "Title banner", 3, 0xa63a2c, nullptr, {}, banner},
-        {"scroll", "Scroll", 3, 0xe6d2a2, nullptr, {}, scroll},
-        {"scalebar", "Scale bar", 2, 0x4a3426, nullptr, {}, sampleBar},
+        {"compass", "Compass rose", 2, 0x833e33, nullptr, {}, compass},
+        {"banner", "Title banner", 3, 0x8b3f35, nullptr, {}, banner},
+        {"scroll", "Scroll", 3, 0xc1b391, nullptr, {}, scroll},
+        {"scalebar", "Scale bar", 2, 0x3e2f25, nullptr, {}, sampleBar},
     };
     return all;
 }

@@ -149,10 +149,15 @@ void drawChosen(State& s) {
             l.outlineWide = static_cast<int>(std::lround(wide));
         }
     });
-    if (l.outlineWide > 0)
+    if (l.outlineWide > 0) {
+        static const char* const kEdges[] = {"Soft glow", "Hard outline"};
+        int edge = l.glow ? 0 : 1;
+        if (ui::SegmentedControl("##edge", kEdges, 2, &edge, ImGui::GetContentRegionAvail().x))
+            change([&] { l.glow = edge == 0; });
         if (const std::uint32_t own = dnd::labelOutline(usual, look);
             colorChoice(s, "##outlinecolor", outline, own, "Outline color"))
             change([&] { l.outline = outline == own ? std::nullopt : std::optional(outline); });
+    }
 
     ui::SectionLabel("Its note");
     std::string note = l.note;

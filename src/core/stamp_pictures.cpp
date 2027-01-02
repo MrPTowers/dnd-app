@@ -6,6 +6,7 @@
 #include "core/world_map_file.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <utility>
 
@@ -64,6 +65,7 @@ StampPicture drawUsual(const StampKey& key, const std::string& folder) {
     dress.windows = static_cast<float>(key.windows) / 100;
     dress.lantern = key.lantern;
     dress.bare = key.bare;
+    dress.ground = key.ground;
     stamps::Model::Picture p =
         key.parts > 0 ? stamps::scaleBar(key.length, key.parts, key.color, key.variant).draw(scale, key.ink)
                       : s->draw(scale, key.ink, key.color, std::clamp(key.variant, 0, s->variants - 1), key.above,
@@ -124,7 +126,7 @@ StampPicture drawStamp(const StampKey& key, const std::string& folder) {
     if (key.cast > 0) return drawCast(key, folder);
     StampPicture p = drawUsual(key, folder);
     const auto* kind = findStamp(key.id);
-    if (key.light > 0 && !(kind && kind->build)) // a flat one doesn't shine, but hides what does
+    if (key.light > 0 && !(kind && (kind->build || kind->dressed))) // a flat one doesn't shine, but hides what does
         for (auto& level : p.level)
             for (std::size_t i = 0; i + 3 < level.size(); i += 4) level[i] = level[i + 1] = level[i + 2] = 0;
     return p;
@@ -157,12 +159,32 @@ std::string StampKey::text() const {
     for (const long long v :
          {static_cast<long long>(weather), static_cast<long long>(night), static_cast<long long>(light),
           static_cast<long long>(light > 0 ? windows : 0), static_cast<long long>(lantern),
-          static_cast<long long>(bare), static_cast<long long>(cast)})
+          static_cast<long long>(bare), static_cast<long long>(cast), static_cast<long long>(ground)})
         t.append("|").append(std::to_string(v));
     return t;
 }
 
-StampKey stampKey(const MapStamp& s, PaintLook look, bool above, const MapScale& scale, double pixels) {
+namespace {
+// The land under a stamp's lower half, in coarse steps so that stamps close together share a picture.
+std::uint32_t landUnder(const MapStamp& s, const WorldPaint& land) {
+    std::array<std::uint32_t, 3> sum{};
+    std::uint32_t n = 0;
+    for (const auto& [u, v] : {std::pair{0.2, 0.9}, {0.5, 0.9}, {0.8, 0.9}, {0.35, 0.65}, {0.65, 0.65}}) {
+        const auto [x, y] = toMap(s, u * s.wide, v * s.tall);
+        const std::uint32_t c = landColor(land, x, y);
+        if (c == 0) continue;
+        sum[0] += c >> 16 & 255, sum[1] += c >> 8 & 255, sum[2] += c & 255;
+        ++n;
+    }
+    if (n == 0) return 0;
+    std::uint32_t out = 0;
+    for (const std::uint32_t q : sum) out = out << 8 | std::min(255u, (q / n + 6) / 12 * 12);
+    return std::max(out, 1u);
+}
+} // namespace
+
+StampKey stampKey(const MapStamp& s, PaintLook look, bool above, const MapScale& scale, double pixels,
+                  const WorldPaint* land) {
     StampKey k;
     k.id = s.id;
     k.ink = look == PaintLook::Ink;
@@ -187,6 +209,7 @@ StampKey stampKey(const MapStamp& s, PaintLook look, bool above, const MapScale&
         k.above = above;
         k.bare = s.shadow != MapStamp::Shadow::Usual;
     }
+    if (const auto* kind = findStamp(s.id); kind && kind->onGround && land && !k.ink) k.ground = landUnder(s, *land);
     if (s.building()) k.turn = turnStep(s.turn);
     k.lantern = s.lantern;
     if (s.id == "scalebar") { // as long as round numbers make it
@@ -503,7 +526,7 @@ void drawOverPaint(std::vector<std::uint8_t>& rgba, int width, int height, doubl
             letters(over, listLetters(all[i], all, map.look));
         }
     const auto keyOf = [&](const Laid& l, int light) {
-        StampKey key = stampKey(l.at, map.look, map.above, scale, l.at.size * k);
+        StampKey key = stampKey(l.at, map.look, map.above, scale, l.at.size * k, &map);
         if (key.id.rfind(kLetter, 0) == 0) return key;
         key.weather = dress.weather;
         key.light = light;
@@ -541,7 +564,7 @@ void drawOverPaint(std::vector<std::uint8_t>& rgba, int width, int height, doubl
         weatherOver(rgba, shining, falling, width, height, unit, dress.weather, dress.night, map.look == PaintLook::Ink,
                     map.above);
     }
-    const auto usual = [&](const Laid& l) { return stampKey(l.at, map.look, map.above, scale, l.at.size * k); };
+    const auto usual = [&](const Laid& l) { return stampKey(l.at, map.look, map.above, scale, l.at.size * k, &map); };
     for (const Laid& l : over) pictures.ready(usual(l));
     for (const Laid& l : over) {
         shadow(rgba, l.at);

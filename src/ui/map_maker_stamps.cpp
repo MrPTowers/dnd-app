@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <unordered_map>
 #include <utility>
 
 namespace MyApp::mm {
@@ -26,7 +27,24 @@ bool isChosen(const Editor& e, std::size_t i) {
 
 // Its picture at the wanted size, or meanwhile at whatever size there is.
 const StampTexture* bestTexture(State& s, dnd::StampKey key) {
-    if (const StampTexture* t = stampTexture(s, key, true)) return t;
+    // While the land under it is being painted, one that shows its ground stays as it was until the new picture is
+    // there.
+    static std::unordered_map<std::string, std::string> before;
+    std::string* last = nullptr;
+    if (key.ground != 0) {
+        dnd::StampKey any = key;
+        any.ground = 0;
+        last = &before[any.text()];
+    }
+    if (const StampTexture* t = stampTexture(s, key, true)) {
+        if (last) *last = key.text();
+        return t;
+    }
+    if (last && !last->empty())
+        if (const auto it = s.stampTextures.find(*last); it != s.stampTextures.end()) {
+            it->second.used = ImGui::GetFrameCount();
+            return &it->second;
+        }
     const int wanted = key.scale;
     for (const int scale : {4, 2, 1, 8, 16}) {
         if (scale == wanted) continue;
@@ -52,7 +70,8 @@ void drawOne(State& s, const View& v, dnd::MapStamp m, ImU32 tint = IM_COL32_WHI
                                                      ImVec2(0, 0), ImVec2(1, 0), ImVec2(1, 1), ImVec2(0, 1),
                                                      IM_COL32(255, 255, 255, alpha));
         }
-    const StampTexture* t = bestTexture(s, dnd::stampKey(m, map.paint.look, map.paint.above, map.scale, pixels));
+    const StampTexture* t =
+        bestTexture(s, dnd::stampKey(m, map.paint.look, map.paint.above, map.scale, pixels, &map.paint));
     if (!t || !t->texture.valid()) return;
     dnd::fitPicture(m, t->wide, t->tall, t->corner);
     const auto corner = [&](double x, double y) {
