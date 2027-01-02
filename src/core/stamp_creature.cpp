@@ -297,7 +297,7 @@ void Creature::sink(const Dab& at) {
 }
 
 void Creature::web(const Limb& a, const Limb& b, float cut, const Hide& hide) {
-    constexpr int kAlong = 30, kAcross = 24;
+    static constexpr int kAlong = 30, kAcross = 24;
     const auto point = [](const Limb& l, float t) {
         const float q = std::clamp(t, 0.0f, 1.0f) * static_cast<float>(l.size() - 1);
         const std::size_t i = std::min(static_cast<std::size_t>(q), l.size() - 2);
