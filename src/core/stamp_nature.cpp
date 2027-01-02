@@ -3,6 +3,7 @@
 #include "core/stamp_nature.h"
 
 #include "core/stamp_parts.h"
+#include "core/stamp_ranges.h"
 #include "core/stamps.h"
 #include "core/world_paint_piece.h"
 
@@ -193,6 +194,14 @@ const std::vector<Stamp>& nature() {
         {"grove", "Trees", 3, 0x52692e, grove, {false, 1, 0.8f, 1, 0}, nullptr},
         {"rocks", "Rocks", 3, 0x8f877a, rocks, {false, 2, 0.8f, 1, 0}, nullptr},
         {"crater", "Crater", 2, 0x94806a, crater, {false, 4, 0.5f, 1, 0}, nullptr},
+        // Pen drawings (#552).
+        {"tawnypeak", "Tawny mountain", 4, 0xb5793c, nullptr, {}, tawnyMountain},
+        {"crags", "Crags", 3, 0x8f8c90, nullptr, {}, cragPeaks},
+        {"cavemouth", "Cave mouth", 2, 0x857a72, nullptr, {}, caveMouth},
+        {"canyonrocks", "Canyon rocks", 3, 0xb8743f, nullptr, {}, canyonRocks},
+        {"spires", "Rock spires", 3, 0xbc7046, nullptr, {}, spires},
+        {"rockarch", "Rock arch", 3, 0xb77a4c, nullptr, {}, rockArch},
+        {"dunes", "Dunes", 3, 0xcbb083, nullptr, {}, dunes},
     };
     return all;
 }

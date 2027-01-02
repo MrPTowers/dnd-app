@@ -72,7 +72,8 @@ const std::vector<StampGroup>& stampGroups() {
         };
         return std::vector<StampGroup>{
             {"Mountains and hills", named({"rangepeak", "foothills", "smallhill", "smallrock", "mountain", "peak",
-                                           "volcano", "hill", "rocks", "crater"})},
+                                           "volcano", "hill", "rocks", "crater", "tawnypeak", "crags", "cavemouth"})},
+            {"Canyon and desert", named({"canyonrocks", "spires", "rockarch", "dunes"})},
             {"Cliffs and falls", named({"cliff", "falls"})},
             {"Trees", named({"roundtree", "firtree", "palm", "baretree", "treetops", "greattree", "grove"})},
             {"Houses, walls and piers",
@@ -352,9 +353,9 @@ void stampTravelTerrain(TerrainGrid& grid, const std::vector<MapStamp>& all) {
     for (const std::size_t i : stampOrder(all)) {
         const MapStamp& s = all[i];
         Terrain ground;
-        if (oneOf(s.id, {"rangepeak", "mountain", "peak", "volcano", "crater"}))
+        if (oneOf(s.id, {"rangepeak", "mountain", "peak", "volcano", "crater", "tawnypeak", "crags"}))
             ground = Terrain::Mountains;
-        else if (oneOf(s.id, {"foothills", "hill", "smallhill"}))
+        else if (oneOf(s.id, {"foothills", "hill", "smallhill", "canyonrocks"}))
             ground = Terrain::Hills;
         else if (oneOf(s.id, {"roundtree", "firtree", "palm", "treetops", "greattree", "grove"}))
             ground = Terrain::Forest;

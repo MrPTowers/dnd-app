@@ -4,6 +4,11 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 2.0.0-rc.3 - unreleased
 
+- **Stamps: mountains and rocks (#552).** Seven new ones with 21 drawings, in the style of a colored pen drawing: pale faces with fine specks, lines in the rock's own color, and a foot that fades into the ground.
+  - Tawny mountain, Crags and Cave mouth are with the mountains. Canyon rocks, Rock spires, Rock arch and Dunes are in a new group, Canyon and desert.
+  - Each has several drawings, a color you can change, and its own look in ink on parchment.
+  - For travel, the two mountains count as mountains and canyon rocks as hills.
+  - The stamps you had are unchanged.
 - **Muted terrains (#551).** Eight quiet grounds with nothing standing on them, so your stamps stand out. They're also good for laying thinly over each other.
   - Olive grass, dark moss, jungle floor, pale sand, copper sand, dry ochre and black rock are a group of their own in the catalog, called Muted ground. Gray-teal sea is with the other seas.
   - They work in both looks. In ink on parchment they're a soft tint with dashes, dots or cracks.

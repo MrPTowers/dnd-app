@@ -76,7 +76,7 @@ Rgb graySeaGround(const Spot& s) {
 template <int kSalt, int kShare> // of a hundred spots
 float dots(std::uint32_t seed, float x, float y) {
     const Cells at = cells(seed + kSalt, x / 8, y / 8);
-    return unitOf(at.id) * 100 < static_cast<float>(kShare) && at.edge > 0.5f ? 0.4f : 0;
+    return unitOf(at.id) * 100 < static_cast<float>(kShare) && at.edge > 0.5f ? 0.22f : 0;
 }
 template <int kSalt, int kShare>
 float dashes(std::uint32_t seed, float x, float y) {
