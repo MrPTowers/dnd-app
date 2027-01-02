@@ -87,7 +87,8 @@ A town's city map opens from the town's marker: set *Its town* in the city map's
 ## Publish
 
 **Publish** writes the finished picture and its note to the vault. Then it's on the **World** page and in the route
-window. Publish again after a change. **Save as a PNG...** puts the picture anywhere you like.
+window. The note is called "Map - " and the map's name, so it never shares a name with the note of the town it shows.
+Obsidian shows the picture and the note, but not the map's own `.worldmap` file. Publish again after a change. **Save as a PNG...** puts the picture anywhere you like.
 
 A city map can be published in other looks too: at night, in winter, in autumn and in the rain, each by day or by night.
 Tick them when you publish. Every look is a picture of its own beside the map's, and one more for the players when

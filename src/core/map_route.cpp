@@ -1,5 +1,6 @@
 #include "core/map_route.h"
 
+#include "core/campaign.h" // safeNoteName
 #include "core/note.h"
 #include "core/text.h"
 
@@ -8,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <sstream>
@@ -830,6 +832,10 @@ std::string setPickedCityMap(const std::string& townNote, const std::string& pic
     else
         note.set(kCityMapKey, "[[" + picture + "]]");
     return note.serialize();
+}
+
+std::string mapNoteName(const std::string& picture) {
+    return "Map - " + safeNoteName(std::filesystem::u8path(picture).stem().u8string());
 }
 
 std::string mapNoteText(const MapPlaces& places) {

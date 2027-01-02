@@ -2,6 +2,12 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 2.0.0-rc.5 - 2027-01-02
+
+- **A published map's note has a name of its own (#560).** It's now called "Map - Harbor", like the notes that the route window makes. Before, the map of a town got a note with the same name as the town's own note, and a link could open the wrong one.
+  - The picture keeps the map's name. Maps you published before keep their note as it is.
+  - The help says that Obsidian doesn't list the map maker's own files, only what you publish.
+
 ## 2.0.0-rc.4 - 2027-01-02
 
 - **Eight more buildings and fields for city maps (#559).** All of them turn and take any color like the others.

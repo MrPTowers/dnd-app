@@ -193,6 +193,8 @@ std::string pickedCityMap(const std::string& townNote);
 std::string setPickedCityMap(const std::string& townNote, const std::string& picture);
 // The map note: frontmatter (tags), the map embedded, a list of its places and the block.
 std::string mapNoteText(const MapPlaces& places);
+// What a map's new note is called, without .md: "Map - Harbor", so it never takes the name of the town's own (#560).
+std::string mapNoteName(const std::string& picture);
 
 // Saved scales, one map per line: "<image path>\t<units per pixel>\t<unit>".
 std::map<std::string, MapScale> parseMapScales(std::istream& in);

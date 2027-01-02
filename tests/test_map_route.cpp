@@ -78,6 +78,12 @@ TEST(map_route_saved_route_note) {
     CHECK(!dnd::findRouteBlock("no block here"));
 }
 
+TEST(map_note_has_a_name_of_its_own) { // not the town's, whose note is "Harbor" (#560)
+    CHECK(dnd::mapNoteName("Maps/Harbor.png") == "Map - Harbor");
+    CHECK(dnd::mapNoteName("St. Mary's.jpg") == "Map - St. Mary's");
+    CHECK(dnd::mapNoteName("Maps/Harbor #2.png") == "Map - Harbor 2");
+}
+
 TEST(map_route_places_and_markers) {
     dnd::MapPlaces m;
     m.map = "Maps/Sagar.png";

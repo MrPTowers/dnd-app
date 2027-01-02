@@ -619,9 +619,9 @@ void publish(State& s) {
     const dnd::VaultIndex& index = vaultStore().index();
     if (e.map.image.empty()) {
         const std::string folder = folderOf(e.rel);
-        const std::string name = freeName(folder, e.map.name, {".png", ".md"});
+        const std::string name = freeName(folder, e.map.name, {".png"});
         e.map.image = inFolder(folder, name + ".png");
-        e.map.note = inFolder(folder, name + ".md");
+        e.map.note = inFolder(folder, freeName(folder, dnd::mapNoteName(e.map.image), {".md"}) + ".md");
     }
     // The note may have been moved, or made by the route window: the one with this map's block.
     const auto text = dnd::readFile(index.absolutePath(e.map.note));
@@ -635,7 +635,8 @@ void publish(State& s) {
         if (!found.empty())
             e.map.note = found;
         else if (text) // some other note stands there now
-            e.map.note = inFolder(folderOf(e.rel), freeName(folderOf(e.rel), e.map.name, {".md"}) + ".md");
+            e.map.note =
+                inFolder(folderOf(e.rel), freeName(folderOf(e.rel), dnd::mapNoteName(e.map.image), {".md"}) + ".md");
     }
     // Once there's a picture for players it's kept up to date, also when nothing is hidden any more.
     if (e.map.playersImage.empty() && dnd::anyHidden(e.map.stamps))

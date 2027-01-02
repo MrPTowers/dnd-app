@@ -361,8 +361,7 @@ void savePlaces(MapRouteState& s) {
     std::string rel = s.placesNote;
     if (rel.empty()) {
         const std::string folder = LayoutFolder("map");
-        rel = (folder.empty() ? "" : folder + "/") + "Map - " +
-              dnd::safeNoteName(std::filesystem::u8path(s.key).stem().u8string()) + ".md";
+        rel = (folder.empty() ? "" : folder + "/") + dnd::mapNoteName(s.key) + ".md";
     }
     s.places.map = s.key;
     dnd::followNotes(index, s.places, rel);
