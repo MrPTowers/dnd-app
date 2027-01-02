@@ -40,7 +40,9 @@ const std::vector<Group>& groups(bool city) {
         {"Magical and strange", {G::EnchantedForest, G::DeadForest, G::GiantMushrooms, G::CrystalFields}},
         {"Sea",
          {G::OpenSea, G::Shallows, G::DeepOcean, G::CoralReef, G::KelpForest, G::RockyShoals, G::PackIce, G::BoilingSea,
-          G::CursedSea, G::GlowingSea}},
+          G::CursedSea, G::GlowingSea, G::GraySea}},
+        {"Muted ground",
+         {G::OliveGrass, G::DarkMoss, G::JungleFloor, G::PaleSand, G::CopperSand, G::DryOchre, G::BlackRock}},
     };
     static const std::vector<Group> town = [] {
         std::vector<Group> out = {{"City ground", {G::Cobbles, G::BeatenEarth, G::Gardens}}};

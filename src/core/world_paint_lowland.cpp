@@ -892,7 +892,7 @@ const Art kMangrove = [] {
     a.inkSpacing = {27, 0.95f};
     a.room = 7;
     a.glades = true;
-    a.beach = false;
+    a.beach = 0;
     return a;
 }();
 const Art kSaltFlats = [] {

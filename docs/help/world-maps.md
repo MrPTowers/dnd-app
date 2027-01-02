@@ -14,6 +14,7 @@ later, in the map's settings. Then work through the tools on the left, in any or
 1. **Land:** drag to raise land from the sea. Hold **Shift** to turn it back into sea. *Outline* draws a coast instead.
 2. **Terrain:** paint forests, deserts, hills and more. Click the large picture, or press **F**, for all of them.
    Lower **Opacity** to lay a terrain thinly over what's below it, such as sand over rock.
+   The *Muted ground* group has plain grounds in quiet colors, for stamps to stand out on.
 3. **Paths:** rivers, roads, borders and regions.
 4. **Stamps:** mountains, trees, towns, ships and other pictures. Scatter many, or place them one at a time. Your own PNG
    pictures work too: add them under *Your own* in the catalog.

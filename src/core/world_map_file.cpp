@@ -537,6 +537,7 @@ Terrain travelTerrain(Ground ground) {
     case Ground::GiantMushrooms: return Terrain::Forest;
     case Ground::Hills:
     case Ground::LavaField:
+    case Ground::BlackRock:
     case Ground::Badlands: return Terrain::Hills;
     case Ground::Rock:
     case Ground::SnowyMountains:
@@ -544,6 +545,8 @@ Terrain travelTerrain(Ground ground) {
     case Ground::Swamp:
     case Ground::Mangrove: return Terrain::Swamp;
     case Ground::Desert:
+    case Ground::PaleSand:
+    case Ground::CopperSand:
     case Ground::SaltFlats: return Terrain::Desert;
     case Ground::Tundra:
     case Ground::Snow:

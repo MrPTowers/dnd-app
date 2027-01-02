@@ -459,7 +459,7 @@ const Art kSnowyForest = [] {
     a.inkSpacing = {18, 1};
     a.room = 9;
     a.glades = true;
-    a.beach = false;
+    a.beach = 0;
     return a;
 }();
 const Art kAutumnForest = [] {

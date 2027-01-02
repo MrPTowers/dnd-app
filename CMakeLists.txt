@@ -155,6 +155,7 @@ add_library(dnd_core STATIC
     src/core/world_map_file.cpp
     src/core/world_paint.cpp
     src/core/world_paint_eerie.cpp
+    src/core/world_paint_muted.cpp
     src/core/world_paint_fey.cpp
     src/core/world_paint_hazards.cpp
     src/core/world_paint_land.cpp

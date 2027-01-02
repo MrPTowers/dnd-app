@@ -25,7 +25,7 @@ struct Art {
 
     float room = 14;     // pixels its pictures stay away from the coast
     bool glades = false; // a wood, with openings here and there
-    bool beach = true;   // land: the coast's thin beach shows on it
+    float beach = 1;     // land: how much of the coast's thin beach shows on it
 };
 // Like Piece::shaded, for shapes of more than one color: `look` gives how much it covers and the color there.
 template <class Look>
@@ -81,6 +81,14 @@ extern const Art kLavaField;
 extern const Art kMoltenLava;
 extern const Art kBurntForest;
 extern const Art kSulfurSprings;
+extern const Art kOliveGrass;
+extern const Art kDarkMoss;
+extern const Art kJungleFloor;
+extern const Art kPaleSand;
+extern const Art kCopperSand;
+extern const Art kDryOchre;
+extern const Art kBlackRock;
+extern const Art kGraySea;
 
 // Nothing for the first seventeen terrains but Ashen and for the open sea.
 const Art* artOf(Ground ground);

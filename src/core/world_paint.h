@@ -63,9 +63,17 @@ enum class Ground {
     LavaField, // the volcanic lands, with Ashen
     MoltenLava,
     BurntForest,
-    SulfurSprings
+    SulfurSprings,
+    OliveGrass, // muted, with nothing on them (#551)
+    DarkMoss,
+    JungleFloor,
+    PaleSand,
+    CopperSand,
+    DryOchre,
+    BlackRock,
+    GraySea
 };
-inline constexpr int kGroundCount = 46;
+inline constexpr int kGroundCount = 54;
 inline constexpr double kLeastTownUnit = 0.3, kMostTownUnit = 12; // of a city map
 struct GroundInfo {
     const char* key; // in the file

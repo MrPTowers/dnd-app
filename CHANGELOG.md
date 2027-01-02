@@ -4,6 +4,11 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 2.0.0-rc.3 - unreleased
 
+- **Muted terrains (#551).** Eight quiet grounds with nothing standing on them, so your stamps stand out. They're also good for laying thinly over each other.
+  - Olive grass, dark moss, jungle floor, pale sand, copper sand, dry ochre and black rock are a group of their own in the catalog, called Muted ground. Gray-teal sea is with the other seas.
+  - They work in both looks. In ink on parchment they're a soft tint with dashes, dots or cracks.
+  - The thin beach along the coast is fainter on them, and there's none on jungle floor and black rock.
+  - For travel, both sands count as desert and black rock as hills. The greens and the ochre count as open land.
 - **Opacity for terrain (#550).** A new slider in the Terrain options, from 5% to 100%. At 40%, a terrain never covers more than 40% of what's below it, however often you paint over the same place.
   - The ground's colors mix evenly. Trees, peaks and dunes of both terrains stay solid but stand farther apart. Swamp pools stay solid too.
   - Strength is still how fast it builds up, up to the opacity you chose.

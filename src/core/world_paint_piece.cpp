@@ -11,7 +11,9 @@ const Art* artOf(Ground ground) {
         &kSaltFlats,      &kSteppe,      &kEnchantedForest, &kDeadForest,   &kGiantMushrooms, &kCrystalFields,
         nullptr,          &kShallows,    &kDeepOcean,       &kCoralReef,    &kKelpForest,     &kRockyShoals,
         &kPackIce,        &kCursedSea,   &kGlowingSea,      &kBoilingSea,   &kCobbles,        &kBeatenEarth,
-        &kGardens,        &kLavaField,   &kMoltenLava,      &kBurntForest,  &kSulfurSprings};
+        &kGardens,        &kLavaField,   &kMoltenLava,      &kBurntForest,  &kSulfurSprings,  &kOliveGrass,
+        &kDarkMoss,       &kJungleFloor, &kPaleSand,        &kCopperSand,   &kDryOchre,       &kBlackRock,
+        &kGraySea};
     const int i = static_cast<int>(ground) - kFirst;
     return i < 0 ? nullptr : kArt[static_cast<std::size_t>(i)];
 }
@@ -440,7 +442,7 @@ Rgb Piece::land(float x, float y, float shore) const {
     }
     float cold = w[static_cast<std::size_t>(Ground::Snow)] + w[static_cast<std::size_t>(Ground::Ice)];
     for (const int g : landHere_)
-        if (const Art* art = artOf(static_cast<Ground>(g)); art && !art->beach) cold += w[static_cast<std::size_t>(g)];
+        if (const Art* art = artOf(static_cast<Ground>(g))) cold += w[static_cast<std::size_t>(g)] * (1 - art->beach);
     return mix(out, rgb(0xdcc794), (1 - ramp(3, 10, shore)) * 0.7f * (1 - std::min(1.0f, cold))); // a thin beach
 }
 
@@ -463,7 +465,7 @@ Rgb Piece::sea(float x, float y, float shore) const {
             const auto ground = static_cast<Ground>(g);
             Rgb own = open;
             if (ground != Ground::OpenSea) {
-                covered += w[i];
+                covered += w[i] * (ground == Ground::GraySea ? 0.4f : 1.0f); // plain water: the coast still shows
                 if (ink) {
                     own = mix(open, inkTint(ground), 0.42f);
                     drawn += inkTexture(ground, m_.seed, x, y) * w[i];
