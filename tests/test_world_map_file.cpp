@@ -61,6 +61,33 @@ TEST(world_map_file_from_a_newer_version) {
     f.stamps = {s};
     const auto own = dnd::parseWorldMap(dnd::serializeWorldMap(f));
     CHECK(own && !own->newer);
+    // All that this version can place is its own: a map with any of it can be changed.
+    f.stamps.clear();
+    const auto add = [&](const std::string& id) {
+        s.id = id;
+        f.stamps.push_back(s);
+    };
+    for (const auto* groups : {&dnd::stampGroups(), &dnd::buildingGroups()})
+        for (const auto& group : *groups)
+            for (const auto* kind : group.all) add(kind->id);
+    for (const auto* kind : dnd::lightKinds()) add(kind->id);
+    add(dnd::kNumberList);
+    CHECK(f.stamps.size() > 100);
+    for (const auto& one : f.stamps) {
+        dnd::WorldMapFile g;
+        g.paint = dnd::newWorldPaint(64, 64, 1);
+        g.stamps = {one};
+        const auto r = dnd::parseWorldMap(dnd::serializeWorldMap(g));
+        CHECK(r && !r->newer);
+    }
+    f.stamps.clear();
+    f.paint.paths.clear();
+    for (int k = 0; k < dnd::kPathKinds; ++k) f.paint.paths.push_back(dnd::newPath(static_cast<dnd::PathKind>(k)));
+    for (int g = 0; g < dnd::kGroundCount; ++g)
+        f.paint.covers[static_cast<std::size_t>(g)].assign(f.paint.land.size(), 9);
+    f.paint.sheer.assign(f.paint.land.size(), 9);
+    const auto all = dnd::parseWorldMap(dnd::serializeWorldMap(f));
+    CHECK(all && !all->newer && all->paint.paths.size() == static_cast<std::size_t>(dnd::kPathKinds));
     int version = 0;
     CHECK(dnd::worldMapHeadAt("DND-WORLDMAP 12\n{}", &version) == 16 && version == 12);
     for (const char* bad : {"", "DND-WORLDMAP", "DND-WORLDMAP \n{}", "DND-WORLDMAP 0\n{}", "DND-WORLDMAP x\n{}", "PNG"})

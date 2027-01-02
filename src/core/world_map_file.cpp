@@ -96,6 +96,8 @@ bool knownLayer(const std::string& key) {
     return false;
 }
 
+bool knownStamp(const MapStamp& s) { return s.own() || isNumberList(s) || isLight(s.id) || findStamp(s.id) != nullptr; }
+
 nlohmann::json stampJson(const MapStamp& s) {
     // Rounded: a hundredth of a pixel is plenty, and it keeps files with thousands of trees small.
     const auto round = [](double v, double to) { return std::round(v * to) / to; };
@@ -479,7 +481,7 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
             for (const auto& j : *it) {
                 if (headOnly && !isTownStamp(j.value("id", "")) && !j.contains("note")) continue;
                 map.stamps.push_back(readStamp(j));
-                if (!map.stamps.back().own() && !findStamp(map.stamps.back().id)) map.newer = true;
+                if (!knownStamp(map.stamps.back())) map.newer = true;
                 if (map.stamps.back().building()) measureBuilding(map.stamps.back(), map.paint.above);
             }
         tidyNumbers(map.stamps, map.paint);
