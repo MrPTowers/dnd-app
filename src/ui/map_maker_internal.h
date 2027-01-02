@@ -171,7 +171,7 @@ struct State {
 
     Editor ed;
     Tool tool = Tool::Land;
-    float landSize = 90, groundSize = 90, softness = 0.6f, strength = 1;
+    float landSize = 90, groundSize = 90, softness = 0.6f, strength = 1, groundOpacity = 1;
     bool vary = false;
     dnd::Ground ground = dnd::Ground::Forest;
     // The catalog over the whole window (map_maker_catalog.cpp).

@@ -147,6 +147,7 @@ public:
             // Grass and open sea are what's left between the others.
             if (painted || static_cast<Ground>(g) == restOf(sea)) (sea ? seaHere_ : landHere_).push_back(g);
         }
+        if (!m.sheer.empty() && covered(kSheerLayer)) spread(kSheerLayer);
     }
 
     Canvas draw();
@@ -224,6 +225,11 @@ public:
     float amountAt(Ground ground, float x, float y) const {
         const auto& near = near_[static_cast<std::size_t>(ground)];
         return near.empty() ? 0 : around(near, x + wander(71, x, y), y + wander(81, x, y));
+    }
+    // How far the terrains lie see-through over each other at a place (#550), 0..1.
+    float sheerAt(float x, float y) const {
+        const auto& near = near_[static_cast<std::size_t>(kSheerLayer)];
+        return near.empty() ? 0 : std::min(1.0f, around(near, x, y));
     }
     float ownBorder(Ground ground, float amount, float w, float x, float y) const;
 
@@ -564,8 +570,8 @@ public:
     PathArt paths_;
     int c0_ = 0, r0_ = 0, w_ = 0, h_ = 0; // the cells around the piece
     std::vector<float> coast_;
-    std::vector<int> landHere_, seaHere_;               // terrains near it
-    std::array<std::vector<float>, kGroundCount> near_; // and how much of each, spread out
+    std::vector<int> landHere_, seaHere_;                   // terrains near it
+    std::array<std::vector<float>, kGroundCount + 1> near_; // and how much of each, spread out
 };
 
 } // namespace dnd::paint

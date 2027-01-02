@@ -23,7 +23,7 @@ WorldPaint shownPaint(const WorldPaint& map, const LayerView& view) {
     WorldPaint out = map;
     if (!view.shows(MapLayer::Land)) std::fill(out.land.begin(), out.land.end(), std::uint8_t{0});
     if (!view.shows(MapLayer::Terrain))
-        for (auto& cover : out.covers) cover.clear();
+        for (int layer = 0; layer <= kSheerLayer; ++layer) paintLayer(out, layer).clear();
     if (!view.shows(MapLayer::Paths)) out.paths.clear();
     if (!view.shows(MapLayer::Regions)) out.regions.clear();
     return out;

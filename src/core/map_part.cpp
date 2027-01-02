@@ -202,11 +202,11 @@ WorldMapFile cutPart(const WorldMapFile& map, const PartBox& box, int side, std:
     m.above = from.above;
     if (from.townUnit > 0) m.townUnit = std::clamp(from.townUnit * cut.k, kLeastTownUnit, kMostTownUnit);
     m.land = largerLayer(from.land, from, m, cut);
-    for (std::size_t g = 0; g < from.covers.size(); ++g) {
-        if (from.covers[g].empty()) continue;
-        auto cover = largerLayer(from.covers[g], from, m, cut);
+    for (int layer = 0; layer <= kSheerLayer; ++layer) {
+        if (paintLayer(from, layer).empty()) continue;
+        auto cover = largerLayer(paintLayer(from, layer), from, m, cut);
         if (std::any_of(cover.begin(), cover.end(), [](std::uint8_t v) { return v > 0; }))
-            m.covers[g] = std::move(cover);
+            paintLayer(m, layer) = std::move(cover);
     }
     for (MapPath p : from.paths)
         if (cutPath(p, cut)) {

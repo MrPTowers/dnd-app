@@ -1,3 +1,4 @@
+#include "core/world_map_file.h"
 #include "core/world_paint.h"
 #include "test_framework.h"
 
@@ -351,4 +352,55 @@ TEST(world_paint_undo) {
     undo.begin(m);
     dnd::paintLand(m, 500, 400, 30);
     CHECK(undo.end(m) && !undo.canRedo()); // a new stroke ends the redo
+}
+
+TEST(world_paint_see_through_terrain) {
+    auto m = dnd::newWorldPaint(640, 480, 9);
+    m.land.assign(m.land.size(), 255);
+    const auto cover = [&](Ground g) {
+        const auto& c = m.covers[static_cast<std::size_t>(g)];
+        return c.empty() ? 0 : static_cast<int>(c[60u * static_cast<std::size_t>(m.cols) + 80u]);
+    };
+    dnd::PaintBrush b;
+    b.radius = 2000;
+    b.softness = 0;
+    dnd::paintGround(m, 320, 240, Ground::Badlands, b);
+    CHECK(cover(Ground::Badlands) == 255 && m.sheer.empty());
+    const auto solid = dnd::drawWorldPaint(m, {280, 200, 64, 64});
+    // However often, never over its opacity, and what's below keeps the rest.
+    dnd::PaintUndo undo;
+    undo.begin(m);
+    b.opacity = 0.4;
+    b.strength = 0.3;
+    for (int i = 0; i < 30; ++i) dnd::paintGround(m, 320, 240, Ground::Desert, b);
+    CHECK(undo.end(m) && !m.sheer.empty());
+    CHECK(cover(Ground::Desert) == 102 && std::abs(cover(Ground::Badlands) - 153) <= 1);
+    CHECK(m.sheer[60u * static_cast<std::size_t>(m.cols) + 80u] > 250);
+    CHECK(dnd::drawWorldPaint(m, {280, 200, 64, 64}) != solid);
+    // Another one over both: they keep their shares. Plain ground lies over them too.
+    b.opacity = 0.5;
+    b.strength = 1;
+    dnd::paintGround(m, 320, 240, Ground::Tundra, b);
+    CHECK(cover(Ground::Tundra) == 128 && std::abs(cover(Ground::Desert) - 51) <= 1);
+    b.opacity = 0.2;
+    dnd::paintGround(m, 320, 240, Ground::Grass, b);
+    const int left = cover(Ground::Tundra) + cover(Ground::Desert) + cover(Ground::Badlands);
+    CHECK(std::abs(left - 204) <= 2);
+    // A piece is the same as that part of the whole, and the file keeps it.
+    dnd::WorldMapFile file;
+    file.paint = m;
+    const auto back = dnd::parseWorldMap(dnd::serializeWorldMap(file));
+    CHECK(back && back->paint.sheer == m.sheer);
+    CHECK(crop(dnd::drawWorldPaint(m, {0, 0, 640, 480}), 640, {280, 200, 64, 64}) ==
+          dnd::drawWorldPaint(m, {280, 200, 64, 64}));
+    // Full opacity covers it all again.
+    b.opacity = 1;
+    dnd::paintGround(m, 320, 240, Ground::Badlands, b);
+    CHECK(cover(Ground::Badlands) == 255 && cover(Ground::Tundra) == 0);
+    CHECK(dnd::drawWorldPaint(m, {280, 200, 64, 64}) == solid);
+    // Sea terrain leaves the land's ground alone.
+    b.opacity = 0.4;
+    const auto sheer = m.sheer;
+    dnd::paintGround(m, 320, 240, Ground::Shallows, b);
+    CHECK(m.sheer == sheer && cover(Ground::Badlands) == 255);
 }

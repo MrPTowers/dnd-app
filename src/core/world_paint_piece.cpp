@@ -109,7 +109,7 @@ float Piece::sample(const std::vector<std::uint8_t>& data, int cols, int rows, f
 }
 
 bool Piece::covered(int g) const {
-    const auto& data = m_.covers[static_cast<std::size_t>(g)];
+    const auto& data = paintLayer(m_, g);
     for (int y = std::max(0, r0_); y < std::min(m_.rows, r0_ + h_); ++y)
         for (int x = std::max(0, c0_); x < std::min(m_.cols, c0_ + w_); ++x)
             if (data[static_cast<std::size_t>(y) * static_cast<std::size_t>(m_.cols) + static_cast<std::size_t>(x)])
@@ -144,7 +144,7 @@ std::vector<float> Piece::averaged(std::vector<std::uint64_t> v, int reach) cons
 }
 
 void Piece::spread(int g) {
-    const auto& data = m_.covers[static_cast<std::size_t>(g)];
+    const auto& data = paintLayer(m_, g);
     std::vector<std::uint64_t> v;
     v.reserve(static_cast<std::size_t>(w_) * static_cast<std::size_t>(h_));
     for (int y = 0; y < h_; ++y)
@@ -349,6 +349,25 @@ void Piece::weightsAt(float x, float y, Weights& out, Weights& plain, bool sea) 
         sum += w *= w;
     }
     for (const int g : here) out[static_cast<std::size_t>(g)] /= sum;
+    // See-through terrains mix evenly, by how much there is of each.
+    const float sheer = sheerAt(x, y);
+    if (sheer <= 0) return;
+    float total = 0;
+    for (const int g : here) total += plain[static_cast<std::size_t>(g)];
+    for (const int g : here) {
+        float& w = out[static_cast<std::size_t>(g)];
+        w += (plain[static_cast<std::size_t>(g)] / total - w) * sheer;
+    }
+    // But a pool is water, or it isn't there.
+    constexpr auto kSwamp = static_cast<std::size_t>(Ground::Swamp);
+    if (sea || m_.look == PaintLook::Ink || plain[kSwamp] <= 0) return;
+    const float in = swampWater(m_.seed, x, y, plain[kSwamp] * inland(x, y));
+    if (in <= -1.8f) return;
+    const float pool = ramp(-1.8f, -0.8f, in) * poolStands(x, y, in) * sheer;
+    for (const int g : here) {
+        float& w = out[static_cast<std::size_t>(g)];
+        w += ((static_cast<std::size_t>(g) == kSwamp ? 1.0f : 0.0f) - w) * pool;
+    }
 }
 
 float Piece::shoreAt(float x, float y) const {
@@ -548,8 +567,15 @@ void Piece::drawMarks(Canvas& out) const {
                 // Toward a border they get fewer and smaller.
                 const float thick = plain[static_cast<std::size_t>(g)];
                 const float some = static_cast<float>(std::clamp(m_.blend, 0.0, 1.0)) * 0.42f;
-                if (thick < 0.5f + (unitOf(h * 48271u >> 7) - 0.5f) * 2 * some) continue;
-                marks.push_back({x, y, ground, h, 0.6f + 0.4f * ramp(0.1f, 0.75f, thick)});
+                // Where terrains lie see-through over each other, as many as there is of the terrain, and full-sized.
+                const float chosen = unitOf(h * 48271u >> 7), sheer = sheerAt(x, y);
+                const float least = 0.5f + (chosen - 0.5f) * 2 * some;
+                if (thick < least + (std::max(0.02f, chosen) - least) * sheer) continue;
+                if (sheer > 0 && !onSea && !ink && ground != Ground::Swamp &&
+                    plain[static_cast<std::size_t>(Ground::Swamp)] > 0 && waterAt(x, y) > -10)
+                    continue; // not in a pool
+                const float size = 0.6f + 0.4f * ramp(0.1f, 0.75f, thick);
+                marks.push_back({x, y, ground, h, size + (1 - size) * sheer});
             }
     }
     std::sort(marks.begin(), marks.end(), [](const Mark& a, const Mark& b) { // the nearer ones over the farther

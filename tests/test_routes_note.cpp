@@ -54,7 +54,7 @@ TEST(routes_note_links_routes_and_maps) {
     CHECK(dnd::findRoutesNote(vault) == path && dnd::routesNoteText(made, vault, path) == made);
     // The places aren't linked in the text, and still know which maps and routes they're on.
     CHECK(vault.find("W/Maps/Map - A.md")->links.size() == 1); // its picture
-    CHECK(vault.backlinks("W/Places/Port.md").size() == 5); // the template too
+    CHECK(vault.backlinks("W/Places/Port.md").size() == 5);    // the template too
 
     // What the user wrote stays, a deleted route goes.
     std::string own = made;

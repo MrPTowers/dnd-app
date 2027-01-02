@@ -362,6 +362,11 @@ void drawPanel(State& s) {
         ui::Tooltip("0 has a hard edge, 1 fades from the middle");
         slider("Strength", "##strength", &s.strength, 0.05f, 1, "%.2f");
         ui::Tooltip("How much one pass lays: low values build up slowly");
+        float opacity = s.groundOpacity * 100;
+        if (slider("Opacity", "##opacity", &opacity, 5, 100, "%.0f%%")) s.groundOpacity = opacity / 100;
+        ui::Tooltip(
+            "The most it covers what's below, however often you paint over a place. The ground's colors mix, and "
+            "trees and peaks stand farther apart");
         ui::CheckboxWrapped("Vary the terrain", &s.vary, ImGui::GetFrameHeight());
         ui::Tooltip("Mixes in what goes with it, such as clearings and hills in a forest");
         ImGui::SameLine();

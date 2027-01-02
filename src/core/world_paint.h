@@ -96,7 +96,10 @@ struct WorldPaint {
     int cols = 0, rows = 0;
     std::vector<std::uint8_t> land; // 128 and over is land
     std::array<std::vector<std::uint8_t>, kGroundCount>
-        covers;                 // empty until it's painted; bare land is grass, bare water open sea
+        covers; // empty until it's painted; bare land is grass, bare water open sea
+    // How far terrains lie over each other see-through instead of each having its own patches (#550): where a brush
+    // with less than full opacity went. Empty until then.
+    std::vector<std::uint8_t> sheer;
     std::vector<MapPath> paths; // (#262)
     std::vector<MapRegion> regions;
 
@@ -107,11 +110,16 @@ struct WorldPaint {
 };
 // All sea. Sizes are kept between 64 and 8192 pixels.
 WorldPaint newWorldPaint(int width, int height, std::uint32_t seed);
+// Its layers by number: -1 the land, then a cover for each terrain, and last `sheer`.
+inline constexpr int kSheerLayer = kGroundCount;
+std::vector<std::uint8_t>& paintLayer(WorldPaint& map, int layer);
+const std::vector<std::uint8_t>& paintLayer(const WorldPaint& map, int layer);
 
 struct PaintBrush {
     double radius = 60;  // in pixels
     double softness = 1; // 0 a hard edge, 1 fades from the middle
     double strength = 1; // how much of the terrain one dab lays
+    double opacity = 1;  // the most it ever covers what's below, however many dabs
     bool vary = false;   // mixes in the terrains that go with it (forest with clearings and hills)
 };
 // Each returns the part of the picture that has to be drawn again.

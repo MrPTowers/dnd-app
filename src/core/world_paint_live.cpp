@@ -23,14 +23,14 @@ PaintPatch paintPatch(const WorldPaint& map, const PaintRect& rect) {
         p.layers.emplace_back(layer, std::move(out));
     };
     cut(-1, map.land);
-    for (int g = 0; g < kGroundCount; ++g)
-        if (const auto& cover = map.covers[static_cast<std::size_t>(g)]; !cover.empty()) cut(g, cover);
+    for (int layer = 0; layer <= kSheerLayer; ++layer)
+        if (const auto& data = paintLayer(map, layer); !data.empty()) cut(layer, data);
     return p;
 }
 
 void applyPaintPatch(WorldPaint& map, const PaintPatch& p) {
     for (const auto& [layer, data] : p.layers) {
-        auto& to = layer < 0 ? map.land : map.covers[static_cast<std::size_t>(layer)];
+        auto& to = paintLayer(map, layer);
         if (to.empty()) to.assign(map.land.size(), 0);
         for (int r = 0; r < p.rows; ++r)
             std::copy_n(data.begin() + static_cast<std::ptrdiff_t>(r) * p.cols, p.cols,

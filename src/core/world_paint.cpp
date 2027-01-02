@@ -7,6 +7,7 @@
 #include <functional>
 #include <optional>
 #include <thread>
+#include <utility>
 
 namespace dnd {
 
@@ -206,8 +207,21 @@ PaintRect fillLand(WorldPaint& map, const std::vector<std::pair<double, double>>
     return redraw(map, c0, r0, c1, r1);
 }
 
+const std::vector<std::uint8_t>& paintLayer(const WorldPaint& map, int layer) {
+    if (layer < 0) return map.land;
+    return layer == kSheerLayer ? map.sheer : map.covers[static_cast<std::size_t>(layer)];
+}
+std::vector<std::uint8_t>& paintLayer(WorldPaint& map, int layer) {
+    return const_cast<std::vector<std::uint8_t>&>(paintLayer(std::as_const(map), layer));
+}
+
 PaintRect paintGround(WorldPaint& map, double x, double y, Ground ground, const PaintBrush& brush) {
-    const double soft = std::clamp(brush.softness, 0.0, 1.0);
+    const double soft = std::clamp(brush.softness, 0.0, 1.0), most = std::clamp(brush.opacity, 0.0, 1.0);
+    const bool sea = groundInfo(ground).sea;
+    // Grass and open sea are what's left, so they have no layers of their own.
+    const auto isRest = [](int g) {
+        return g == static_cast<int>(Ground::Grass) || g == static_cast<int>(Ground::OpenSea);
+    };
     return eachCell(map, x, y, brush.radius, [&](int c, int r, double d) {
         double a = std::clamp(brush.strength, 0.0, 1.0);
         if (soft > 0 && d > 1 - soft) a *= 1 - (d - (1 - soft)) / soft;
@@ -220,18 +234,39 @@ PaintRect paintGround(WorldPaint& map, double x, double y, Ground ground, const 
             lay = companion(ground, roll(101), roll(111));
         }
         const std::size_t i = cellAt(map, c, r);
-        for (int g = 0; g < kGroundCount; ++g) {
-            auto& cover = map.covers[static_cast<std::size_t>(g)];
-            // Grass and open sea are what's left, so they have no layers of their own.
-            if (g == static_cast<int>(Ground::Grass) || g == static_cast<int>(Ground::OpenSea)) continue;
-            if (kGrounds[static_cast<std::size_t>(g)].sea != kGrounds[static_cast<std::size_t>(ground)].sea) continue;
-            if (static_cast<Ground>(g) == lay) {
-                if (cover.empty()) cover.assign(map.land.size(), 0);
-                cover[i] = static_cast<std::uint8_t>(std::min(255.0, std::ceil(cover[i] + (255 - cover[i]) * a)));
-            } else if (!cover.empty()) {
-                cover[i] = static_cast<std::uint8_t>(cover[i] * (1 - a));
+        const auto others = [&](const auto& edit) {
+            for (int g = 0; g < kGroundCount; ++g) {
+                auto& cover = map.covers[static_cast<std::size_t>(g)];
+                if (!isRest(g) && groundInfo(static_cast<Ground>(g)).sea == sea && static_cast<Ground>(g) != lay &&
+                    !cover.empty())
+                    edit(cover[i]);
             }
+        };
+        const bool rest = isRest(static_cast<int>(lay));
+        auto& own = map.covers[static_cast<std::size_t>(lay)];
+        if (!rest && own.empty()) own.assign(map.land.size(), 0);
+        if (most >= 1) {
+            if (!rest) own[i] = static_cast<std::uint8_t>(std::min(255.0, std::ceil(own[i] + (255 - own[i]) * a)));
+            others([&](std::uint8_t& v) { v = static_cast<std::uint8_t>(v * (1 - a)); });
+            if (!map.sheer.empty() && (map.land[i] < 128) == sea)
+                map.sheer[i] = static_cast<std::uint8_t>(map.sheer[i] * (1 - a));
+            return;
         }
+        // Up to its opacity, and what's below keeps its shares of the rest.
+        int there = own.empty() ? 0 : own[i];
+        if (rest) {
+            there = 255;
+            others([&](const std::uint8_t& v) { there -= v; });
+        }
+        const int top = static_cast<int>(std::lround(255 * most));
+        if (a <= 0 || there >= top) return;
+        const int now = std::min(top, static_cast<int>(std::ceil(there + (255 - there) * a)));
+        if (!rest) own[i] = static_cast<std::uint8_t>(now);
+        const double keep = static_cast<double>(255 - now) / (255 - std::max(0, there));
+        others([&](std::uint8_t& v) { v = static_cast<std::uint8_t>(std::lround(v * keep)); });
+        if ((map.land[i] < 128) != sea) return;
+        if (map.sheer.empty()) map.sheer.assign(map.land.size(), 0);
+        map.sheer[i] = std::max(map.sheer[i], static_cast<std::uint8_t>(255 * now / top));
     });
 }
 
@@ -345,9 +380,9 @@ void PaintUndo::begin(const WorldPaint& map) { start_ = map; }
 bool PaintUndo::end(const WorldPaint& map) {
     Stroke stroke;
     const std::vector<std::uint8_t> none(map.land.size(), 0);
-    for (int layer = -1; layer < kGroundCount; ++layer) {
-        const auto& was = layer < 0 ? start_.land : start_.covers[static_cast<std::size_t>(layer)];
-        const auto& is = layer < 0 ? map.land : map.covers[static_cast<std::size_t>(layer)];
+    for (int layer = -1; layer <= kSheerLayer; ++layer) {
+        const auto& was = paintLayer(std::as_const(start_), layer);
+        const auto& is = paintLayer(map, layer);
         if (was == is || start_.land.size() != map.land.size()) continue;
         const auto& before = was.empty() ? none : was;
         const auto& after = is.empty() ? none : is;
@@ -385,7 +420,7 @@ std::size_t PaintUndo::sizeOf(const Stroke& stroke) {
 PaintRect PaintUndo::apply(WorldPaint& map, const Stroke& stroke, bool after) {
     PaintRect out;
     for (const auto& b : stroke) {
-        auto& data = b.layer < 0 ? map.land : map.covers[static_cast<std::size_t>(b.layer)];
+        auto& data = paintLayer(map, b.layer);
         if (data.empty()) data.assign(map.land.size(), 0);
         const auto& from = after ? b.after : b.before;
         const int w = std::min(kBlock, map.cols - b.col), h = std::min(kBlock, map.rows - b.row);

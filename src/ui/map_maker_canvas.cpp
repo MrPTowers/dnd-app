@@ -75,6 +75,7 @@ void dab(State& s, double x, double y, bool erase) {
     }
     if (!reaches(s, x, y)) return;
     b.vary = s.vary;
+    b.opacity = s.groundOpacity;
     changed(e, dnd::paintGround(m, x, y, s.ground, b));
 }
 

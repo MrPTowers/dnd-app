@@ -4,6 +4,13 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 2.0.0-rc.3 - unreleased
 
+- **Opacity for terrain (#550).** A new slider in the Terrain options, from 5% to 100%. At 40%, a terrain never covers more than 40% of what's below it, however often you paint over the same place.
+  - The ground's colors mix evenly. Trees, peaks and dunes of both terrains stay solid but stand farther apart. Swamp pools stay solid too.
+  - Strength is still how fast it builds up, up to the opacity you chose.
+  - You can lay several terrains over each other. What's below keeps its share, also under plain grass or open sea.
+  - A lower opacity doesn't thin out terrain that's already stronger. Paint what was below over it instead, or hold Shift to erase, which ignores the opacity.
+  - Travel uses the terrain that covers more than half of a place, as before.
+  - Maps you already have look the same.
 - **Routes and maps are a group of their own in Obsidian's graph (#549).** Their notes name the stops and places without linking to them, so they no longer hang off your towns and nations.
   - A new note called Routes links to every route and map note. The app makes it the next time you save a route or publish a map, and keeps its two lists up to date. You can rename it, move it and write in it.
   - In the app nothing changes: the World page and the route window still open the notes of places, and a place still knows the maps and routes it's on.

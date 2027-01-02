@@ -38,6 +38,7 @@ namespace dnd {
 namespace {
 
 constexpr const char* kMagic = "DND-WORLDMAP 1\n";
+constexpr const char* kSheerKey = "see-through"; // the layer beside the terrains, not one of them (#550)
 
 // Runs of one value, as painted layers mostly are: the value and how often (up to 65536, low byte first). It leaves
 // the slower compressor little to do.
@@ -369,11 +370,13 @@ std::string serializeWorldMap(const WorldMapFile& map) {
     std::string raw;
     auto& layers = head["layers"] = nlohmann::json::array();
     packLayer(raw, m.land);
-    for (int g = 0; g < kGroundCount; ++g) {
-        const auto& cover = m.covers[static_cast<std::size_t>(g)];
+    for (int g = 0; g <= kSheerLayer; ++g) {
+        const auto& cover = paintLayer(m, g);
         // A layer that was painted over completely isn't worth keeping.
         if (std::all_of(cover.begin(), cover.end(), [](std::uint8_t v) { return v == 0; })) continue;
-        layers.push_back(groundInfo(static_cast<Ground>(g)).key); // by name: terrains can move in the list
+        layers.push_back(g == kSheerLayer
+                             ? kSheerKey
+                             : groundInfo(static_cast<Ground>(g)).key); // by name: terrains can move in the list
         packLayer(raw, cover);
     }
     const std::string preview =
@@ -497,6 +500,7 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
             if (key == "volcanic") key = "ashen"; // what it was called at first
             std::vector<std::uint8_t> cover;
             if (!unpackLayer(*raw, at, cover, cells)) return std::nullopt;
+            if (key == kSheerKey) map.paint.sheer = cover;
             for (int g = 0; g < kGroundCount; ++g) // one this version doesn't know is left out
                 if (groundInfo(static_cast<Ground>(g)).key == key)
                     map.paint.covers[static_cast<std::size_t>(g)] = cover;
