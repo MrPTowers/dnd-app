@@ -3,7 +3,8 @@ project(DND-App VERSION 2.0.0 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3, or 1.0.0-rc.1 for a release
 # candidate (#460: a GitHub pre-release, offered only with Settings > About > Test builds).
-set(DND_APP_VERSION_TEXT ${PROJECT_VERSION})
+# Any other build is a development build, 2.0.0-dev: before 2.0.0 and its candidates, so the updater offers those (#561).
+set(DND_APP_VERSION_TEXT ${PROJECT_VERSION}-dev)
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)(-rc\\.[0-9]+)?$")
     set(PROJECT_VERSION ${CMAKE_MATCH_1}.${CMAKE_MATCH_2}.${CMAKE_MATCH_3})
     set(PROJECT_VERSION_MAJOR ${CMAKE_MATCH_1})

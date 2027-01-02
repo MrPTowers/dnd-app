@@ -109,6 +109,7 @@ bool layerClosed(const State& s) {
 }
 
 std::string lockedWhy(State& s) {
+    if (s.ed.map.newer) return kNewerMap;
     const auto layer = layerOf(s);
     if (!layer) return "";
     const dnd::LayerView& v = s.ed.map.view;

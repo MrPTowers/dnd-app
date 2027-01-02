@@ -67,7 +67,14 @@ std::string releasesApiUrl() {
     return std::string("https://api.github.com/repos/") + kAppRepo + "/releases?per_page=30";
 }
 
-bool isTestBuild(const std::string& version) { return version.find('-') != std::string::npos; }
+bool isDevelopmentBuild(const std::string& version) {
+    const std::string end = "-dev";
+    return version.size() > end.size() && version.compare(version.size() - end.size(), end.size(), end) == 0;
+}
+
+bool isTestBuild(const std::string& version) {
+    return version.find('-') != std::string::npos && !isDevelopmentBuild(version);
+}
 
 std::optional<AppRelease> parseNewestRelease(const std::string& json, const std::string& assetSuffix, bool testBuilds) {
     const auto doc = nlohmann::json::parse(json, nullptr, false);

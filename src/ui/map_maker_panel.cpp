@@ -329,8 +329,8 @@ void drawTools(State& s) {
 
 void drawPanel(State& s) {
     const Palette& p = palette();
-    drawScaleOffer(s);
-    const bool closed = layerClosed(s);
+    if (!s.ed.map.newer) drawScaleOffer(s);
+    const bool closed = layerClosed(s) || s.ed.map.newer;
     if (closed) {
         const std::string why = lockedWhy(s) + ".";
         ui::WrapText(p.warning, why.c_str());

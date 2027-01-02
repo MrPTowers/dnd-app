@@ -380,6 +380,10 @@ void DrawUpdateSettings(ToolContext& ctx) {
     }
     ui::Tooltip("Also offer release candidates (like 1.0.0-rc.1) to try new versions before they're released. They "
                 "may have bugs: Report a problem helps. Turning it off waits for the next full release.");
+    if (dnd::isDevelopmentBuild(DND_APP_VERSION))
+        ui::WrapText(p.warning, std::string(ICON_FA_FLASK "  This is a development build (") + DND_APP_VERSION +
+                                    "), made on your own computer. It doesn't update itself: Check now shows the "
+                                    "newest release.");
     if (dnd::isTestBuild(DND_APP_VERSION))
         ui::WrapText(p.warning, std::string(ICON_FA_FLASK "  This is a test build (") + DND_APP_VERSION +
                                     "). Thanks for trying it!");

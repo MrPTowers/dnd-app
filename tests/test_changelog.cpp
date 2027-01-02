@@ -23,4 +23,7 @@ TEST(changelog_compare_release_candidates) {
     CHECK(dnd::compareVersions("1.0.0-rc.1", "0.55.20") == 1);
     CHECK(dnd::compareVersions("1.0.0-rc.1", "1.0.0-rc.1") == 0);
     CHECK(dnd::compareVersions("1.0.1", "1.0.0-rc.3") == 1);
+    // A development build comes before its release and the candidates, after the release before it (#561).
+    CHECK(dnd::compareVersions("2.0.0-rc.1", "2.0.0-dev") == 1 && dnd::compareVersions("2.0.0", "2.0.0-dev") == 1);
+    CHECK(dnd::compareVersions("1.1.0", "2.0.0-dev") == -1);
 }

@@ -32,6 +32,7 @@ std::string releasesApiUrl();
 std::optional<AppRelease> parseNewestRelease(const std::string& json, const std::string& assetSuffix, bool testBuilds);
 // True for a pre-release version ("1.0.0-rc.1").
 bool isTestBuild(const std::string& version);
+bool isDevelopmentBuild(const std::string& version); // "2.0.0-dev": built on someone's own computer (#561)
 
 // The Windows setup (#411/#412): its uninstall key under HKEY_CURRENT_USER (Inno Setup's "<AppId>_is1"), where
 // Windows' Installed apps list reads the version.

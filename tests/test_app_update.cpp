@@ -86,6 +86,8 @@ TEST(app_update_newest_release_with_test_builds) {
     CHECK(test && test->version == "1.0.0-rc.2" && test->assetUrl == "u2" && test->pageUrl == "rc2");
     CHECK(!dnd::parseNewestRelease("{}", "-windows-portable.zip", true));
     CHECK(dnd::isTestBuild("1.0.0-rc.1") && !dnd::isTestBuild("1.0.0"));
+    CHECK(dnd::isDevelopmentBuild("2.0.0-dev") && !dnd::isTestBuild("2.0.0-dev"));
+    CHECK(!dnd::isDevelopmentBuild("2.0.0-rc.5") && !dnd::isDevelopmentBuild("2.0.0"));
     // The single latest-release reply still skips pre-releases.
     CHECK(!dnd::parseLatestRelease(R"({"tag_name": "v1.0.0-rc.1", "prerelease": true})", ".zip"));
 }

@@ -32,6 +32,41 @@ TEST(world_map_file_keeps_every_coast) {
     }
 }
 
+// A map with something this version doesn't know is never saved over (#561).
+TEST(world_map_file_from_a_newer_version) {
+    dnd::WorldMapFile f;
+    f.paint = island();
+    dnd::MapStamp s;
+    s.id = "citytemple";
+    f.stamps = {s};
+    f.paint.paths = {dnd::newPath(dnd::PathKind::River)};
+    f.paint.paths[0].points = {{10, 10}, {90, 90}};
+    const std::string bytes = dnd::serializeWorldMap(f);
+    const auto with = [&](const std::string& from, const std::string& to) {
+        std::string changed = bytes;
+        const auto at = changed.find(from);
+        CHECK(at != std::string::npos);
+        return dnd::parseWorldMap(changed.replace(at, from.size(), to));
+    };
+    const std::string first = "DND-WORLDMAP " + std::to_string(dnd::kWorldMapVersion) + "\n";
+    CHECK(bytes.rfind(first, 0) == 0);
+    const auto same = dnd::parseWorldMap(bytes), old = with(first, "DND-WORLDMAP 1\n");
+    CHECK(same && !same->newer && old && !old->newer && old->stamps.size() == 1);
+    const auto later = with(first, "DND-WORLDMAP 12\n");
+    CHECK(later && later->newer && later->paint.land == f.paint.land);
+    const auto stamp = with("citytemple", "cityairship"), ground = with("\"forest\"", "\"candyforest\""),
+               path = with("\"river\"", "\"zipline\"");
+    CHECK(stamp && stamp->newer && ground && ground->newer && path && path->newer);
+    s.id = std::string(dnd::kOwnStamp) + "ship.png"; // the user's own picture
+    f.stamps = {s};
+    const auto own = dnd::parseWorldMap(dnd::serializeWorldMap(f));
+    CHECK(own && !own->newer);
+    int version = 0;
+    CHECK(dnd::worldMapHeadAt("DND-WORLDMAP 12\n{}", &version) == 16 && version == 12);
+    for (const char* bad : {"", "DND-WORLDMAP", "DND-WORLDMAP \n{}", "DND-WORLDMAP 0\n{}", "DND-WORLDMAP x\n{}", "PNG"})
+        CHECK(dnd::worldMapHeadAt(bad) == 0);
+}
+
 TEST(world_map_file_round_trip) {
     dnd::WorldMapFile f;
     f.name = "Sagar \"North\"";

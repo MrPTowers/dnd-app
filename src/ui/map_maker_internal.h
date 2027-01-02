@@ -48,6 +48,7 @@ enum class Tool { Land, Outline, Terrain, Paths, Streets, Buildings, Stamps, Lab
 struct Listed {
     std::string rel, name, image; // the editable file, vault-relative
     bool city = false;
+    bool newer = false;                // made by a newer version of the app (#561)
     std::string town;                  // the note it's the city map of (#263)
     std::vector<dnd::TownStamp> towns; // of a world map (#264)
     double miles = 0;                  // how wide it is, 0 when it has no scale
@@ -312,6 +313,7 @@ void chooseTool(State& s, Tool tool);
 
 // The layers (map_maker_layers.cpp).
 void drawLayers(State& s);
+inline constexpr const char* kNewerMap = "This map was made by a newer version and can only be looked at";
 std::string
 lockedWhy(State& s); // why the tool at hand can't change the map: its layer is hidden or locked. "" if it can
 bool layerClosed(const State& s); // nothing in the tool's options can change the map either

@@ -59,6 +59,7 @@ Listed readListed(const std::string& rel, const std::string& file) {
     l.rel = rel;
     l.name = fs::u8path(rel).stem().u8string(); // the file's name: it may have been renamed outside the app
     if (map) {
+        l.newer = map->newer;
         l.image = map->image;
         l.city = map->paint.townUnit > 0;
         l.town = map->town;
@@ -107,6 +108,11 @@ Texture previewTexture(const dnd::MapPreview& p) {
 }
 
 void startSave(Editor& e) {
+    if (e.map.newer) { // whatever asked for it: it would lose what this version doesn't know (#561)
+        e.savedSerial = e.serial;
+        e.changedAt = -1;
+        return;
+    }
     auto copy = std::make_shared<dnd::WorldMapFile>(e.map);
     copy->preview = e.mini;
     e.savedSerial = e.serial;
@@ -166,6 +172,10 @@ void changeMap(State& s, const std::string& rel, const std::function<bool(dnd::W
     }
     const auto bytes = dnd::readFile(absolute(rel));
     auto map = bytes ? dnd::parseWorldMap(*bytes) : std::nullopt;
+    if (map && map->newer) {
+        Toast(rel + " was made by a newer version of DnD Toolbox, so it stays as it is", ToastKind::Warning);
+        return;
+    }
     if (map && how(*map)) SaveOrToast(absolute(rel), dnd::serializeWorldMap(*map), "the map");
 }
 
@@ -425,6 +435,7 @@ State& state() {
 }
 
 void touch(Editor& e) {
+    if (e.map.newer) return; // never saved (#561)
     ++e.serial;
     e.changedAt = ImGui::GetTime();
 }
@@ -615,7 +626,7 @@ void tickFiles(State& s) {
 
 void publish(State& s) {
     Editor& e = s.ed;
-    if (e.publishing.valid()) return;
+    if (e.publishing.valid() || e.map.newer) return;
     const dnd::VaultIndex& index = vaultStore().index();
     if (e.map.image.empty()) {
         const std::string folder = folderOf(e.rel);

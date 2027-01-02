@@ -283,6 +283,7 @@ void drawMapCard(State& s, const Listed& map, float w) {
         std::snprintf(about, sizeof(about), "%d x %d%s", map.width, map.height, map.image.empty() ? "" : ", published");
     else
         std::snprintf(about, sizeof(about), "Can't be read");
+    if (map.newer) std::snprintf(about, sizeof(about), "From a newer version: view only");
     ui::DrawFittedText(dl, ImVec2(at.x + pad, low.y + pad * 1.5f + line), right, ImGui::GetColorU32(p.textMuted),
                        about);
     if (cut) ui::Tooltip(map.name.c_str());
@@ -366,11 +367,11 @@ void drawHeader(State& s) {
     ImGui::AlignTextToFramePadding();
     ui::FitText(e.map.name, std::min(ImGui::GetFontSize() * 14, ImGui::GetContentRegionAvail().x * 0.3f));
     ImGui::SameLine();
-    ImGui::BeginDisabled(!e.undo.canUndo() && e.outline.empty() && e.draft.empty());
+    ImGui::BeginDisabled(e.map.newer || (!e.undo.canUndo() && e.outline.empty() && e.draft.empty()));
     if (ui::IconButton(ICON_FA_ROTATE_LEFT, "Undo (Ctrl+Z)")) undoStep(s);
     ImGui::EndDisabled();
     ImGui::SameLine();
-    ImGui::BeginDisabled(!e.undo.canRedo());
+    ImGui::BeginDisabled(e.map.newer || !e.undo.canRedo());
     if (ui::IconButton(ICON_FA_ROTATE_RIGHT, "Redo (Ctrl+Y)")) redoStep(s);
     ImGui::EndDisabled();
     ImGui::SameLine();
@@ -381,7 +382,8 @@ void drawHeader(State& s) {
     if (e.progress && e.progress->all > 1)
         count = "Publishing " + std::to_string(std::min(e.progress->drawn + 1, e.progress->all)) + " of " +
                 std::to_string(e.progress->all) + "...";
-    const char* status = e.publishing.valid()                   ? count.c_str()
+    const char* status = e.map.newer                            ? "View only"
+                         : e.publishing.valid()                 ? count.c_str()
                          : drawing                              ? "Drawing..."
                          : e.changedAt >= 0 || e.saving.valid() ? "Saving..."
                                                                 : "Saved";
@@ -412,7 +414,9 @@ void drawHeader(State& s) {
     }
     ImGui::SetNextWindowSize(ImVec2(layersWidth(), 0));
     if (ImGui::BeginPopup("##layers")) {
+        ImGui::BeginDisabled(s.ed.map.newer);
         drawLayers(s);
+        ImGui::EndDisabled();
         ImGui::EndPopup();
     }
     ImGui::SameLine();
@@ -425,7 +429,7 @@ void drawHeader(State& s) {
             s.full = s.fromPanel = !s.full;
         ImGui::SameLine();
     }
-    ImGui::BeginDisabled(e.publishing.valid());
+    ImGui::BeginDisabled(e.publishing.valid() || e.map.newer);
     if (ui::PrimaryButton(ICON_FA_UPLOAD "  Publish")) isCity(s) ? askLooks(s) : publish(s);
     ImGui::EndDisabled();
     ui::Tooltip("Writes the finished picture and its note to the vault, for the World page, the route window and "
@@ -449,6 +453,12 @@ void drawEditor(State& s, ToolContext& ctx) {
     s.catalog = false;
     drawHeader(s);
     if (!e.open()) return;
+    const bool newer = e.map.newer; // only to look at (#561)
+    if (newer)
+        ui::WrapText(
+            palette().warning, ICON_FA_TRIANGLE_EXCLAMATION
+            "  This map was made by a newer version of DnD Toolbox. Some of it may be missing here. You can "
+            "look at it, but it's never changed or saved. Update the app in Settings > About to go on with it.");
     const float gap = ImGui::GetStyle().ItemSpacing.x, tools = ImGui::GetFrameHeight() * 1.3f;
     const float panel = ImGui::GetFontSize() * 17;
     const ImVec2 room = ImGui::GetContentRegionAvail();
@@ -473,7 +483,9 @@ void drawEditor(State& s, ToolContext& ctx) {
     if (layers) {
         ImGui::SameLine();
         ImGui::BeginChild("##layers", ImVec2(0, height), ImGuiChildFlags_Borders);
+        ImGui::BeginDisabled(s.ed.map.newer);
         drawLayers(s);
+        ImGui::EndDisabled();
         ImGui::EndChild();
     }
     if (const std::string name = std::exchange(s.openBattle, ""); !name.empty()) RequestMapsOpen(name);
@@ -492,6 +504,7 @@ void drawEditor(State& s, ToolContext& ctx) {
     // Keys, unless a text field or a popup has them.
     const ImGuiIO& io = ImGui::GetIO();
     if (io.WantTextInput || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup)) return;
+    if (newer) return;
     if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Y) ||
         ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z))
         redoStep(s);

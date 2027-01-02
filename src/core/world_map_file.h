@@ -19,6 +19,11 @@
 namespace dnd {
 
 inline constexpr const char* kWorldMapExtension = ".worldmap";
+// The file's own version, in its first line. Raise it whenever maps get something that a build without it would leave
+// out: that build then shows the map and never saves over it (#561). 2: thin terrains, line coasts and glowing labels.
+inline constexpr int kWorldMapVersion = 2;
+// Where the JSON of a map file starts, after the line with its version. 0 when it isn't one.
+std::size_t worldMapHeadAt(const std::string& bytes, int* version = nullptr);
 
 // A picture to trace over. It never shows in the finished map.
 struct MapGuide {
@@ -60,6 +65,7 @@ struct WorldMapFile {
     LayerView view; // what's hidden or locked in the editor (#546)
     std::vector<MapLabel> labels;
     std::vector<MapPlace> placed; // what the linked labels made in the note when it was last published
+    bool newer = false; // made by a newer version, with things this one doesn't know: saving it would lose them (#561)
 };
 
 // The names of the notes it links to, each once.

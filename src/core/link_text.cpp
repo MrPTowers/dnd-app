@@ -2,6 +2,7 @@
 
 #include "core/rng.h"
 #include "core/text.h"
+#include "core/world_map_file.h"
 
 #include <nlohmann/json.hpp>
 
@@ -269,12 +270,10 @@ const std::string* lookupMoved(const std::map<std::string, std::string>& moved, 
     return nullptr;
 }
 
-constexpr const char* kWorldMapStart = "DND-WORLDMAP 1\n"; // world_map_file.cpp writes it
-
 // The first line's JSON: where it starts and ends.
 bool worldMapHead(const std::string& bytes, std::size_t& from, std::size_t& to) {
-    if (!startsWith(bytes, kWorldMapStart)) return false;
-    from = std::string(kWorldMapStart).size();
+    from = worldMapHeadAt(bytes);
+    if (from == 0) return false;
     to = std::min(bytes.size(), bytes.find('\n', from));
     return from < to;
 }

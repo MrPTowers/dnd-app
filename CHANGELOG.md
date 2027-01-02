@@ -2,6 +2,12 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 2.0.0-rc.6 - unreleased
+
+- **Maps from a newer version are safe (#561).** An older version that opened a map left out what it didn't know, such as new terrains, and then saved the map without it. Now it shows the map to look at, says that it's from a newer version, and never changes, saves or publishes it.
+  - Map files now say which version they need. Release candidates 1 to 5 can't open a map once this version or a later one has saved it: they say that it's damaged or from a newer version, and leave it alone. Update the app on every computer that you make maps on.
+- **Development builds say what they are (#561).** An app built on your own computer calls itself 2.0.0-dev in Settings > About. Before, it called itself the finished 2.0.0, so the updater said "Up to date" and never offered a release.
+
 ## 2.0.0-rc.5 - 2027-01-02
 
 - **A published map's note has a name of its own (#560).** It's now called "Map - Harbor", like the notes that the route window makes. Before, the map of a town got a note with the same name as the town's own note, and a link could open the wrong one.

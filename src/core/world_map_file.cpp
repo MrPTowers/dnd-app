@@ -37,7 +37,7 @@ namespace dnd {
 
 namespace {
 
-constexpr const char* kMagic = "DND-WORLDMAP 1\n";
+constexpr const char* kMagic = "DND-WORLDMAP ";  // and the version
 constexpr const char* kSheerKey = "see-through"; // the layer beside the terrains, not one of them (#550)
 
 // Runs of one value, as painted layers mostly are: the value and how often (up to 65536, low byte first). It leaves
@@ -85,6 +85,15 @@ std::optional<std::string> unsqueeze(const std::string& packed) {
     std::string out(raw, static_cast<std::size_t>(length));
     stbi_image_free(raw);
     return out;
+}
+
+constexpr const char* kOldAshen = "volcanic"; // what it was called at first
+
+bool knownLayer(const std::string& key) {
+    if (key == kSheerKey || key == kOldAshen) return true;
+    for (int g = 0; g < kGroundCount; ++g)
+        if (groundInfo(static_cast<Ground>(g)).key == key) return true;
+    return false;
 }
 
 nlohmann::json stampJson(const MapStamp& s) {
@@ -276,6 +285,18 @@ nlohmann::json gridJson(const TerrainGrid& grid) { return {{"cell", grid.cell}, 
 
 } // namespace
 
+std::size_t worldMapHeadAt(const std::string& bytes, int* version) {
+    const std::string magic = kMagic;
+    if (bytes.compare(0, magic.size(), magic) != 0) return 0;
+    std::size_t at = magic.size();
+    int number = 0;
+    for (; at < bytes.size() && at < magic.size() + 6 && bytes[at] >= '0' && bytes[at] <= '9'; ++at)
+        number = number * 10 + (bytes[at] - '0');
+    if (number < 1 || at >= bytes.size() || bytes[at] != '\n') return 0;
+    if (version) *version = number;
+    return at + 1;
+}
+
 std::vector<std::string> linkedNotes(const WorldMapFile& map) {
     std::vector<std::string> out;
     const auto add = [&](const std::string& name) {
@@ -389,18 +410,21 @@ std::string serializeWorldMap(const WorldMapFile& map) {
     head["preview"] = {map.preview.width, map.preview.height, preview.size()};
     const std::string data = squeeze(raw);
     head["data"] = data.size();
-    return kMagic + head.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) + "\n" + preview + data;
+    return kMagic + std::to_string(kWorldMapVersion) + "\n" +
+           head.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) + "\n" + preview + data;
 }
 
 std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnly) {
-    const std::string magic = kMagic;
-    if (bytes.compare(0, magic.size(), magic) != 0) return std::nullopt;
-    const auto end = bytes.find('\n', magic.size());
+    int version = 0;
+    const std::size_t from = worldMapHeadAt(bytes, &version);
+    if (from == 0) return std::nullopt;
+    const auto end = bytes.find('\n', from);
     if (end == std::string::npos) return std::nullopt;
-    const auto head = nlohmann::json::parse(bytes.begin() + static_cast<std::ptrdiff_t>(magic.size()),
+    const auto head = nlohmann::json::parse(bytes.begin() + static_cast<std::ptrdiff_t>(from),
                                             bytes.begin() + static_cast<std::ptrdiff_t>(end), nullptr, false);
     if (!head.is_object()) return std::nullopt;
     WorldMapFile map;
+    map.newer = version > kWorldMapVersion;
     try {
         const int width = head.at("width"), height = head.at("height");
         map.paint = newWorldPaint(width, height, head.at("seed"));
@@ -455,6 +479,7 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
             for (const auto& j : *it) {
                 if (headOnly && !isTownStamp(j.value("id", "")) && !j.contains("note")) continue;
                 map.stamps.push_back(readStamp(j));
+                if (!map.stamps.back().own() && !findStamp(map.stamps.back().id)) map.newer = true;
                 if (map.stamps.back().building()) measureBuilding(map.stamps.back(), map.paint.above);
             }
         tidyNumbers(map.stamps, map.paint);
@@ -462,8 +487,11 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
             for (const auto& j : *it)
                 if (!headOnly || j.contains("note")) map.labels.push_back(readLabel(j));
         if (const auto it = head.find("paths"); it != head.end() && !headOnly)
-            for (const auto& j : *it)
-                if (auto p = readPath(j)) map.paint.paths.push_back(std::move(*p));
+            for (const auto& j : *it) {
+                auto p = readPath(j);
+                if (p) map.paint.paths.push_back(std::move(*p));
+                if (!p) map.newer = true;
+            }
         if (const auto it = head.find("regions"); it != head.end() && !headOnly)
             for (const auto& j : *it) map.paint.regions.push_back(readRegion(j));
         if (const auto it = head.find("placed"); it != head.end())
@@ -484,6 +512,8 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
                     for (int i = 0; i < kMapLayers; ++i)
                         if (j == mapLayer(static_cast<MapLayer>(i)).key) set->layers |= 1u << i;
                 }
+        for (const std::string key : head.at("layers"))
+            if (!knownLayer(key)) map.newer = true; // it's left out
         const auto& shot = head.at("preview");
         const std::size_t shotSize = shot.at(2), dataSize = head.at("data"), start = end + 1;
         if (shotSize > bytes.size() - start || dataSize != bytes.size() - start - shotSize) return std::nullopt;
@@ -503,11 +533,11 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
         std::size_t at = 0;
         if (!unpackLayer(*raw, at, map.paint.land, cells)) return std::nullopt;
         for (std::string key : head.at("layers")) {
-            if (key == "volcanic") key = "ashen"; // what it was called at first
+            if (key == kOldAshen) key = "ashen";
             std::vector<std::uint8_t> cover;
             if (!unpackLayer(*raw, at, cover, cells)) return std::nullopt;
             if (key == kSheerKey) map.paint.sheer = cover;
-            for (int g = 0; g < kGroundCount; ++g) // one this version doesn't know is left out
+            for (int g = 0; g < kGroundCount; ++g)
                 if (groundInfo(static_cast<Ground>(g)).key == key)
                     map.paint.covers[static_cast<std::size_t>(g)] = cover;
         }
