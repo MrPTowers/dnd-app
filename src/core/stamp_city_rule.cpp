@@ -87,8 +87,49 @@ void yardWall(Model& m, float x, float y0, float y1, float tall, float gate, Pai
     }
 }
 
+// A small temple of the sun: a wide gable with a sun on it, and a dome over the altar.
+void sunTemple(Model& m, Paint roof) {
+    const Paint gilt{Stuff::Plain, 0xd9ae4c};
+    steps(m, 15, 25, 3);
+    m.at({0, 0, 0}, kPi / 2); // now x runs to the front
+    for (const float side : {-1.0f, 1.0f})
+        for (int i = 0; i < 4; ++i) {
+            const float x = -12 + 9 * static_cast<float>(i);
+            m.part();
+            m.box({x - 1, side > 0 ? 11.0f : -13.0f, 2}, {2, 2, 12}, kStone);
+            hole(m, side > 0 ? Front : Back, 11, x + 4.5f, 6, 2.6f, 7, true);
+        }
+    m.gable({-14, -11, 2}, {36, 22, 15}, 13, 1.4f, kStone, roof);
+    m.at({0, 0, 0});
+    m.part();
+    m.drum({0, -14, 2}, 11.6f, 11.6f, 19, kStone, 24, false);
+    m.part();
+    m.drum({0, -14, 21}, 12.4f, 12.4f, 1.6f, kStone, 24);
+    dome(m, {0, -14, 22.6f}, 11.6f, 10.5f, roof);
+    m.ink({{0, -14, 33}, {0, -14, 38}}, 0.8f, 0);
+    hole(m, Front, 22, 0, 2, 6.4f, 10, true, kDoor);
+    for (const float x : {-7.4f, 7.4f}) hole(m, Front, 22, x, 5, 2.2f, 6.4f, true);
+    const float y = 22.3f, z = 19.6f; // the sun, with its rays
+    for (int i = 0; i < 12; ++i) {
+        const float a = kPi / 6 * static_cast<float>(i), r = i % 2 ? 4.8f : 6;
+        const auto at = [&](float turn, float far) {
+            return V{far * std::cos(a + turn), y, z + far * std::sin(a + turn)};
+        };
+        m.part();
+        m.face({at(-0.2f, 3), at(0, r), at(0.2f, 3)}, gilt);
+    }
+    m.part();
+    Line face;
+    for (int i = 0; i < 20; ++i) {
+        const float a = kPi / 10 * static_cast<float>(i);
+        face.push_back({3.2f * std::cos(a), y + 0.2f, z + 3.2f * std::sin(a)});
+    }
+    m.face(face, gilt);
+}
+
 void cityTemple(Model& m, std::uint32_t color, int variant) {
     const Paint roof = mainOf(Stuff::Tiles, color);
+    if (variant == 2) return sunTemple(m, roof);
     if (variant == 1) { // a dome over a square, with columns before the door
         steps(m, 20, 20, 0);
         m.part();
@@ -451,12 +492,96 @@ void citySchool(Model& m, std::uint32_t color, int) {
     yardWall(m, 17, 1, 15, 3, 3.4f, kStone);
     tree(m, 11, 8, 13);
 }
+// A palace: a tall middle with a spire, lower wings that come forward around a court, and a tower at every end.
+void cityPalace(Model& m, std::uint32_t color, int) {
+    const Paint roof = mainOf(Stuff::Tiles, color), pale{Stuff::Plaster, 0xe0dbcf}, trim{Stuff::Plaster, 0xc9c2b4};
+    const auto hall = [&](V from, V size, float tall) { // with its windows left to the caller
+        m.part();
+        m.box(from, size, pale);
+        m.part();
+        m.box({from.x - 0.8f, from.y - 0.8f, size.z}, {size.x + 1.6f, size.y + 1.6f, 1.2f}, trim);
+        m.at({from.x + size.x / 2, from.y + size.y / 2, 0});
+        hip(m, size.x / 2 + 0.8f, size.y / 2 + 0.8f, size.z + 1.2f, tall, roof);
+        m.at({0, 0, 0});
+    };
+    hall({-34, -14, 0}, {68, 18, 17}, 8);
+    hall({-15, -17, 0}, {30, 24, 25}, 11);
+    for (const float x : {-27.0f, -20.5f, 20.5f, 27.0f})
+        for (const float z : {3.0f, 10.0f}) {
+            hole(m, Front, 4, x, z, 2.4f, 4.6f, true);
+            hole(m, Back, 14, -x, z, 2.4f, 4.6f, true);
+        }
+    for (const float x : {-10.0f, 10.0f}) hole(m, Front, 7, x, 4, 2.6f, 6, true);
+    for (const float x : {-10.0f, -5.0f, 0.0f, 5.0f, 10.0f}) hole(m, Front, 7, x, 16, 2.4f, 5, true);
+    for (const float side : {-1.0f, 1.0f}) { // the wings
+        hall({side > 0 ? 24.0f : -36.0f, -2, 0}, {12, 24, 13}, 7);
+        for (const float y : {3.0f, 9.0f, 15.0f}) {
+            hole(m, Right, side > 0 ? 36.0f : -24.0f, -y, 4, 2.2f, 5, true);
+            hole(m, Left, side > 0 ? -24.0f : 36.0f, y, 4, 2.2f, 5, true);
+        }
+        hole(m, Front, 22, side * 30, 3, 3, 6, true);
+        roundTower(m, {side * 37, -13, 0}, 5, 24, 15, pale, roof);
+        roundTower(m, {side * 30, 24, 0}, 4, 17, 12, pale, roof);
+    }
+    roundTower(m, {0, -6, 32}, 4.4f, 11, 15, pale, roof);
+    hole(m, Front, 7, 0, 2, 6, 9, true, kDoor);
+    steps(m, 9, 9, 3);
+    portico(m, 9, 7, 2, 11, 4, roof);
+    for (const float x : {-15.0f, 15.0f}) { // the court's hedges
+        m.part();
+        m.box({x - 4, 12, 0}, {8, 9, 1.8f}, kLeaf);
+    }
+}
+
+// A bath house: an open court with a warm pool between columns, a hall behind it and a round one with a dome.
+void cityBaths(Model& m, std::uint32_t color, int) {
+    const Paint roof = mainOf(Stuff::Tiles, color);
+    m.part();
+    m.box({-24, -15, 0}, {48, 34, 1.4f}, kStone);
+    m.at({0, -9, 0});
+    m.gable({-23, -5.5f, 1.4f}, {46, 11, 10}, 7, 1, kPlaster, roof);
+    m.at({0, 0, 0});
+    for (const float x : {-4.0f, 4.0f, 12.0f, 19.0f}) hole(m, Front, -3.4f, x, 3, 3, 6, true, x < 5 ? kDark : kGlass);
+    m.part(); // the pool
+    m.box({-7, 1, 1.4f}, {28, 14, 1}, kStone);
+    m.part();
+    m.face({{-5, 3, 2.5f}, {19, 3, 2.5f}, {19, 13, 2.5f}, {-5, 13, 2.5f}}, kWater);
+    for (int i = 0; i < 4; ++i) {
+        const float x = -1 + 5.6f * static_cast<float>(i), y = 5 + 2.6f * static_cast<float>(i % 3);
+        m.ink({{x - 2, y, 2.7f}, {x, y + 0.5f, 2.7f}, {x + 2, y, 2.7f}}, 0.5f, 0.8f, 0xd4eaec);
+    }
+    for (int i = 0; i < 5; ++i) {
+        m.part();
+        m.drum({-7 + 7 * static_cast<float>(i), 17, 1.4f}, 1, 0.9f, 7, kStone, 10);
+    }
+    m.part();
+    m.box({-8.4f, 15.8f, 8.4f}, {30.8f, 2.4f, 1.4f}, kStone);
+    m.part(); // the round hall
+    m.drum({-15, 8, 1.4f}, 8, 8, 9, kPlaster, 24, false);
+    m.part();
+    m.drum({-15, 8, 10.4f}, 8.6f, 8.6f, 1.2f, kStone, 24);
+    dome(m, {-15, 8, 11.6f}, 8.2f, 6.6f, roof);
+    m.at({-15, 8, 0});
+    hole(m, Front, 7.9f, 0, 1.4f, 3.6f, 6, true, kDoor);
+    for (const Side s : {Right, Left}) hole(m, s, 7.9f, 0, 4, 2, 4, true);
+    m.at({0, 0, 0});
+    for (int i = 0; i < 3; ++i) { // steam
+        const float x = 1 + 6 * static_cast<float>(i);
+        Line curl;
+        for (int k = 0; k <= 10; ++k) {
+            const float q = static_cast<float>(k) / 10;
+            curl.push_back({x + 1.5f * std::sin(q * 6 + static_cast<float>(i)), 8, 3.5f + 10 * q});
+        }
+        m.ink(curl, 1.1f, 0.9f, 0xe9eeea);
+    }
+}
+
 } // namespace
 
 const std::vector<Stamp>& cityRule() {
     static const Model::Finish kSimple{false, 0, 0.7f, 1, 0, 0.75f, 20};
     static const std::vector<Stamp> all = {
-        {"citytemple", "Temple", 2, 0x4a5d71, cityTemple, kSimple, nullptr},
+        {"citytemple", "Temple", 3, 0x4a5d71, cityTemple, kSimple, nullptr},
         {"cityshrine", "Shrine", 2, 0x765238, cityShrine, kSimple, nullptr},
         {"citygraveyard", "Graveyard", 2, 0x89847c, cityGraveyard, kSimple, nullptr},
         {"citytownhall", "Town hall", 2, 0x4a5d71, cityTownHall, kSimple, nullptr},
@@ -465,6 +590,8 @@ const std::vector<Stamp>& cityRule() {
         {"cityprison", "Prison", 2, 0x706a64, cityPrison, kSimple, nullptr},
         {"citylibrary", "Library", 1, 0x535b65, cityLibrary, kSimple, nullptr},
         {"cityschool", "School", 1, 0x835137, citySchool, kSimple, nullptr},
+        {"citypalace", "Palace", 1, 0x66788c, cityPalace, kSimple, nullptr},
+        {"citybaths", "Bath house", 1, 0x8d5a44, cityBaths, kSimple, nullptr},
     };
     return all;
 }

@@ -2,6 +2,15 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 2.0.0-rc.4 - unreleased
+
+- **Eight more buildings and fields for city maps (#559).** All of them turn and take any color like the others.
+  - New under Homes and trade: a granary raised on stone feet, with a ramp, sacks and two round grain bins. The guildhall has a third drawing in pale marble, with columns all around and a dome.
+  - New under Faith and rule: a palace with a spire, two wings around a court and a tower at every corner, and a bath house beside an open steaming pool. The temple has a third drawing, small, with a dome and a sun over its door.
+  - New under Harbor and walls: an old wooden drawbridge that stays down, with two winch towers and slack chains.
+  - New under Open spaces: farmland, large calm fields in six shapes that fit together, with furrows, hedges, haystacks or a pasture fence. The arena has a second drawing, still being built, with scaffolding, a crane and stone blocks.
+  - A map that uses them needs this version or a newer one to look right.
+
 ## 2.0.0-rc.3 - 2027-01-02
 
 - **Towns, ships and mountains drawn again (#558).** The last of this version's new stamps have pen drawings too, with fewer

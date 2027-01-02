@@ -262,7 +262,62 @@ void cityWarehouse(Model& m, std::uint32_t color, int variant) {
     barrels(m, halls == 2 ? -23 : -15, 10);
 }
 
+// A hall of pale marble, with columns all around, a gable over its door and a dome.
+void marbleHall(Model& m, Paint roof) {
+    constexpr Paint kMarble{Stuff::Plaster, 0xe6e1d6}, kShade{Stuff::Plaster, 0xcfc9bc};
+    for (int i = 0; i < 3; ++i) {
+        const float in = 1.6f * static_cast<float>(i);
+        m.part();
+        m.box({-34 + in, -21 + in, static_cast<float>(i) * 1.2f}, {68 - 2 * in, 46 - 2 * in, 1.2f}, kMarble);
+    }
+    constexpr float kFoot = 3.6f, kTop = 21;
+    m.part();
+    m.box({-25, -13, kFoot}, {50, 27, kTop - kFoot}, kShade);
+    for (const float x : {-18.0f, -9.0f, 9.0f, 18.0f}) hole(m, Front, 14, x, kFoot + 3, 3.4f, 9, true);
+    hole(m, Front, 14, 0, kFoot, 6.4f, 12, true, kDoor);
+    for (const float y : {-7.0f, 1.0f, 9.0f})
+        for (const Side s : {Left, Right}) hole(m, s, 25, s == Right ? -y : y, kFoot + 3, 3, 9, true);
+    const auto column = [&](float x, float y) {
+        m.part();
+        m.drum({x, y, kFoot}, 1.5f, 1.2f, kTop - kFoot, kMarble, 14);
+    };
+    for (int i = 0; i < 9; ++i)
+        for (const float y : {-16.0f, 19.0f}) column(-29 + 7.25f * static_cast<float>(i), y);
+    for (int i = 1; i < 5; ++i)
+        for (const float x : {-29.0f, 29.0f}) column(x, -16 + 7 * static_cast<float>(i));
+    m.part();
+    m.box({-31.5f, -18.5f, kTop}, {63, 40, 3}, kMarble);
+    m.at({0, 1.5f, 0});
+    hip(m, 32, 20.5f, kTop + 3, 7, roof);
+    m.at({0, 14, 0}, 1.5707963f); // the gable over the door
+    m.gable({-6, -13, kTop + 3}, {14.5f, 26, 0.6f}, 8.5f, 0.8f, kMarble, roof);
+    m.at({0, 0, 0});
+    m.part();
+    m.drum({0, -1, kTop + 5}, 11, 11, 9, kMarble, 28, false);
+    for (int i = 0; i < 12; ++i) {
+        m.at({0, -1, 0}, 0.5235988f * static_cast<float>(i));
+        hole(m, Front, 10.9f, 0, kTop + 7.4f, 2, 4.6f, true);
+    }
+    m.at({0, 0, 0});
+    m.part();
+    m.drum({0, -1, kTop + 14}, 11.8f, 11.8f, 1.2f, kMarble, 28);
+    std::vector<Line> rows;
+    for (int i = 0; i <= 8; ++i) {
+        const float a = 1.5707963f * static_cast<float>(i) / 8;
+        Line row;
+        for (int j = 0; j <= 28; ++j) {
+            const float b = 6.2831853f * static_cast<float>(j % 28) / 28, r = std::max(0.02f, 11.2f * std::sin(a));
+            row.push_back({r * std::cos(b), -1 + r * std::sin(b), kTop + 15.2f + 10 * std::cos(a)});
+        }
+        rows.push_back(std::move(row));
+    }
+    m.part();
+    m.sheet(rows, roof);
+    m.ink({{0, -1, kTop + 25}, {0, -1, kTop + 30}}, 0.9f, 0);
+}
+
 void cityGuildhall(Model& m, std::uint32_t color, int variant) {
+    if (variant == 2) return marbleHall(m, mainOf(Stuff::Tiles, color));
     const Paint roof = mainOf(Stuff::Tiles, color), banner{Stuff::Cloth, variant ? 0x3f5f8cU : 0x9c3a2bU};
     const float top = body(m, {0, 0, 0}, {40, 21, 10, 12, false, 9, kStone, false}, roof);
     // Arches along the street.
@@ -343,6 +398,34 @@ void cityMill(Model& m, std::uint32_t color, int variant) {
         m.ink({at(5, 5) + V{0, 0.2f, 0}, at(21, 5) + V{0, 0.2f, 0}}, 0.45f, 0);
     }
 }
+// A granary: a long hall raised off the damp on stone feet, and two round bins with pointed roofs.
+void cityGranary(Model& m, std::uint32_t color, int) {
+    const Paint roof = mainOf(Stuff::Tiles, color), wall{Stuff::Plaster, 0xcdbb98}, sack{Stuff::Plaster, 0xa5854e};
+    for (const float x : {-7.0f, 1.0f, 9.0f, 17.0f, 25.0f}) {
+        m.part();
+        m.box({x - 1.5f, 5.5f, 0}, {3, 3, 3}, kStone);
+    }
+    m.part();
+    m.box({-9, -9, 3}, {37, 18, 1.4f}, kStone);
+    m.at({9.5f, 0, 0});
+    m.gable({-17, -8, 4.4f}, {34, 16, 11}, 9, 1.4f, wall, roof);
+    for (const float x : {-12.5f, -6.5f, 6.5f, 12.5f}) hole(m, Front, 8, x, 11, 2, 2.6f, false); // vents
+    hole(m, Front, 8, 0, 4.4f, 6, 7.6f, false, kDoor);
+    hole(m, Right, 17, 0, 12, 3, 4, false);
+    m.at({0, 0, 0});
+    m.part(); // the ramp
+    m.face({{6, 9, 4.4f}, {13, 9, 4.4f}, {13, 18, 0}, {6, 18, 0}}, kStone);
+    for (const V at : {V{-22, -6, 0}, V{-17, 7, 0}}) {
+        m.part();
+        m.drum(at, 7.4f, 7.4f, 2, kStone, 22);
+        roundTower(m, {at.x, at.y, 2}, 6.6f, 15, 9, wall, roof);
+    }
+    for (const V at : {V{17, 13, 0}, V{20.5f, 14, 0}, V{18.6f, 13.4f, 2.4f}, V{1, 14, 0}}) {
+        m.part();
+        m.drum(at, 1.9f, 1.3f, 2.8f, sack, 9);
+    }
+}
+
 } // namespace
 
 const std::vector<Stamp>& cityTrade() {
@@ -356,7 +439,8 @@ const std::vector<Stamp>& cityTrade() {
         {"citysmithy", "Smithy", 2, 0x535b65, citySmithy, kSimple, nullptr},
         {"citystall", "Market stall", 2, 0x8d4034, cityStall, kSimple, nullptr},
         {"citywarehouse", "Warehouse", 2, 0x694938, cityWarehouse, kSimple, nullptr},
-        {"cityguildhall", "Guildhall", 2, 0x4a5d71, cityGuildhall, kSimple, nullptr},
+        {"citygranary", "Granary", 1, 0x8a5a3c, cityGranary, kSimple, nullptr},
+        {"cityguildhall", "Guildhall", 3, 0x4a5d71, cityGuildhall, kSimple, nullptr},
         {"citymill", "Mill", 2, 0x744734, cityMill, kSimple, nullptr},
     };
     return all;

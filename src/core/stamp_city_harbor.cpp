@@ -358,6 +358,54 @@ void cityWoodBridge(Model& m, std::uint32_t color, int) {
     for (const float x : {-5.6f, 5.6f}) wall(m, {x, -27, 5}, {x, 27, 5}, {2.6f}, 0.8f, {Stuff::Wood, 0x96704a});
 }
 
+// An old drawbridge along y that stays down: piles and planks, and toward the front two winch towers whose chains
+// hang slack to the far end of the leaf.
+void cityDrawbridge(Model& m, std::uint32_t color, int) {
+    const Paint planks = mainOf(Stuff::Plain, color), rail{Stuff::Wood, 0x7c5c40};
+    constexpr float kHalf = 9, kEnd = 40, kTowers = 20, kTip = -12, kDeck = 5;
+    for (const float y : {-34.0f, -23.0f, -13.5f, 33.0f})
+        for (const float x : {-kHalf + 0.8f, kHalf - 0.8f}) pile(m, x, y, kDeck - 1);
+    // The fixed parts, and the leaf between them, which is a little narrower and lies in iron edges.
+    boards(m, -kHalf, -kEnd, kHalf, kTip - 0.6f, kDeck, planks);
+    boards(m, -kHalf, kTowers - 2, kHalf, kEnd, kDeck, planks);
+    boards(m, -kHalf + 0.8f, kTip + 0.4f, kHalf - 0.8f, kTowers - 2.6f, kDeck, mainOf(Stuff::Plain, color));
+    for (const float y : {kTip - 0.2f, kTowers - 2.4f}) {
+        m.part();
+        m.box({-kHalf, y - 0.6f, kDeck - 1}, {2 * kHalf, 1.2f, 1.2f}, kIron);
+    }
+    for (const float x : {-kHalf + 0.4f, kHalf - 0.4f})
+        for (const auto& [from, to] : {std::pair{-kEnd, kTip - 1}, std::pair{kTowers + 5, kEnd}}) {
+            wall(m, {x, from, kDeck + 1.8f}, {x, to, kDeck + 1.8f}, {1}, 0.7f, rail);
+            for (float y = from + 0.6f; y <= to; y += (to - from - 1.2f) / 3) post(m, x, y, kDeck + 3.6f, 1);
+        }
+    for (const float side : {-1.0f, 1.0f}) { // the towers, on stone in the water
+        const float x = side * (kHalf + 4.4f);
+        m.part();
+        m.block({x - 5, kTowers - 5, -4}, {10, 10, 11}, 0.6f, kStone);
+        m.part();
+        m.box({x - 3.8f, kTowers - 3.8f, 7}, {7.6f, 7.6f, 12}, {Stuff::Wood, 0x80644a});
+        m.at({x, kTowers, 0});
+        hole(m, Back, 3.8f, 0, 11, 2.2f, 4.4f, false);
+        hole(m, Front, 3.8f, 0, 11, 2.2f, 4.4f, false);
+        hole(m, side < 0 ? Left : Right, 3.8f, 0, 11, 2.2f, 4.4f, false);
+        hip(m, 5, 5, 19, 7, kSlate);
+        m.at({0, 0, 0});
+    }
+    m.part();
+    m.box({-kHalf - 1, kTowers - 1, 16}, {2 * kHalf + 2, 2, 2}, kWood); // the beam between them
+    for (const float x : {-kHalf + 1.6f, kHalf - 1.6f}) {
+        m.part();
+        Line chain;
+        for (int i = 0; i <= 14; ++i) {
+            const float t = static_cast<float>(i) / 14, y = kTowers - 1 + (kTip + 2 - kTowers + 1) * t;
+            chain.push_back({x, y, std::max(kDeck + 0.5f, 16 + (kDeck - 15.5f) * t - 15 * t * (1 - t))});
+        }
+        m.ink(chain, 1.1f, 0, 0x6e4630); // rusted
+        m.part();
+        m.box({x - 0.7f, kTip + 1.4f, kDeck}, {1.4f, 1.4f, 1.2f}, kIron);
+    }
+}
+
 // Water between stone edges, along a line; `half` is half its width.
 // Its water belongs to the part that's open, so pools can run into it without a line.
 constexpr Paint kCanalWater{Stuff::Water, 0x368ab8}; // comes out as the canals that are drawn with the Streets tool
@@ -453,6 +501,7 @@ const std::vector<Stamp>& cityHarbor() {
         {"citytower", "Wall tower", 3, 0x8e8578, cityTower, kSimple, nullptr},
         {"citybridge", "Stone bridge", 2, 0x988e7f, cityBridge, kWet, nullptr},
         {"citywoodbridge", "Wooden bridge", 1, 0x8e7456, cityWoodBridge, kWet, nullptr},
+        {"citydrawbridge", "Drawbridge", 1, 0x86705a, cityDrawbridge, kWet, nullptr},
         {"citycanal", "Canal", 4, 0x988e7f, cityCanal, kPiece, nullptr},
     };
     return all;

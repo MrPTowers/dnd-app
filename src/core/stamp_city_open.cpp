@@ -260,6 +260,71 @@ void cityField(Model& m, std::uint32_t color, int variant) {
     }
 }
 
+// Farmland in calm, flat pieces that fit together on a grid of 20 units: long and short fields, square ones and strips.
+void cityFarmland(Model& m, std::uint32_t color, int variant) {
+    const float x = variant == 2 ? 20 : 40, y = variant == 3 ? 10 : 20;
+    const auto shade = [&](float by) {
+        std::uint32_t out = 0;
+        for (const int s : {0, 8, 16})
+            out |= static_cast<std::uint32_t>(std::min(255.0f, static_cast<float>((color >> s) & 255) * by)) << s;
+        return out;
+    };
+    const auto off = [&](int n) { return 0.7f + 1.6f * m.chance(n + variant * 31); };
+    const V a{-x + off(1), -y + off(2), 0.2f}, b{x - off(3), -y + off(4), 0.2f}, c{x - off(5), y - off(6), 0.2f},
+        d{-x + off(7), y - off(8), 0.2f};
+    m.part();
+    m.face({a, b, c, d}, mainOf(Stuff::Plain, color));
+    const auto spot = [&](float s, float t, float z = 0.35f) { // across and down, 0 to 1
+        V q = (a * (1 - s) + b * s) * (1 - t) + (d * (1 - s) + c * s) * t;
+        q.z = z;
+        return q;
+    };
+    const auto furrows = [&](bool across, float apart) {
+        const float wide = across ? 2 * x : 2 * y;
+        const int n = static_cast<int>(wide / apart);
+        for (int i = 1; i < n; ++i) {
+            const float at = (static_cast<float>(i) + 0.3f * (m.chance(i + 90) - 0.5f)) / static_cast<float>(n);
+            Line line;
+            for (int k = 0; k <= 8; ++k) {
+                const float along = 0.02f + 0.96f * static_cast<float>(k) / 8,
+                            bend = at + 0.012f * std::sin(along * 5 + static_cast<float>(variant));
+                line.push_back(across ? spot(bend, along) : spot(along, bend));
+            }
+            m.ink(line, i % 3 == 0 ? 0.9f : 0.55f, 0.2f, shade(i % 2 ? 0.74f : 1.17f));
+        }
+    };
+    if (variant == 5) { // a pasture, fenced, with tufts of grass
+        for (int i = 0; i < 26; ++i) {
+            const V q = spot(0.06f + 0.88f * m.chance(i + 200), 0.1f + 0.8f * m.chance(i + 240));
+            for (const float s : {-0.7f, 0.0f, 0.7f})
+                m.ink({q + V{s, -s, 0}, q + V{s * 1.8f, -s * 1.8f, 1.5f}}, 0.4f, 0.4f, shade(0.68f));
+        }
+        for (const auto& [from, to] : {std::pair{a, b}, std::pair{a, d}}) {
+            m.ink({from + V{0, 0, 1.6f}, to + V{0, 0, 1.6f}}, 0.5f, 0, 0x5b4632);
+            for (int i = 0; i <= 10; ++i) {
+                const V q = from + (to - from) * (static_cast<float>(i) / 10);
+                m.ink({q, q + V{0, 0, 2.4f}}, 0.6f, 0, 0x5b4632);
+            }
+        }
+        return;
+    }
+    furrows(variant == 1, variant == 4 ? 5.0f : 3.2f);
+    if (variant == 4) // cut, with the hay in stacks
+        for (int i = 0; i < 7; ++i) {
+            const V q =
+                spot(0.1f + 0.13f * static_cast<float>(i) + 0.03f * m.chance(i), 0.2f + 0.62f * m.chance(i + 20));
+            m.part();
+            m.cone({q.x, q.y, 0.3f}, 2.1f, 3.6f, {Stuff::Thatch, shade(1.12f)}, 10);
+        }
+    if (variant == 0 || variant == 2) // a hedge at the back
+        for (int i = 0; i < (variant == 2 ? 12 : 24); ++i) {
+            const V q = a + (b - a) * ((static_cast<float>(i) + 0.5f) / (variant == 2 ? 12.0f : 24.0f));
+            if (m.chance(i / 4 + 300) < 0.35f) continue;
+            const float r = 1.5f + 0.9f * m.chance(i + 320);
+            m.ball({q.x, q.y - 0.4f, r * 0.7f}, {r, r, r}, {Stuff::Leaf, i % 3 ? 0x4c5c2eU : 0x586734U}, 0.25f);
+        }
+}
+
 // A ring of steps, seats or walls: each row is how far out and how high.
 void ring(Model& m, const std::vector<std::pair<float, float>>& rows, Paint p) {
     std::vector<Line> lines;
@@ -275,8 +340,70 @@ void ring(Model& m, const std::vector<std::pair<float, float>>& rows, Paint p) {
     m.sheet(lines, p, true);
 }
 
-void cityArena(Model& m, std::uint32_t color, int) {
+// An arena that's still being built: its wall at every height, scaffolding, a crane and stone waiting to go up.
+void arenaSite(Model& m, Paint stone) {
+    constexpr int kParts = 32;
+    const auto at = [](float i, float r, float z) {
+        const float a = kPi / 2 + 2 * kPi * i / static_cast<float>(kParts);
+        return V{r * std::cos(a), r * std::sin(a), z};
+    };
+    const auto tall = [](int i) { // highest at the back, only its footing at the front
+        static constexpr float kHigh[] = {1.5f, 1.5f, 1.5f, 3,  1.5f, 1.5f, 3,  3,  5,  5, 8, 8, 12, 15, 15, 15,
+                                          15,   15,   15,   15, 15,   15,   12, 15, 12, 8, 8, 5, 5,  3,  3,  1.5f};
+        return kHigh[i % kParts];
+    };
+    m.part();
+    Line floor;
+    for (int i = 0; i < kParts; ++i) floor.push_back(at(static_cast<float>(i), 33, 0.15f));
+    m.face(floor, {Stuff::Plain, 0xa08660});
+    for (int i = 0; i < kParts; ++i) {
+        const auto k = static_cast<float>(i);
+        const float h = tall(i);
+        for (int row = 0; row < (h > 11 ? 3 : h > 7 ? 2 : 1); ++row) { // the seats behind it, as far as they are
+            const float r = 33.6f - 4 * static_cast<float>(row), in = r - 4, z = h - 3.4f * static_cast<float>(row);
+            m.part();
+            m.face({at(k, r, z), at(k + 1, r, z), at(k + 1, in, z), at(k, in, z)}, stone);
+            m.face({at(k, in, z), at(k + 1, in, z), at(k + 1, in, 0), at(k, in, 0)}, stone);
+            m.face({at(k, r, 0), at(k + 1, r, 0), at(k + 1, r, z), at(k, r, z)}, stone);
+            m.face({at(k, r, 0), at(k, in, 0), at(k, in, z), at(k, r, z)}, stone);
+            m.face({at(k + 1, r, 0), at(k + 1, in, 0), at(k + 1, in, z), at(k + 1, r, z)}, stone);
+        }
+    }
+    for (int i = 20; i < 26; ++i) { // scaffolding on the right, and on the left
+        for (const int q : {i, i - 13}) {
+            const auto k = static_cast<float>(q);
+            const V foot = at(k, 37, 0), next = at(k + 1, 37, 0);
+            m.ink({foot, foot + V{0, 0, 13}}, 0.9f, 0, 0x6b4f36);
+            for (const float z : {5.0f, 10.0f}) {
+                m.part();
+                m.face({at(k, 34, z), at(k + 1, 34, z), at(k + 1, 37.4f, z), at(k, 37.4f, z)}, {Stuff::Wood, 0x9a7a55});
+            }
+            m.ink({foot, next + V{0, 0, 9.6f}}, 0.5f, 0, 0x6b4f36);
+        }
+    }
+    m.part(); // the crane, in the middle
+    m.box({-9, -9, 0}, {9, 9, 1.6f}, kWood);
+    m.tube({{-4.5f, -4.5f, 1}, {-4.5f, -4.5f, 30}}, {1.3f, 0.9f}, kWood);
+    m.part();
+    m.tube({{-10, 1, 20}, {10, -19, 33}}, {0.9f, 0.7f}, kWood);
+    m.ink({{-4.5f, -4.5f, 30}, {10, -19, 33}}, 0.6f, 0);
+    m.ink({{10, -19, 33}, {10, -19, 18}}, 0.6f, 0);
+    m.part();
+    m.box({7.5f, -21.5f, 14}, {5, 5, 4}, stone);
+    for (int i = 0; i < 9; ++i) { // stone blocks and planks
+        m.part();
+        const float x = 3 + 5.4f * static_cast<float>(i % 3), y = 5 + 5.4f * std::floor(static_cast<float>(i) / 3);
+        m.box({x, y, 0}, {4.4f, 4.4f, i % 4 == 1 ? 6.0f : 3.4f}, stone);
+    }
+    for (int i = 0; i < 5; ++i) {
+        m.part();
+        m.box({-20, 8 + 1.8f * static_cast<float>(i), 0}, {14, 1.6f, 1.2f + 0.6f * static_cast<float>(i % 2)}, kWood);
+    }
+}
+
+void cityArena(Model& m, std::uint32_t color, int variant) {
     const Paint stone = mainOf(Stuff::Stone, color);
+    if (variant == 1) return arenaSite(m, stone);
     ring(m, {{34, 0}, {33.4f, 15}}, stone);
     ring(m, {{34.2f, 15}, {34.2f, 16}, {31.6f, 16}, {31.6f, 13}}, stone);
     for (int i = 0; i < 4; ++i) {
@@ -442,13 +569,15 @@ void cityTree(Model& m, std::uint32_t color, int variant) {
 
 const std::vector<Stamp>& cityOpen() {
     static const Model::Finish kSimple{false, 0, 0.7f, 1, 0, 0.75f, 20};
+    static const Model::Finish kFlat{false, 0, 0.25f, 0.5f, 0, 0.6f, 6};
     static const std::vector<Stamp> all = {
         {"cityfountain", "Fountain", 2, 0x988e7f, cityFountain, kSimple, nullptr},
         {"citystatue", "Statue", 3, 0xa9a296, cityStatue, kSimple, nullptr},
         {"citywell", "Well", 2, 0x765238, cityWell, kSimple, nullptr},
         {"citygarden", "Garden", 3, 0x9b4c42, cityGarden, kSimple, nullptr},
         {"cityfield", "Farm plot", 3, 0xa98d4f, cityField, kSimple, nullptr},
-        {"cityarena", "Arena", 1, 0x988b7a, cityArena, kSimple, nullptr},
+        {"cityfarmland", "Farmland", 6, 0x9c8a56, cityFarmland, kFlat, nullptr},
+        {"cityarena", "Arena", 2, 0x988b7a, cityArena, kSimple, nullptr},
         {"citypit", "Fighting ring", 1, 0x81684d, cityPit, kSimple, nullptr},
         {"citywagon", "Wagon", 3, 0xb5aa8e, cityWagon, kSimple, nullptr},
         {"citytree", "Street tree", 3, 0x506632, cityTree, kSimple, nullptr},

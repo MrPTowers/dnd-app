@@ -100,13 +100,14 @@ const std::vector<StampGroup>& buildingGroups() {
         };
         return std::vector<StampGroup>{
             {"Homes and trade", named({"citytownhouse", "citycottage", "citymanor", "cityshop", "cityinn", "citysmithy",
-                                       "citystall", "citywarehouse", "cityguildhall", "citymill"})},
-            {"Faith and rule", named({"citytemple", "cityshrine", "citygraveyard", "citytownhall", "citykeep",
-                                      "citybarracks", "cityprison", "citylibrary", "cityschool"})},
+                                       "citystall", "citywarehouse", "citygranary", "cityguildhall", "citymill"})},
+            {"Faith and rule",
+             named({"citytemple", "cityshrine", "citygraveyard", "citytownhall", "citykeep", "citybarracks",
+                    "cityprison", "citylibrary", "cityschool", "citypalace", "citybaths"})},
             {"Harbor and walls", named({"citydock", "cityshipyard", "citycrane", "citylighthouse", "citygatehouse",
-                                        "citytower", "citybridge", "citywoodbridge", "citycanal"})},
-            {"Open spaces", named({"cityfountain", "citystatue", "citywell", "citygarden", "cityfield", "cityarena",
-                                   "citypit", "citywagon", "citytree"})}};
+                                        "citytower", "citybridge", "citywoodbridge", "citydrawbridge", "citycanal"})},
+            {"Open spaces", named({"cityfountain", "citystatue", "citywell", "citygarden", "cityfield", "cityfarmland",
+                                   "cityarena", "citypit", "citywagon", "citytree"})}};
     }();
     return all;
 }
@@ -122,7 +123,9 @@ const std::vector<const stamps::Stamp*>& lightKinds() {
 
 int usualLayer(const std::string& id) {
     if (id == "citycanal") return kUsualLayer - 2;
-    return oneOf(id, {"citybridge", "citywoodbridge", "citygarden", "cityfield"}) ? kUsualLayer - 1 : kUsualLayer;
+    return oneOf(id, {"citybridge", "citywoodbridge", "citydrawbridge", "citygarden", "cityfield", "cityfarmland"})
+               ? kUsualLayer - 1
+               : kUsualLayer;
 }
 
 int turnStep(double turn) {
