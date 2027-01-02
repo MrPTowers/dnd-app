@@ -82,6 +82,8 @@ const std::vector<StampGroup>& stampGroups() {
              named({"piecehouse", "piecetower", "piecewall", "piecegate", "bridge", "pier"})},
             {"Places", whole(stamps::places())},
             {"Sea", whole(stamps::seaThings())},
+            {"Creatures",
+             named({"hornedserpent", "finnedserpent", "greatserpent", "octopus", "tentacles", "flyingdragon"})},
             {"Decoration", whole(stamps::decoration())}};
     }();
     return all;
@@ -152,10 +154,12 @@ void fitPicture(MapStamp& s, double wide, double tall, const PictureCorner& corn
 }
 
 StampHome stampHome(const std::string& id) {
-    if (oneOf(id, {"ship", "warship", "rowboat", "shipwreck", "whirlpool", "storm", "drowned"})) return StampHome::Sea;
+    if (oneOf(id, {"ship", "warship", "rowboat", "shipwreck", "whirlpool", "storm", "drowned", "hornedserpent",
+                   "finnedserpent", "greatserpent", "octopus", "tentacles"}))
+        return StampHome::Sea;
     if (id.rfind(kOwnStamp, 0) == 0 || (id.size() > 4 && id.rfind("city", 0) == 0) ||
         oneOf(id, {"lighthouse", "bridge", "pier", "port", "falls", "cliff", "compass", "banner", "scroll", "scalebar",
-                   "smallrock", "rocks", "crags", "cascade"}))
+                   "smallrock", "rocks", "crags", "cascade", "flyingdragon"}))
         return StampHome::Anywhere;
     return StampHome::Land;
 }

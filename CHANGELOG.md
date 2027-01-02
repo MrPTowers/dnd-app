@@ -4,6 +4,12 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 2.0.0-rc.3 - unreleased
 
+- **Stamps: creatures (#554).** Six new ones with 13 drawings, in a group of their own.
+  - Horned serpent, Finned serpent and Great serpent rise from the water in loops. The great one has antlers and a shadow under it, and its tail is a drawing of its own, so you choose how far off it surfaces.
+  - Octopus, and Tentacles: one stretched out on the water, one about to strike, or three at once.
+  - Dragon: flying, seen from above or from the side.
+  - The color you pick is the creature's hide. Fins, suckers and wings follow it; eyes, teeth, antlers and the horned serpent's orange fins stay as they are.
+  - The sea's creatures go in the sea; the dragon can go anywhere.
 - **Stamps: trees and falls (#553).** Nine new ones with 30 drawings, in the same pen style as the new rocks.
   - Billowy trees, Leafy trees, Dark pines and Autumn trees come alone, in twos or threes and as a thicket. Stamped close together they make a dense wood.
   - One color gives a whole autumn wood: some trees come out redder than it, others more golden.

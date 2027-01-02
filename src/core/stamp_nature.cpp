@@ -2,6 +2,7 @@
 
 #include "core/stamp_nature.h"
 
+#include "core/stamp_creature.h"
 #include "core/stamp_parts.h"
 #include "core/stamp_ranges.h"
 #include "core/stamps.h"
@@ -211,6 +212,13 @@ const std::vector<Stamp>& nature() {
         {"flattrees", "Savanna trees", 3, 0xb08428, nullptr, {}, flatTrees},
         {"cacti", "Cacti", 3, 0x68843f, nullptr, {}, cacti},
         {"cascade", "Wide waterfall", 3, 0x4c8c9e, nullptr, {}, cascade},
+        // Creatures (#554).
+        {"hornedserpent", "Horned serpent", 2, 0x57506a, nullptr, {}, hornedSerpent},
+        {"finnedserpent", "Finned serpent", 2, 0x4f9c9a, nullptr, {}, finnedSerpent},
+        {"greatserpent", "Great serpent", 2, 0x8a4048, nullptr, {}, greatSerpent},
+        {"octopus", "Octopus", 2, 0x6f4c68, nullptr, {}, octopus},
+        {"tentacles", "Tentacles", 3, 0x7c4044, nullptr, {}, tentacles},
+        {"flyingdragon", "Dragon", 2, 0xb83a2c, nullptr, {}, flyingDragon},
     };
     return all;
 }
