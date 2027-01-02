@@ -12,7 +12,9 @@ void spireCastle(Model& m, std::uint32_t color, int variant);
 void darkCastle(Model& m, std::uint32_t color, int variant);
 void bogVillage(Model& m, std::uint32_t color, int variant);
 void hutVillage(Model& m, std::uint32_t color, int variant);
-void craterTown(Model& m, std::uint32_t color, int variant);
+void openCrater(Model& m, std::uint32_t color, int variant);
+void domedTown(Model& m, std::uint32_t color, int variant);
+void loggingTown(Model& m, std::uint32_t color, int variant);
 void paleTower(Model& m, std::uint32_t color, int variant);
 // stamp_lost.cpp
 void jungleRuins(Model& m, std::uint32_t color, int variant);

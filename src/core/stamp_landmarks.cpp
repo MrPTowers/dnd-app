@@ -412,16 +412,18 @@ void hutVillage(Model& m, std::uint32_t color, int variant) {
     }
 }
 
-void craterTown(Model& m, std::uint32_t color, int variant) {
-    const Paint blue = mainOf(Stuff::Tiles, color), pale{Stuff::Stone, 0xb9b0a2}, earth{Stuff::Rock, 0x8a7055};
+void openCrater(Model& m, std::uint32_t color, int variant) {
+    // The floor is free, for a town or whatever stands in it.
+    const Paint earth = mainOf(Stuff::Rock, color), floor{Stuff::Rock, 0x6f6152};
+    const float high = variant ? 11.0f : 7.0f;
+    const std::uint32_t seed = variant ? 751 : 741;
     const auto height = [=](float x, float y) {
-        const float a = std::atan2(y, x), d = std::hypot(x, y) + (paint::fbm(741, x / 9, y / 9) - 0.5f) * 6;
-        const float rim =
-            7 + (paint::fbm(742, std::cos(a) * 4 + 9, std::sin(a) * 4 + 9) - 0.5f) * 8 + (variant ? 4.0f : 0.0f);
+        const float a = std::atan2(y, x), d = std::hypot(x, y) + (paint::fbm(seed, x / 9, y / 9) - 0.5f) * 6;
+        const float rim = high + (paint::fbm(seed + 1, std::cos(a) * 4 + 9, std::sin(a) * 4 + 9) - 0.5f) * 8;
         if (d > 34) return rim * std::pow(std::max(0.0f, 1 - std::max(0.0f, d - 35) / 17), 1.6f) - 0.8f;
         return 1 + (rim - 1) * smooth01(std::clamp((d - 27) / 7, 0.0f, 1.0f));
     };
-    ground(m, 56, height, [=](V a) { return std::hypot(a.x, a.y) < 28 ? Paint{Stuff::Rock, 0x6f6152} : earth; });
+    ground(m, 56, height, [=](V a) { return std::hypot(a.x, a.y) < 28 ? floor : earth; });
     for (int i = 0; i < 30; ++i) { // cracks that run out from it
         const float a = 2 * kPi * (static_cast<float>(i) + 0.7f * m.chance(i)) / 30;
         const float from = i % 3 ? 35.0f : 28.0f, to = i % 3 ? 43 + 11 * m.chance(i + 40) : 33.0f;
@@ -434,24 +436,138 @@ void craterTown(Model& m, std::uint32_t color, int variant) {
         }
         m.ink(l, 0.8f, 0.8f);
     }
-    int n = 0;
-    for (const House& h : {House{-18, -3, kQuarter, 11, 9, 7, 7, blue, kPlaster, false, true},
-                           House{-9, 11, 0, 11, 9, 7, 7, blue, kPlaster, true, false},
-                           House{7, 13, kQuarter, 11, 9, 7, 7, blue, kPlaster, false, true},
-                           House{17, 3, 0, 11, 9, 7, 7, blue, kPlaster, false, false},
-                           House{-3, -19, 0, 11, 9, 7, 7, blue, kPlaster, true, true}})
-        house(m, h, n++);
-    needle(m, {-9, -10, 0}, 4, variant ? 30.0f : 21.0f, 14, pale, blue),
-        needle(m, {13, -12, 0}, 3.6f, variant ? 25.0f : 18.0f, 12, pale, blue);
-    if (variant == 0) {
-        m.part();
-        m.drum({2, -3, 0}, 7, 7, 13, pale);
-        dome(m, {2, -3, 13}, 7.4f, blue);
-    } else
-        needle(m, {1, -3, 0}, 6, 40, 22, pale, blue);
+    for (int i = 0; i < 7; ++i) { // and across its floor
+        const float a = 2.4f * static_cast<float>(i), d = 4 + 14 * m.chance(i + 120), turn = a + 1 + m.chance(i + 130);
+        Line l;
+        for (int k = 0; k <= 4; ++k) {
+            const float t = 2.6f * static_cast<float>(k), side = 1.2f * (m.chance(i * 5 + k + 140) - 0.5f);
+            l.push_back({d * std::cos(a) + t * std::cos(turn) - side * std::sin(turn),
+                         d * std::sin(a) + t * std::sin(turn) + side * std::cos(turn), 1.4f});
+        }
+        m.ink(l, 0.6f, 0.8f);
+    }
     for (int i = 0; i < 12; ++i) {
         const float a = 2.4f * static_cast<float>(i), d = 39 + 12 * m.chance(i + 70);
         boulder(m, {d * std::cos(a), d * std::sin(a), 0}, 1.2f + 1.5f * m.chance(i + 90), i, earth);
+    }
+}
+
+void domedTown(Model& m, std::uint32_t color, int variant) {
+    const Paint blue = mainOf(Stuff::Tiles, color), pale{Stuff::Stone, 0xb9b0a2};
+    int n = 0;
+    for (const House& h : {House{-20, -3, kQuarter, 11, 9, 7, 7, blue, kPlaster, false, true},
+                           House{-10, 11, 0, 11, 9, 7, 7, blue, kPlaster, true, false},
+                           House{6, 15, kQuarter, 11, 9, 7, 7, blue, kPlaster, false, true},
+                           House{18, 5, 0, 11, 9, 7, 7, blue, kPlaster, false, false},
+                           House{-4, -20, 0, 11, 9, 7, 7, blue, kPlaster, true, true},
+                           House{20, -9, kQuarter, 10, 8, 6.5f, 6.5f, blue, kPlaster, true, false}})
+        house(m, h, n++);
+    needle(m, {-10, -11, 0}, 4, variant ? 30.0f : 21.0f, 14, pale, blue);
+    needle(m, {12, -13, 0}, 3.6f, variant ? 25.0f : 18.0f, 12, pale, blue);
+    if (variant == 0) {
+        m.part();
+        m.drum({1, -3, 0}, 7, 7, 13, pale);
+        dome(m, {1, -3, 13}, 7.4f, blue);
+        m.part();
+        m.drum({-20, 9, 0}, 3.6f, 3.6f, 7, pale);
+        dome(m, {-20, 9, 7}, 3.9f, blue);
+    } else
+        needle(m, {1, -3, 0}, 6, 40, 22, pale, blue);
+}
+
+void loggingTown(Model& m, std::uint32_t color, int variant) {
+    const Paint roof = mainOf(Stuff::Tiles, color), logs{Stuff::Wood, 0x9a7048}, bark{Stuff::Wood, 0x7a5232},
+                cut{Stuff::Plain, 0xd9b27a}, iron{Stuff::Plain, 0x9a9da0};
+    const auto trunk = [&](V a, V b, float r) { // a felled one, its ends pale
+        m.part();
+        m.tube({a, b}, {r}, bark);
+        const V d = unit(b - a), side = unit(V{-d.y, d.x, 0});
+        Line end;
+        for (int i = 0; i < 10; ++i) {
+            const float t = 2 * kPi * static_cast<float>(i) / 10;
+            end.push_back(b + d * 0.1f + side * (r * std::cos(t)) + V{0, 0, r * std::sin(t)});
+        }
+        m.part();
+        m.face(end, cut);
+    };
+    const auto pile = [&](float x, float y, bool turned, float len, int rows) { // logs stacked up
+        for (int row = 0; row < rows; ++row)
+            for (int i = 0; i < rows - row; ++i) {
+                const float off = (static_cast<float>(i) - static_cast<float>(rows - row - 1) / 2) * 3.5f,
+                            z = 1.7f + 3 * static_cast<float>(row);
+                const V a = turned ? V{x + off, y - len / 2, z} : V{x - len / 2, y + off, z},
+                        b = turned ? V{x + off, y + len / 2, z} : V{x + len / 2, y + off, z};
+                trunk(a, b, 1.7f);
+            }
+    };
+    const auto stump = [&](float x, float y, float r) {
+        m.part();
+        m.drum({x, y, 0}, r * 1.3f, r, 2.4f, bark, 10, false);
+        m.part();
+        m.drum({x, y, 2.4f}, r, r, 0.1f, cut, 10);
+    };
+    const auto cabin = [&](float x, float y, bool turned, float len, int n) { // built of logs
+        house(m, {x, y, turned ? kQuarter : 0, len, 9.5f, 6.5f, 6.5f, roof, logs, false, n % 3 != 2}, n);
+        for (int i = 1; i < 4; ++i) { // the seams between them
+            const float z = 1.6f * static_cast<float>(i), front = (turned ? len : 9.5f) / 2 + 0.15f,
+                        half = (turned ? 9.5f : len) / 2;
+            m.ink({{x - half, y + front, z}, {x + half, y + front, z}}, 0.35f, 0);
+            m.ink({{x + half + 0.15f, y - front, z}, {x + half + 0.15f, y + front, z}}, 0.35f, 0);
+        }
+    };
+    const auto sawmill = [&](float x, float y) { // a roof on posts over the saw
+        const float a = 13, b = 7.5f;
+        for (const float u : {-a, 0.0f, a})
+            for (const float v : {-b, b}) {
+                m.part();
+                m.box({x + u - 0.8f, y + v - 0.8f, 0}, {1.6f, 1.6f, 11}, kWood);
+            }
+        m.part();
+        m.box({x - a - 1, y - b - 0.4f, 0}, {2 * a + 2, 0.8f, 11}, logs); // closed behind
+        for (const float s : {-1.0f, 1.0f}) {
+            m.part();
+            m.face({{x - a - 2, y, 20},
+                    {x + a + 2, y, 20},
+                    {x + a + 2, y + s * (b + 2.5f), 10.4f},
+                    {x - a - 2, y + s * (b + 2.5f), 10.4f}},
+                   roof);
+        }
+        m.part();
+        m.face({{x + a, y - b, 11}, {x + a, y + b, 11}, {x + a, y, 19}}, logs);
+        m.part();
+        m.box({x - a + 2, y + 1.5f, 0}, {2 * a + 4, 3.4f, 3}, kWood); // the bench
+        trunk({x - 6, y + 3.2f, 4.5f}, {x + a + 7, y + 3.2f, 4.5f}, 1.5f);
+        Line blade;
+        for (int i = 0; i < 20; ++i) {
+            const float t = 2 * kPi * static_cast<float>(i) / 20, r = i % 2 ? 4.0f : 4.6f;
+            blade.push_back({x + 5 + r * std::cos(t), y + 5.1f, 4.5f + r * std::sin(t)});
+        }
+        m.part();
+        m.face(blade, iron);
+    };
+    if (variant == 0) { // around the sawmill
+        sawmill(-4, -6);
+        cabin(-27, -14, true, 13, 0), cabin(-25, 9, true, 12, 1), cabin(18, -23, false, 13, 2),
+            cabin(29, -8, true, 12, 3), cabin(-9, 27, false, 13, 4);
+        pile(12, 15, false, 15, 3), pile(28, 11, true, 12, 2);
+        for (const V s : {V{-12, 14, 0}, V{1, 24, 0}, V{9, 28, 0}, V{27, 24, 0}, V{-31, 22, 0}}) stump(s.x, s.y, 1.7f);
+        crates(m, -14, 8, 0, 3);
+        for (const V t : {V{-38, -4, 19}, V{-34, -27, 22}, V{-16, -32, 21}, V{3, -35, 23}, V{35, -24, 20},
+                          V{-38, 17, 17}, V{-24, 32, 16}, V{38, 4, 17}})
+            fir(m, t.x, t.y, t.z);
+    } else { // cabins along a yard full of timber
+        cabin(-24, -16, false, 14, 5), cabin(-6, -19, true, 13, 6), cabin(11, -18, false, 14, 7),
+            cabin(28, -14, true, 12, 8), cabin(-31, 3, true, 12, 9), cabin(-25, 22, false, 13, 10);
+        pile(-9, 3, false, 17, 4), pile(13, 2, false, 14, 3), pile(3, 21, true, 14, 3);
+        m.part(); // a hoist over the largest pile
+        m.tube({{-20, 9, 0}, {-15, 3, 21}}, {1, 0.8f}, kWood);
+        m.tube({{-20, -3, 0}, {-15, 3, 21}}, {1, 0.8f}, kWood);
+        m.tube({{-17, 3, 17}, {-3, 3, 23}}, {0.9f, 0.6f}, kWood);
+        m.ink({{-3, 3, 23}, {-3, 3, 12}}, 0.5f, 0);
+        for (const V s : {V{18, 17, 0}, V{26, 10, 0}, V{22, 27, 0}, V{-10, 27, 0}, V{32, 21, 0}}) stump(s.x, s.y, 1.8f);
+        for (const V t : {V{-36, -24, 21}, V{-15, -32, 22}, V{1, -34, 20}, V{20, -32, 23}, V{38, -3, 18},
+                          V{-40, 14, 18}, V{-37, 29, 16}})
+            fir(m, t.x, t.y, t.z);
     }
 }
 

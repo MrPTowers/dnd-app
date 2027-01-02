@@ -77,6 +77,10 @@ TEST(stamps_stand_in_order) {
     all[3].layer = 12;
     all[4].layer = 8;
     CHECK((stampOrder(all) == std::vector<std::size_t>{4, 1, 2, 0, 3}));
+    // A town in the middle of an open crater is in front of it, whichever came first; a tree behind it stays behind.
+    const std::vector<MapStamp> crater = {stamp("domedtown", 200, 200), stamp("opencrater", 200, 200),
+                                          stamp("firtree", 200, 60)};
+    CHECK((stampOrder(crater) == std::vector<std::size_t>{2, 1, 0}));
 }
 
 TEST(a_stamp_goes_past_what_it_touches) {
