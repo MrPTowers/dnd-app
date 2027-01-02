@@ -4,6 +4,12 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 2.0.0-rc.3 - unreleased
 
+- **Stamps: trees and falls (#553).** Nine new ones with 30 drawings, in the same pen style as the new rocks.
+  - Billowy trees, Leafy trees, Dark pines and Autumn trees come alone, in twos or threes and as a thicket. Stamped close together they make a dense wood.
+  - One color gives a whole autumn wood: some trees come out redder than it, others more golden.
+  - Ancient tree is a broad giant for a landmark. Mossy trees are for swamps and Savanna trees for dry land.
+  - Cacti are in Canyon and desert, and Wide waterfall is in Cliffs and falls: leaning, between rocks, or in two steps. It can stand anywhere, and so can Crags now, which makes them reefs in the sea.
+  - For travel, all of the trees count as forest except Savanna trees, which stand too far apart.
 - **Stamps: mountains and rocks (#552).** Seven new ones with 21 drawings, in the style of a colored pen drawing: pale faces with fine specks, lines in the rock's own color, and a foot that fades into the ground.
   - Tawny mountain, Crags and Cave mouth are with the mountains. Canyon rocks, Rock spires, Rock arch and Dunes are in a new group, Canyon and desert.
   - Each has several drawings, a color you can change, and its own look in ink on parchment.

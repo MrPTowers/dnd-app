@@ -73,9 +73,11 @@ const std::vector<StampGroup>& stampGroups() {
         return std::vector<StampGroup>{
             {"Mountains and hills", named({"rangepeak", "foothills", "smallhill", "smallrock", "mountain", "peak",
                                            "volcano", "hill", "rocks", "crater", "tawnypeak", "crags", "cavemouth"})},
-            {"Canyon and desert", named({"canyonrocks", "spires", "rockarch", "dunes"})},
-            {"Cliffs and falls", named({"cliff", "falls"})},
-            {"Trees", named({"roundtree", "firtree", "palm", "baretree", "treetops", "greattree", "grove"})},
+            {"Canyon and desert", named({"canyonrocks", "spires", "rockarch", "dunes", "cacti"})},
+            {"Cliffs and falls", named({"cliff", "falls", "cascade"})},
+            {"Trees",
+             named({"roundtree", "firtree", "palm", "baretree", "treetops", "greattree", "grove", "ancienttree",
+                    "billowtrees", "leafytrees", "autumntrees", "darkpines", "mosstrees", "flattrees"})},
             {"Houses, walls and piers",
              named({"piecehouse", "piecetower", "piecewall", "piecegate", "bridge", "pier"})},
             {"Places", whole(stamps::places())},
@@ -153,7 +155,7 @@ StampHome stampHome(const std::string& id) {
     if (oneOf(id, {"ship", "warship", "rowboat", "shipwreck", "whirlpool", "storm", "drowned"})) return StampHome::Sea;
     if (id.rfind(kOwnStamp, 0) == 0 || (id.size() > 4 && id.rfind("city", 0) == 0) ||
         oneOf(id, {"lighthouse", "bridge", "pier", "port", "falls", "cliff", "compass", "banner", "scroll", "scalebar",
-                   "smallrock", "rocks"}))
+                   "smallrock", "rocks", "crags", "cascade"}))
         return StampHome::Anywhere;
     return StampHome::Land;
 }
@@ -357,7 +359,8 @@ void stampTravelTerrain(TerrainGrid& grid, const std::vector<MapStamp>& all) {
             ground = Terrain::Mountains;
         else if (oneOf(s.id, {"foothills", "hill", "smallhill", "canyonrocks"}))
             ground = Terrain::Hills;
-        else if (oneOf(s.id, {"roundtree", "firtree", "palm", "treetops", "greattree", "grove"}))
+        else if (oneOf(s.id, {"roundtree", "firtree", "palm", "treetops", "greattree", "grove", "ancienttree",
+                              "billowtrees", "leafytrees", "autumntrees", "darkpines", "mosstrees"}))
             ground = Terrain::Forest;
         else
             continue;

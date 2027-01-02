@@ -28,5 +28,16 @@ Model::Picture spires(float scale, bool parchment, std::uint32_t color, int vari
 Model::Picture rockArch(float scale, bool parchment, std::uint32_t color, int variant);
 Model::Picture dunes(float scale, bool parchment, std::uint32_t color, int variant);
 Model::Picture caveMouth(float scale, bool parchment, std::uint32_t color, int variant);
+// stamp_trees.cpp
+Model::Picture ancientTree(float scale, bool parchment, std::uint32_t color, int variant);
+Model::Picture billowTrees(float scale, bool parchment, std::uint32_t color, int variant);
+Model::Picture leafyTrees(float scale, bool parchment, std::uint32_t color, int variant);
+Model::Picture mossTrees(float scale, bool parchment, std::uint32_t color, int variant);
+Model::Picture flatTrees(float scale, bool parchment, std::uint32_t color, int variant);
+Model::Picture flameTrees(float scale, bool parchment, std::uint32_t color, int variant);
+Model::Picture darkPines(float scale, bool parchment, std::uint32_t color, int variant);
+Model::Picture cacti(float scale, bool parchment, std::uint32_t color, int variant);
+// stamp_cascade.cpp
+Model::Picture cascade(float scale, bool parchment, std::uint32_t color, int variant);
 
 } // namespace dnd::stamps

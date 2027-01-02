@@ -202,6 +202,15 @@ const std::vector<Stamp>& nature() {
         {"spires", "Rock spires", 3, 0xbc7046, nullptr, {}, spires},
         {"rockarch", "Rock arch", 3, 0xb77a4c, nullptr, {}, rockArch},
         {"dunes", "Dunes", 3, 0xcbb083, nullptr, {}, dunes},
+        {"ancienttree", "Ancient tree", 2, 0x8c8434, nullptr, {}, ancientTree},
+        {"billowtrees", "Billowy trees", 4, 0x6b7a30, nullptr, {}, billowTrees},
+        {"leafytrees", "Leafy trees", 4, 0x557d49, nullptr, {}, leafyTrees},
+        {"autumntrees", "Autumn trees", 4, 0xc4642a, nullptr, {}, flameTrees},
+        {"darkpines", "Dark pines", 4, 0x4a5426, nullptr, {}, darkPines},
+        {"mosstrees", "Mossy trees", 3, 0x857420, nullptr, {}, mossTrees},
+        {"flattrees", "Savanna trees", 3, 0xb08428, nullptr, {}, flatTrees},
+        {"cacti", "Cacti", 3, 0x68843f, nullptr, {}, cacti},
+        {"cascade", "Wide waterfall", 3, 0x4c8c9e, nullptr, {}, cascade},
     };
     return all;
 }
