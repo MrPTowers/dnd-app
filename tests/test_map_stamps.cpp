@@ -81,6 +81,11 @@ TEST(stamps_stand_in_order) {
     const std::vector<MapStamp> crater = {stamp("domedtown", 200, 200), stamp("opencrater", 200, 200),
                                           stamp("firtree", 200, 60)};
     CHECK((stampOrder(crater) == std::vector<std::size_t>{2, 1, 0}));
+    // Fog lies over what is in front of it, but not over a higher layer.
+    std::vector<MapStamp> fog = {stamp("fogbank", 200, 100), stamp("searocks", 200, 300), stamp("ghostship", 200, 50)};
+    CHECK((stampOrder(fog) == std::vector<std::size_t>{2, 1, 0}));
+    fog[2].layer = 12;
+    CHECK((stampOrder(fog) == std::vector<std::size_t>{1, 0, 2}));
 }
 
 TEST(a_stamp_goes_past_what_it_touches) {

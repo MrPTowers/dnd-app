@@ -4,6 +4,13 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 2.0.0-rc.3 - unreleased
 
+- **Stamps: sea and fog (#556).** Seven new ones with 21 drawings, in the Sea group.
+  - Fog bank is soft and half see-through. It lies over the other stamps on its layer by itself, on land too.
+  - Sea rocks: one alone, a long back, three together or a whole reef.
+  - Striped sail is a small boat; its color is that of the stripes. Ghost ship is pale, torn and fades into the water.
+  - Wreck on rocks: heeled over, broken in two, down to its ribs, or only its bow.
+  - Iceberg: a tall one, a flat one and a small one, with what lies under the water showing through.
+  - Pale whirlpool is drawn with lines on light water and turns either way.
 - **Stamps: places (#555).** Thirteen new ones with 28 drawings, in the style of the places you had.
   - Towns: Walled town (dark walls around red halls, or houses packed around tall towers) and Palisade town (a red pagoda, or a stepped hill of green stone).
   - Castles: Spired castle, Dark castle and Pale tower. The color is that of their roofs.

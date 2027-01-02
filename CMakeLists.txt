@@ -158,6 +158,8 @@ add_library(dnd_core STATIC
     src/core/stamp_places.cpp
     src/core/stamp_town_pieces.cpp
     src/core/stamp_sea.cpp
+    src/core/stamp_open_sea.cpp
+    src/core/stamp_pen_ships.cpp
     src/core/stamp_ships.cpp
     src/core/stamp_sheet.cpp
     src/core/stamp_storms.cpp

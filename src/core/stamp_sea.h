@@ -19,4 +19,14 @@ void ripples(Model& m, V middle, float wide, float deep, int rings);
 Model::Picture whirlpool(float scale, bool parchment, std::uint32_t color, int variant);
 Model::Picture storm(float scale, bool parchment, std::uint32_t color, int variant);
 
+// stamp_pen_ships.cpp (#556)
+Model::Picture stripedBoat(float scale, bool parchment, std::uint32_t color, int variant);
+Model::Picture ghostShip(float scale, bool parchment, std::uint32_t color, int variant);
+Model::Picture wreckOnRocks(float scale, bool parchment, std::uint32_t color, int variant);
+// stamp_open_sea.cpp (#556)
+Model::Picture fogBank(float scale, bool parchment, std::uint32_t color, int variant);
+Model::Picture seaRocks(float scale, bool parchment, std::uint32_t color, int variant);
+Model::Picture iceberg(float scale, bool parchment, std::uint32_t color, int variant);
+Model::Picture paleWhirlpool(float scale, bool parchment, std::uint32_t color, int variant);
+
 } // namespace dnd::stamps

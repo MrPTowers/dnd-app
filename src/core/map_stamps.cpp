@@ -11,6 +11,7 @@
 #include <array>
 #include <cmath>
 #include <initializer_list>
+#include <limits>
 #include <map>
 #include <mutex>
 #include <numeric>
@@ -155,11 +156,12 @@ void fitPicture(MapStamp& s, double wide, double tall, const PictureCorner& corn
 
 StampHome stampHome(const std::string& id) {
     if (oneOf(id, {"ship", "warship", "rowboat", "shipwreck", "whirlpool", "storm", "drowned", "hornedserpent",
-                   "finnedserpent", "greatserpent", "octopus", "tentacles"}))
+                   "finnedserpent", "greatserpent", "octopus", "tentacles", "stripedboat", "ghostship", "rockwreck",
+                   "searocks", "iceberg", "palewhirlpool"}))
         return StampHome::Sea;
     if (id.rfind(kOwnStamp, 0) == 0 || (id.size() > 4 && id.rfind("city", 0) == 0) ||
         oneOf(id, {"lighthouse", "bridge", "pier", "port", "falls", "cliff", "compass", "banner", "scroll", "scalebar",
-                   "smallrock", "rocks", "crags", "cascade", "flyingdragon"}))
+                   "smallrock", "rocks", "crags", "cascade", "flyingdragon", "fogbank"}))
         return StampHome::Anywhere;
     return StampHome::Land;
 }
@@ -167,8 +169,11 @@ StampHome stampHome(const std::string& id) {
 std::vector<std::size_t> stampOrder(const std::vector<MapStamp>& all) {
     std::vector<std::size_t> order(all.size());
     std::iota(order.begin(), order.end(), std::size_t{0});
-    // What stands in an open crater is in front of it, so that one counts from its far edge.
-    const auto front = [](const MapStamp& s) { return s.id == "opencrater" ? s.y - s.tall / 2 * s.size : s.foot(); };
+    // What stands in an open crater is in front of it, so that one counts from its far edge. Fog lies over everything.
+    const auto front = [](const MapStamp& s) {
+        if (s.id == "fogbank") return std::numeric_limits<double>::infinity();
+        return s.id == "opencrater" ? s.y - s.tall / 2 * s.size : s.foot();
+    };
     std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
         return all[a].layer != all[b].layer ? all[a].layer < all[b].layer : front(all[a]) < front(all[b]);
     });

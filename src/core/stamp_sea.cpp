@@ -248,6 +248,13 @@ const std::vector<Stamp>& seaThings() {
         {"storm", "Storm", 5, 0x5b6673, nullptr, {}, storm},
         {"lighthouse", "Lighthouse", 2, 0xa83a2c, lighthouse, {false, 0, 0, 1, 3}, nullptr},
         {"drowned", "Drowned town", 2, 0x9c4a30, drowned, {false, 0, 0, 1, 12}, nullptr},
+        {"stripedboat", "Striped sail", 2, 0xb8452f, nullptr, {}, stripedBoat},
+        {"ghostship", "Ghost ship", 2, 0x7fa890, nullptr, {}, ghostShip},
+        {"rockwreck", "Wreck on rocks", 4, 0x7d5a40, nullptr, {}, wreckOnRocks},
+        {"searocks", "Sea rocks", 4, 0x5c6064, nullptr, {}, seaRocks},
+        {"iceberg", "Iceberg", 3, 0xbfe0ea, nullptr, {}, iceberg},
+        {"palewhirlpool", "Pale whirlpool", 2, 0xb4cdd0, nullptr, {}, paleWhirlpool},
+        {"fogbank", "Fog bank", 4, 0xc2c8ca, nullptr, {}, fogBank},
     };
     return all;
 }
