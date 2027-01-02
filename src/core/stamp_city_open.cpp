@@ -342,7 +342,7 @@ void ring(Model& m, const std::vector<std::pair<float, float>>& rows, Paint p) {
 
 // An arena that's still being built: its wall at every height, scaffolding, a crane and stone waiting to go up.
 void arenaSite(Model& m, Paint stone) {
-    constexpr int kParts = 32;
+    static constexpr int kParts = 32; // static: MSVC wants it captured otherwise
     const auto at = [](float i, float r, float z) {
         const float a = kPi / 2 + 2 * kPi * i / static_cast<float>(kParts);
         return V{r * std::cos(a), r * std::sin(a), z};

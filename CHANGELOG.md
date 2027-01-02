@@ -2,7 +2,7 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
-## 2.0.0-rc.4 - unreleased
+## 2.0.0-rc.4 - 2027-01-02
 
 - **Eight more buildings and fields for city maps (#559).** All of them turn and take any color like the others.
   - New under Homes and trade: a granary raised on stone feet, with a ramp, sacks and two round grain bins. The guildhall has a third drawing in pale marble, with columns all around and a dome.
