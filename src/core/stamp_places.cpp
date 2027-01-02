@@ -1,6 +1,7 @@
 // The places among the stamps (#261), as models.
 
 #include "core/stamp_city_lights.h"
+#include "core/stamp_landmarks.h"
 #include "core/stamp_parts.h"
 #include "core/stamps.h"
 #include "core/world_paint_piece.h"
@@ -1238,6 +1239,18 @@ const std::vector<Stamp>& places() {
          [](Model& m, std::uint32_t c, int v) { stones(m, c, v); },
          {false, 1, 1, 1, 0},
          nullptr},
+        // For the maps of a whole realm (#555).
+        {"walledtown", "Walled town", 2, 0xb0402c, walledTown, {}, nullptr},
+        {"palisadetown", "Palisade town", 2, 0xb8323a, palisadeTown, {}, nullptr},
+        {"spirecastle", "Spired castle", 2, 0x4664a4, spireCastle, {}, nullptr},
+        {"darkcastle", "Dark castle", 2, 0x5d3f86, darkCastle, {}, nullptr},
+        {"bogvillage", "Bog village", 2, 0x9a5236, bogVillage, {}, nullptr},
+        {"hutvillage", "Huts", 3, 0xd09a38, hutVillage, {}, nullptr},
+        {"cratertown", "Crater town", 2, 0x3f59a0, craterTown, {}, nullptr},
+        {"paletower", "Pale tower", 2, 0x5678b8, paleTower, {}, nullptr},
+        {"jungleruins", "Jungle ruins", 3, 0xa3a374, jungleRuins, {}, nullptr},
+        {"lostcity", "Lost city", 2, 0xc08a58, lostCity, {}, nullptr},
+        {"dragonbones", "Dragon bones", 2, 0xd6d2c4, dragonBones, {}, nullptr},
     };
     return all;
 }

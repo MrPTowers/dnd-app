@@ -4,6 +4,12 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 2.0.0-rc.3 - unreleased
 
+- **Stamps: places (#555).** Eleven new ones with 24 drawings, in the style of the places you had.
+  - Towns: Walled town (dark walls around red halls, or houses packed around tall towers) and Palisade town (a red pagoda, or a stepped hill of green stone).
+  - Castles: Spired castle, Dark castle and Pale tower. The color is that of their roofs.
+  - Villages: Bog village, with houses on legs, and Huts with domes of straw: two, three or six.
+  - Crater town lies inside a crater with cracked edges.
+  - Jungle ruins are overgrown towers, a stepped temple or spires. Lost city is sand-worn halls and broken walls, and its color makes it sandstone or gray. Dragon bones lie curled up or stretched out.
 - **Stamps: creatures (#554).** Six new ones with 13 drawings, in a group of their own.
   - Horned serpent, Finned serpent and Great serpent rise from the water in loops. The great one has antlers and a shadow under it, and its tail is a drawing of its own, so you choose how far off it surfaces.
   - Octopus, and Tentacles: one stretched out on the water, one about to strike, or three at once.

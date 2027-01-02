@@ -142,6 +142,8 @@ add_library(dnd_core STATIC
     src/core/stamp_dragons.cpp
     src/core/stamp_serpents.cpp
     src/core/stamp_arms.cpp
+    src/core/stamp_landmarks.cpp
+    src/core/stamp_lost.cpp
     src/core/stamp_nature.cpp
     src/core/stamp_parts.cpp
     src/core/stamp_pieces.cpp
