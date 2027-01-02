@@ -2,7 +2,7 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
-## 2.0.0-rc.3 - unreleased
+## 2.0.0-rc.3 - 2027-01-02
 
 - **Towns, ships and mountains drawn again (#558).** The last of this version's new stamps have pen drawings too, with fewer
   and bigger parts that you can still tell apart when they're small.
